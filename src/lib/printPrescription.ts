@@ -1,10 +1,55 @@
+let activePrintJobId = 0;
+
+function waitForMetadataReady(container: Element, timeoutMs = 3500): Promise<void> {
+    if (container.getAttribute('data-metadata-ready') !== 'false') {
+        return Promise.resolve();
+    }
+
+    return new Promise((resolve) => {
+        let settled = false;
+        const finish = () => {
+            if (settled) return;
+            settled = true;
+            observer.disconnect();
+            clearTimeout(timer);
+            // Allow two animation frames so React finishes painting updated DOM nodes
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        };
+
+        const observer = new MutationObserver(() => {
+            if (container.getAttribute('data-metadata-ready') !== 'false') {
+                finish();
+            }
+        });
+
+        observer.observe(container, {
+            attributes: true,
+            attributeFilter: ['data-metadata-ready'],
+        });
+
+        const timer = setTimeout(finish, timeoutMs);
+    });
+}
+
 /**
  * printPrescription
  * ─────────────────
- * Renders multiple prescription pages by cloning them into a temporary container
- * and triggering the native print dialog. This approach is highly reliable on mobile/tablets.
+ * Waits for doctor/clinic metadata to settle, clones the prescription container
+ * into an isolated print mount, waits for images/fonts, and triggers window.print().
  */
-export function printPrescription(selector: string = '.print-container'): void {
+export async function printPrescription(selector: string = '.print-container'): Promise<void> {
+    const jobId = ++activePrintJobId;
+
+    const container = document.querySelector(selector);
+    if (!container) {
+        console.error('[printPrescription] .print-container not found');
+        return;
+    }
+
+    // Ensure doctor profile & clinic branding have rendered into the live DOM before cloning
+    await waitForMetadataReady(container);
+    if (jobId !== activePrintJobId) return;
+
     // ── 0. Setup/Reuse Persistent Print Mount ────────────────────────
     let printMount = document.getElementById('print-mount');
     if (!printMount) {
@@ -14,15 +59,9 @@ export function printPrescription(selector: string = '.print-container'): void {
         printMount.style.cssText = 'position:fixed;top:0;left:0;width:100%;opacity:0;z-index:-99999;pointer-events:none;background:white;';
         document.body.insertBefore(printMount, document.body.firstChild);
     }
-    
+
     // Clear any previous content
     printMount.innerHTML = '';
-
-    const container = document.querySelector(selector);
-    if (!container) {
-        console.error('[printPrescription] .print-container not found');
-        return;
-    }
 
     // ── 1. Preparation: Clone the container ──────────────────────────
     // Inject a style tag to ensure visibility during print
@@ -40,45 +79,48 @@ export function printPrescription(selector: string = '.print-container'): void {
     `;
     printMount.appendChild(style);
 
-    // Deep clone the container
-    const clone = container.cloneNode(true) as HTMLElement;
+    // Deep clone the container (re-query in case React re-rendered nodes)
+    const freshContainer = document.querySelector(selector) || container;
+    const clone = freshContainer.cloneNode(true) as HTMLElement;
     clone.id = 'prescription-to-print-cloned';
     printMount.appendChild(clone);
-    
+
     // ── 2. Trigger Print ────────────────────────────────────────────
-    const monitorImagesAndPrint = async () => {
-        const images = Array.from(printMount!.querySelectorAll('img'));
-        
-        // Wait for all images to settle
-        await Promise.all(images.map(img => {
-            if (img.complete) return Promise.resolve();
-            return new Promise(resolve => {
-                img.onload = resolve;
-                img.onerror = resolve;
-            });
-        }));
+    await new Promise(r => setTimeout(r, 150));
+    if (jobId !== activePrintJobId) return;
 
-        // Final buffer for rendering engine
-        await new Promise(r => setTimeout(r, 500));
-        
-        // No more flaky 'afterprint' or short timeouts.
-        // The aggressive CSS shield in index.css handles hiding the background 
-        // as long as #print-mount is not empty.
-        
-        window.print();
+    const images = Array.from(printMount.querySelectorAll('img'));
+    await Promise.all(images.map(img => {
+        if (img.complete) return Promise.resolve();
+        return new Promise<void>(resolve => {
+            const done = () => resolve();
+            img.onload = done;
+            img.onerror = done;
+            setTimeout(done, 4000);
+        });
+    }));
 
-        // ── 3. Delayed Cleanup ─────────────────────────────────────────
-        // We keep the content in #print-mount for 30 minutes to support 
-        // slow format changes or long print dialog sessions.
-        // It will be purged automatically the next time printPrescription is called anyway.
-        const currentMount = printMount;
-        setTimeout(() => {
-            if (currentMount && currentMount.innerHTML !== '') {
-                console.log('[printPrescription] Purging stale print content.');
-                currentMount.innerHTML = '';
-            }
-        }, 1800000); // 30 minutes
-    };
+    if (document.fonts?.ready) {
+        await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 350))]);
+    }
 
-    setTimeout(monitorImagesAndPrint, 300);
+    // Final buffer for layout/paint engine
+    await new Promise(r => setTimeout(r, 250));
+    if (jobId !== activePrintJobId) return;
+
+    // No more flaky 'afterprint' or short timeouts.
+    // The aggressive CSS shield in index.css handles hiding the background 
+    // as long as #print-mount is not empty.
+    window.print();
+
+    // ── 3. Delayed Cleanup ─────────────────────────────────────────
+    // Keep content in #print-mount for 30 minutes to support slow print dialog
+    // changes or re-printing directly from Chrome's print dialog.
+    const currentMount = printMount;
+    setTimeout(() => {
+        if (jobId === activePrintJobId && currentMount && currentMount.innerHTML !== '') {
+            console.log('[printPrescription] Purging stale print content.');
+            currentMount.innerHTML = '';
+        }
+    }, 1800000); // 30 minutes
 }

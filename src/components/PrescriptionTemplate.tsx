@@ -80,6 +80,7 @@ interface PrescriptionTemplateProps {
     templateId?: 'classic' | 'modern' | 'minimal';
     primaryColor?: string;
     showVitalsSidebar?: boolean;
+    onReady?: () => void;
 }
 
 // In-memory module-level caches for zero-latency instant rendering
@@ -99,15 +100,173 @@ interface ClinicCacheItem {
 
 const clinicCache = new Map<string, ClinicCacheItem>();
 const profileCache = new Map<string, any>();
-const inFlightClinicPromises = new Map<string, Promise<any>>();
+const clinicPrimaryDocCache = new Map<string, any>();
+const inFlightClinicPromises = new Map<string, Promise<ClinicCacheItem | null>>();
 const inFlightProfilePromises = new Map<string, Promise<any>>();
+
+async function fetchClinicMetadata(clinicId: string): Promise<ClinicCacheItem | null> {
+    if (!clinicId) return null;
+    if (clinicCache.has(clinicId)) return clinicCache.get(clinicId)!;
+
+    let promise = inFlightClinicPromises.get(clinicId);
+    if (!promise) {
+        promise = (async () => {
+            const { data: clinicData } = await supabase
+                .from('clinics')
+                .select('id, name, address, phone, owner_id')
+                .eq('id', clinicId)
+                .maybeSingle();
+
+            if (!clinicData) return null;
+
+            let bioMeta: any = {};
+            let ownerProfData: any = null;
+            if (clinicData.owner_id) {
+                const { data: ownerProf } = await supabase
+                    .from('profiles')
+                    .select('bio, clinic_address, clinic_phone, clinic_name')
+                    .eq('user_id', clinicData.owner_id)
+                    .maybeSingle();
+                if (ownerProf) {
+                    ownerProfData = ownerProf;
+                    if (ownerProf.bio) {
+                        try { bioMeta = JSON.parse(ownerProf.bio); } catch {}
+                    }
+                }
+            }
+
+            const cachedMode = localStorage.getItem(`prescripto_clinic_header_mode_${clinicData.id}`) as any;
+            const cachedWm = localStorage.getItem(`prescripto_clinic_watermark_${clinicData.id}`);
+            const cachedCaption = localStorage.getItem(`prescripto_clinic_caption_${clinicData.id}`);
+            const cachedLogo = localStorage.getItem(`prescripto_clinic_logo_${clinicData.id}`);
+            const cachedTemplate = localStorage.getItem(`prescripto_clinic_template_${clinicData.id}`) as any;
+            const cachedColor = localStorage.getItem(`prescripto_clinic_color_${clinicData.id}`);
+            const cachedVitals = localStorage.getItem(`prescripto_clinic_vitals_${clinicData.id}`);
+            const cachedAddr = localStorage.getItem(`prescripto_clinic_address_${clinicData.id}`);
+            const cachedPhone = localStorage.getItem(`prescripto_clinic_phone_${clinicData.id}`);
+            const cachedName = localStorage.getItem(`prescripto_clinic_name_${clinicData.id}`);
+
+            const item: ClinicCacheItem = {
+                clinic_name: clinicData.name || ownerProfData?.clinic_name || cachedName || '',
+                clinic_address: clinicData.address || ownerProfData?.clinic_address || cachedAddr || '',
+                clinic_phone: clinicData.phone || ownerProfData?.clinic_phone || cachedPhone || '',
+                owner_id: clinicData.owner_id,
+                clinic_photo: bioMeta.clinic_photo || cachedLogo || null,
+                clinic_watermark: bioMeta.clinic_watermark || cachedWm || null,
+                clinic_caption: bioMeta.clinic_caption !== undefined ? bioMeta.clinic_caption : (cachedCaption ?? null),
+                prescription_header_mode: (['name', 'logo', 'both'].includes(cachedMode) ? cachedMode : bioMeta.prescription_header_mode) || 'name',
+                template_id: (['classic', 'modern', 'minimal'].includes(cachedTemplate) ? cachedTemplate : bioMeta.template_id) || 'classic',
+                primary_color: cachedColor || bioMeta.primary_color || '#7d326c',
+                show_vitals_sidebar: cachedVitals !== null ? cachedVitals === 'true' : (bioMeta.show_vitals_sidebar ?? true)
+            };
+
+            clinicCache.set(clinicId, item);
+            return item;
+        })().finally(() => {
+            inFlightClinicPromises.delete(clinicId);
+        });
+        inFlightClinicPromises.set(clinicId, promise);
+    }
+
+    return promise;
+}
+
+async function fetchDoctorProfileById(docId?: string | null, clinicId?: string | null): Promise<any | null> {
+    if (docId) {
+        if (profileCache.has(docId)) return profileCache.get(docId);
+
+        let promise = inFlightProfilePromises.get(docId);
+        if (!promise) {
+            promise = (async () => {
+                // Match either user_id (auth uid) or profile row id (used by some assigned_doctor_id references)
+                const { data: prof } = await supabase
+                    .from('profiles')
+                    .select('*')
+                    .or(`user_id.eq.${docId},id.eq.${docId}`)
+                    .maybeSingle();
+
+                if (prof) {
+                    profileCache.set(docId, prof);
+                    if (prof.user_id) profileCache.set(prof.user_id, prof);
+                    if (prof.id) profileCache.set(prof.id, prof);
+                    return prof;
+                }
+
+                // Fallback to clinic primary doctor/owner if specific doctor profile wasn't found
+                if (clinicId) {
+                    return await fetchClinicPrimaryDoctor(clinicId);
+                }
+                return null;
+            })().finally(() => {
+                inFlightProfilePromises.delete(docId);
+            });
+            inFlightProfilePromises.set(docId, promise);
+        }
+        return promise;
+    }
+
+    if (clinicId) {
+        return await fetchClinicPrimaryDoctor(clinicId);
+    }
+
+    return null;
+}
+
+async function fetchClinicPrimaryDoctor(clinicId: string): Promise<any | null> {
+    if (clinicPrimaryDocCache.has(clinicId)) return clinicPrimaryDocCache.get(clinicId);
+
+    const key = `clinic_primary_${clinicId}`;
+    let promise = inFlightProfilePromises.get(key);
+    if (!promise) {
+        promise = (async () => {
+            const { data: clinicDoctors } = await supabase
+                .from('profiles')
+                .select('*')
+                .eq('clinic_id', clinicId)
+                .in('role', ['doctor', 'owner'])
+                .order('created_at', { ascending: true })
+                .limit(1);
+
+            if (clinicDoctors && clinicDoctors.length > 0) {
+                const doc = clinicDoctors[0];
+                clinicPrimaryDocCache.set(clinicId, doc);
+                if (doc.user_id) profileCache.set(doc.user_id, doc);
+                if (doc.id) profileCache.set(doc.id, doc);
+                return doc;
+            }
+            return null;
+        })().finally(() => {
+            inFlightProfilePromises.delete(key);
+        });
+        inFlightProfilePromises.set(key, promise);
+    }
+    return promise;
+}
+
+export async function prefetchPrescriptionMetadata(clinicId?: string, doctorIds: (string | null | undefined)[] = []): Promise<void> {
+    const tasks: Promise<any>[] = [];
+    if (clinicId) {
+        tasks.push(fetchClinicMetadata(clinicId).catch(() => null));
+    }
+    const uniqueDocIds = Array.from(new Set(doctorIds.filter((id): id is string => typeof id === 'string' && id.length > 0)));
+    if (uniqueDocIds.length > 0) {
+        for (const docId of uniqueDocIds) {
+            tasks.push(fetchDoctorProfileById(docId, clinicId).catch(() => null));
+        }
+    } else if (clinicId) {
+        tasks.push(fetchClinicPrimaryDoctor(clinicId).catch(() => null));
+    }
+    await Promise.all(tasks);
+}
 
 export function clearPrescriptionProfileCache(userId?: string) {
     if (userId) {
         profileCache.delete(userId);
         inFlightProfilePromises.delete(userId);
+        clinicPrimaryDocCache.clear();
     } else {
         profileCache.clear();
+        clinicPrimaryDocCache.clear();
         inFlightProfilePromises.clear();
     }
 }
@@ -131,19 +290,30 @@ const PrescriptionTemplate = React.memo(({
     hideBranding = false,
     templateId: propTemplateId,
     primaryColor: propPrimaryColor,
-    showVitalsSidebar: propShowVitalsSidebar
+    showVitalsSidebar: propShowVitalsSidebar,
+    onReady
 }: PrescriptionTemplateProps) => {
 
-    const { user: authUser } = useAuth();
+    const { user: authUser, profile: authProfile, roles: authRoles } = useAuth();
     const targetClinicId = visit?.clinic_id || patient?.clinic_id;
-    let targetDocId = doctorId || visit?.doctor_id;
-    if (!targetDocId && authUser?.id) {
+    const isAuthMedicalLead =
+        authRoles.includes('doctor') ||
+        authRoles.includes('owner') ||
+        authRoles.includes('superadmin') ||
+        authProfile?.role === 'doctor' ||
+        authProfile?.role === 'owner';
+
+    // Only default to logged-in user when no explicit doctor/assigned doctor exists AND user is a doctor/owner (never staff/receptionist)
+    let targetDocId = doctorId || visit?.doctor_id || visit?.assigned_doctor_id;
+    if (!targetDocId && isAuthMedicalLead && authUser?.id) {
         targetDocId = authUser.id;
     }
 
     // Synchronous Cache Lookup for 0ms initial render
     const cachedClinic = targetClinicId ? clinicCache.get(targetClinicId) : undefined;
-    const cachedDoc = targetDocId ? profileCache.get(targetDocId) : undefined;
+    const cachedDoc = targetDocId
+        ? profileCache.get(targetDocId)
+        : (targetClinicId ? clinicPrimaryDocCache.get(targetClinicId) : undefined);
 
     const [doctorProfile, setDoctorProfile] = useState<any>(() => cachedDoc || null);
     const [ownerProfile, setOwnerProfile] = useState<any>(() => {
@@ -155,6 +325,11 @@ const PrescriptionTemplate = React.memo(({
             };
         }
         return null;
+    });
+    const [isMetadataLoaded, setIsMetadataLoaded] = useState<boolean>(() => {
+        const clinicReady = !targetClinicId || !!cachedClinic || (!!clinicName && !!propTemplateId);
+        const docReady = !!doctorName || !!cachedDoc || (!targetDocId && !targetClinicId);
+        return clinicReady && docReady;
     });
 
     const [templateId, setTemplateId] = useState<'classic' | 'modern' | 'minimal'>(() => {
@@ -234,89 +409,55 @@ const PrescriptionTemplate = React.memo(({
         if (propHeaderMode) setHeaderMode(propHeaderMode);
     }, [propTemplateId, propPrimaryColor, propShowVitalsSidebar, propClinicWatermark, propClinicLogo, propClinicCaption, propHeaderMode]);
 
+    const onReadyRef = useRef(onReady);
+    onReadyRef.current = onReady;
+
     useEffect(() => {
         let isMounted = true;
+
+        // Immediately sync from in-memory caches when target IDs change
+        const syncClinic = targetClinicId ? clinicCache.get(targetClinicId) : undefined;
+        const syncDoc = targetDocId
+            ? profileCache.get(targetDocId)
+            : (targetClinicId ? clinicPrimaryDocCache.get(targetClinicId) : undefined);
+
+        if (syncClinic) {
+            setOwnerProfile({
+                clinic_name: syncClinic.clinic_name,
+                clinic_address: syncClinic.clinic_address,
+                clinic_phone: syncClinic.clinic_phone
+            });
+            if (syncClinic.clinic_watermark && !propClinicWatermark) setWatermarkUrl(syncClinic.clinic_watermark);
+            if (syncClinic.clinic_photo && !propClinicLogo) setClinicLogoUrl(syncClinic.clinic_photo);
+            if (syncClinic.clinic_caption !== undefined && propClinicCaption === undefined) setClinicCaption(syncClinic.clinic_caption);
+            if (syncClinic.prescription_header_mode && !propHeaderMode) setHeaderMode(syncClinic.prescription_header_mode);
+            if (syncClinic.template_id && !propTemplateId) setTemplateId(syncClinic.template_id);
+            if (syncClinic.primary_color && !propPrimaryColor) setPrimaryColor(syncClinic.primary_color);
+            if (syncClinic.show_vitals_sidebar !== undefined && propShowVitalsSidebar === undefined) setShowVitalsSidebar(syncClinic.show_vitals_sidebar);
+        }
+
+        if (syncDoc) {
+            setDoctorProfile(syncDoc);
+        } else if (!doctorName) {
+            setDoctorProfile(null);
+        }
+
+        const clinicReadySync = !targetClinicId || !!syncClinic || (!!clinicName && !!propTemplateId);
+        const docReadySync = !!doctorName || !!syncDoc || (!targetDocId && !targetClinicId);
+
+        if (clinicReadySync && docReadySync) {
+            setIsMetadataLoaded(true);
+            return () => { isMounted = false; };
+        }
+
+        setIsMetadataLoaded(false);
 
         const loadMetadata = async () => {
             const promises: Promise<any>[] = [];
 
-            // 1. Resolve Clinic Branding in parallel
-            if (targetClinicId) {
-                if (clinicCache.has(targetClinicId)) {
-                    const c = clinicCache.get(targetClinicId)!;
-                    if (isMounted) {
-                        setOwnerProfile({
-                            clinic_name: c.clinic_name,
-                            clinic_address: c.clinic_address,
-                            clinic_phone: c.clinic_phone
-                        });
-                        if (c.clinic_watermark && !propClinicWatermark) setWatermarkUrl(c.clinic_watermark);
-                        if (c.clinic_photo && !propClinicLogo) setClinicLogoUrl(c.clinic_photo);
-                        if (c.clinic_caption !== undefined && propClinicCaption === undefined) setClinicCaption(c.clinic_caption);
-                        if (c.prescription_header_mode && !propHeaderMode) setHeaderMode(c.prescription_header_mode);
-                    }
-                } else {
-                    let clinicPromise = inFlightClinicPromises.get(targetClinicId);
-                    if (!clinicPromise) {
-                        clinicPromise = (async () => {
-                            const { data: clinicData } = await supabase
-                                .from('clinics')
-                                .select('id, name, address, phone, owner_id')
-                                .eq('id', targetClinicId)
-                                .maybeSingle();
-
-                            if (!clinicData) return null;
-
-                            let bioMeta: any = {};
-                            let ownerProfData: any = null;
-                            if (clinicData.owner_id) {
-                                const { data: ownerProf } = await supabase
-                                    .from('profiles')
-                                    .select('bio, clinic_address, clinic_phone, clinic_name')
-                                    .eq('user_id', clinicData.owner_id)
-                                    .maybeSingle();
-                                if (ownerProf) {
-                                    ownerProfData = ownerProf;
-                                    if (ownerProf.bio) {
-                                        try { bioMeta = JSON.parse(ownerProf.bio); } catch {}
-                                    }
-                                }
-                            }
-
-                            const cachedMode = localStorage.getItem(`prescripto_clinic_header_mode_${clinicData.id}`) as any;
-                            const cachedWm = localStorage.getItem(`prescripto_clinic_watermark_${clinicData.id}`);
-                            const cachedCaption = localStorage.getItem(`prescripto_clinic_caption_${clinicData.id}`);
-                            const cachedLogo = localStorage.getItem(`prescripto_clinic_logo_${clinicData.id}`);
-                            const cachedTemplate = localStorage.getItem(`prescripto_clinic_template_${clinicData.id}`) as any;
-                            const cachedColor = localStorage.getItem(`prescripto_clinic_color_${clinicData.id}`);
-                            const cachedVitals = localStorage.getItem(`prescripto_clinic_vitals_${clinicData.id}`);
-                            const cachedAddr = localStorage.getItem(`prescripto_clinic_address_${clinicData.id}`);
-                            const cachedPhone = localStorage.getItem(`prescripto_clinic_phone_${clinicData.id}`);
-                            const cachedName = localStorage.getItem(`prescripto_clinic_name_${clinicData.id}`);
-
-                            const item: ClinicCacheItem = {
-                                clinic_name: clinicData.name || ownerProfData?.clinic_name || cachedName || '',
-                                clinic_address: clinicData.address || ownerProfData?.clinic_address || cachedAddr || '',
-                                clinic_phone: clinicData.phone || ownerProfData?.clinic_phone || cachedPhone || '',
-                                owner_id: clinicData.owner_id,
-                                clinic_photo: bioMeta.clinic_photo || cachedLogo || null,
-                                clinic_watermark: bioMeta.clinic_watermark || cachedWm || null,
-                                clinic_caption: bioMeta.clinic_caption !== undefined ? bioMeta.clinic_caption : (cachedCaption ?? null),
-                                prescription_header_mode: (['name', 'logo', 'both'].includes(cachedMode) ? cachedMode : bioMeta.prescription_header_mode) || 'name',
-                                template_id: (['classic', 'modern', 'minimal'].includes(cachedTemplate) ? cachedTemplate : bioMeta.template_id) || 'classic',
-                                primary_color: cachedColor || bioMeta.primary_color || '#7d326c',
-                                show_vitals_sidebar: cachedVitals !== null ? cachedVitals === 'true' : (bioMeta.show_vitals_sidebar ?? true)
-                            };
-
-                            clinicCache.set(targetClinicId, item);
-                            return item;
-                        })().finally(() => {
-                            inFlightClinicPromises.delete(targetClinicId);
-                        });
-                        inFlightClinicPromises.set(targetClinicId, clinicPromise);
-                    }
-
-                    promises.push(clinicPromise.then((item) => {
+            if (targetClinicId && !syncClinic) {
+                promises.push(
+                    fetchClinicMetadata(targetClinicId).then((item) => {
                         if (isMounted && item) {
                             setOwnerProfile({
                                 clinic_name: item.clinic_name,
@@ -327,61 +468,28 @@ const PrescriptionTemplate = React.memo(({
                             if (item.clinic_photo && !propClinicLogo) setClinicLogoUrl(item.clinic_photo);
                             if (item.clinic_caption !== undefined && propClinicCaption === undefined) setClinicCaption(item.clinic_caption);
                             if (item.prescription_header_mode && !propHeaderMode) setHeaderMode(item.prescription_header_mode);
+                            if (item.template_id && !propTemplateId) setTemplateId(item.template_id);
+                            if (item.primary_color && !propPrimaryColor) setPrimaryColor(item.primary_color);
+                            if (item.show_vitals_sidebar !== undefined && propShowVitalsSidebar === undefined) setShowVitalsSidebar(item.show_vitals_sidebar);
                         }
-                    }));
-                }
+                    }).catch(() => null)
+                );
             }
 
-            // 2. Resolve Doctor Profile in parallel
-            let effectiveDocId = doctorId || visit?.doctor_id;
-            if (!effectiveDocId && authUser?.id) {
-                effectiveDocId = authUser.id;
-            }
-
-            if (effectiveDocId) {
-                if (profileCache.has(effectiveDocId)) {
-                    if (isMounted) setDoctorProfile(profileCache.get(effectiveDocId));
-                } else {
-                    let docPromise = inFlightProfilePromises.get(effectiveDocId);
-                    if (!docPromise) {
-                        docPromise = (async () => {
-                            const { data: prof } = await supabase
-                                .from('profiles')
-                                .select('*')
-                                .eq('user_id', effectiveDocId)
-                                .maybeSingle();
-                            if (prof) {
-                                profileCache.set(effectiveDocId, prof);
-                            }
-                            return prof;
-                        })().finally(() => {
-                            inFlightProfilePromises.delete(effectiveDocId);
-                        });
-                        inFlightProfilePromises.set(effectiveDocId, docPromise);
-                    }
-
-                    promises.push(docPromise.then((prof) => {
-                        if (isMounted && prof) setDoctorProfile(prof);
-                    }));
-                }
-            } else if (targetClinicId) {
-                // Fallback for historic prescriptions where doctor_id was not saved: fetch primary doctor of clinic
-                promises.push((async () => {
-                    const { data: clinicDoctors } = await supabase
-                        .from('profiles')
-                        .select('*')
-                        .eq('clinic_id', targetClinicId)
-                        .in('role', ['doctor', 'owner'])
-                        .order('created_at', { ascending: true })
-                        .limit(1);
-                    if (isMounted && clinicDoctors && clinicDoctors.length > 0) {
-                        profileCache.set(clinicDoctors[0].user_id, clinicDoctors[0]);
-                        setDoctorProfile(clinicDoctors[0]);
-                    }
-                })());
+            if (!syncDoc && (targetDocId || targetClinicId)) {
+                promises.push(
+                    fetchDoctorProfileById(targetDocId, targetClinicId).then((prof) => {
+                        if (isMounted && prof) {
+                            setDoctorProfile(prof);
+                        }
+                    }).catch(() => null)
+                );
             }
 
             await Promise.all(promises);
+            if (isMounted) {
+                setIsMetadataLoaded(true);
+            }
         };
 
         loadMetadata();
@@ -389,7 +497,14 @@ const PrescriptionTemplate = React.memo(({
         return () => {
             isMounted = false;
         };
-    }, [authUser?.id, doctorId, visit?.doctor_id, visit?.clinic_id, patient?.clinic_id, propClinicWatermark, propClinicLogo, propClinicCaption, propHeaderMode]);
+    }, [targetDocId, targetClinicId, doctorName, clinicName, propTemplateId, propPrimaryColor, propShowVitalsSidebar, propClinicWatermark, propClinicLogo, propClinicCaption, propHeaderMode]);
+
+    // Notify parent AFTER React commits DOM with loaded doctor & clinic metadata
+    useEffect(() => {
+        if (isMetadataLoaded && onReadyRef.current) {
+            onReadyRef.current();
+        }
+    }, [isMetadataLoaded, doctorProfile, ownerProfile]);
 
 
     // Always prioritize the patient's entry registration time (visit.created_at) over the save time
@@ -491,7 +606,10 @@ Follow the instructions carefully.
     const pagesToShow = (showHandwritten) ? images : [null];
 
     return (
-        <div className="flex flex-col items-center gap-8 w-full print-container print:gap-0">
+        <div
+            className="flex flex-col items-center gap-8 w-full print-container print:gap-0"
+            data-metadata-ready={isMetadataLoaded ? 'true' : 'false'}
+        >
             {pagesToShow.map((img, idx) => (
                 <div
                     key={idx}
@@ -539,7 +657,7 @@ Follow the instructions carefully.
                             doctorQualifications={doctorQualifications}
                             doctorRegId={doctorRegId}
                             doctorSignature={(() => {
-                                const sigDocId = doctorId || visit?.doctor_id || authUser?.id;
+                                const sigDocId = doctorProfile?.user_id || targetDocId || authUser?.id;
                                 const isSigEnabled = doctorProfile
                                     ? isDigitalSignatureEnabled(doctorProfile)
                                     : (sigDocId && typeof window !== 'undefined'
