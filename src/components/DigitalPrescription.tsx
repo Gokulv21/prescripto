@@ -66,6 +66,36 @@ interface DigitalPrescriptionProps {
     headerMode?: 'name' | 'logo' | 'both';
 }
 
+type PathPoint = { x: number; y: number; pressure?: number };
+type DrawnPath = { points: PathPoint[]; color: string; size: number; isEraser?: boolean };
+type NormalizedBBox = { minX: number; maxX: number; minY: number; maxY: number };
+
+// Module-level WeakMaps cache perfect-freehand Path2D geometry and normalized bboxes per immutable DrawnPath
+const strokePathCache = new WeakMap<DrawnPath, { key: string; path2d: Path2D }>();
+const pathBBoxCache = new WeakMap<DrawnPath, NormalizedBBox>();
+
+function getPathNormalizedBBox(path: DrawnPath): NormalizedBBox {
+    const cached = pathBBoxCache.get(path);
+    if (cached) return cached;
+
+    const pts = path.points;
+    let minX = pts[0].x;
+    let maxX = minX;
+    let minY = pts[0].y;
+    let maxY = minY;
+    for (let i = 1; i < pts.length; i++) {
+        const px = pts[i].x;
+        const py = pts[i].y;
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+    }
+    const bbox = { minX, maxX, minY, maxY };
+    pathBBoxCache.set(path, bbox);
+    return bbox;
+}
+
 export default function DigitalPrescription({
     patient,
     visit,
@@ -304,9 +334,7 @@ export default function DigitalPrescription({
 
 
 
-    // Multi-page State
-    type PathPoint = { x: number; y: number; pressure?: number };
-    type DrawnPath = { points: PathPoint[]; color: string; size: number; isEraser?: boolean };
+    // Normalized PathPoint & DrawnPath types hoisted to module scope above
 
     // Improved initialization: check if initialPaths is already structured as pages (array of arrays)
     const getInitialPages = () => {
@@ -353,6 +381,7 @@ export default function DigitalPrescription({
     const isDrawingRef = useRef(false);
     const currentPathRef = useRef<any[]>([]); // Points with pressure
     const isDirtyRef = useRef(false);
+    const staticNeedsRedrawRef = useRef(false);
     const requestRef = useRef<number>();
     const activePointerIdRef = useRef<number | null>(null);
 
@@ -375,8 +404,17 @@ export default function DigitalPrescription({
 
     const renderPath = (ctx: CanvasRenderingContext2D, path: DrawnPath, canvasWidth: number, canvasHeight: number) => {
         const { points, color, size, isEraser } = path;
+        if (!points || points.length === 0) return;
+
         ctx.fillStyle = isEraser ? '#ffffff' : color;
         ctx.globalCompositeOperation = isEraser ? 'destination-out' : 'source-over';
+
+        const cacheKey = `${canvasWidth}x${canvasHeight}`;
+        const cached = strokePathCache.get(path);
+        if (cached && cached.key === cacheKey) {
+            ctx.fill(cached.path2d);
+            return;
+        }
 
         const strokeSize = isEraser ? size * 5 : size * 2;
         const stroke = getStroke(points.map(p => [p.x * canvasWidth, p.y * canvasHeight, (p as any).pressure || 0.5]), {
@@ -388,12 +426,14 @@ export default function DigitalPrescription({
 
         if (stroke.length === 0) return;
 
-        ctx.beginPath();
-        ctx.moveTo(stroke[0][0], stroke[0][1]);
+        const path2d = new Path2D();
+        path2d.moveTo(stroke[0][0], stroke[0][1]);
         for (let i = 1; i < stroke.length; i++) {
-            ctx.lineTo(stroke[i][0], stroke[i][1]);
+            path2d.lineTo(stroke[i][0], stroke[i][1]);
         }
-        ctx.fill();
+        path2d.closePath();
+        strokePathCache.set(path, { key: cacheKey, path2d });
+        ctx.fill(path2d);
     };
 
     const redrawStatic = useCallback((pathsToRender: DrawnPath[]) => {
@@ -405,13 +445,17 @@ export default function DigitalPrescription({
         }
 
         const sc = staticCanvasRef.current;
-        sc.width = canvas.width;
-        sc.height = canvas.height;
+        if (sc.width !== canvas.width || sc.height !== canvas.height) {
+            sc.width = canvas.width;
+            sc.height = canvas.height;
+        }
         const sctx = sc.getContext('2d');
         if (!sctx) return;
 
         sctx.clearRect(0, 0, sc.width, sc.height);
-        pathsToRender.forEach(path => renderPath(sctx, path, sc.width, sc.height));
+        for (let i = 0; i < pathsToRender.length; i++) {
+            renderPath(sctx, pathsToRender[i], sc.width, sc.height);
+        }
         isDirtyRef.current = true;
     }, []);
 
@@ -433,28 +477,47 @@ export default function DigitalPrescription({
         isDirtyRef.current = true;
     }, []);
 
-    const performErase = useCallback((from: PathPoint, to: PathPoint) => {
+    const performEraseSegments = useCallback((segments: Array<{ from: PathPoint; to: PathPoint }>) => {
+        if (segments.length === 0) return;
         const canvas = canvasRef.current;
         if (!canvas) return;
         const width = canvas.width;
         const height = canvas.height;
         const radiusPx = (eraserSize * 5) / 2;
 
-        const fromPx = { x: from.x * width, y: from.y * height };
-        const toPx = { x: to.x * width, y: to.y * height };
-
         const currentPaths = currentPagePathsRef.current;
         if (!currentPaths || currentPaths.length === 0) return;
+
+        // Precompute pixel segments & batch bounding box once
+        let minEx = Infinity;
+        let maxEx = -Infinity;
+        let minEy = Infinity;
+        let maxEy = -Infinity;
+        const pxSegments = segments.map(seg => {
+            const fx = seg.from.x * width;
+            const fy = seg.from.y * height;
+            const tx = seg.to.x * width;
+            const ty = seg.to.y * height;
+            if (fx < minEx) minEx = fx;
+            if (tx < minEx) minEx = tx;
+            if (fx > maxEx) maxEx = fx;
+            if (tx > maxEx) maxEx = tx;
+            if (fy < minEy) minEy = fy;
+            if (ty < minEy) minEy = ty;
+            if (fy > maxEy) maxEy = fy;
+            if (ty > maxEy) maxEy = ty;
+            return { from: { x: fx, y: fy }, to: { x: tx, y: ty } };
+        });
+        minEx -= radiusPx;
+        maxEx += radiusPx;
+        minEy -= radiusPx;
+        maxEy += radiusPx;
 
         let hasChange = false;
         const nextPaths: DrawnPath[] = [];
 
-        const minEx = Math.min(fromPx.x, toPx.x) - radiusPx;
-        const maxEx = Math.max(fromPx.x, toPx.x) + radiusPx;
-        const minEy = Math.min(fromPx.y, toPx.y) - radiusPx;
-        const maxEy = Math.max(fromPx.y, toPx.y) + radiusPx;
-
-        for (const path of currentPaths) {
+        for (let pIdx = 0; pIdx < currentPaths.length; pIdx++) {
+            const path = currentPaths[pIdx];
             if (path.isEraser) {
                 hasChange = true;
                 continue;
@@ -466,24 +529,12 @@ export default function DigitalPrescription({
                 continue;
             }
 
-            let sMinX = pts[0].x * width;
-            let sMaxX = sMinX;
-            let sMinY = pts[0].y * height;
-            let sMaxY = sMinY;
-            for (let i = 1; i < pts.length; i++) {
-                const px = pts[i].x * width;
-                const py = pts[i].y * height;
-                if (px < sMinX) sMinX = px;
-                if (px > sMaxX) sMaxX = px;
-                if (py < sMinY) sMinY = py;
-                if (py > sMaxY) sMaxY = py;
-            }
-
+            const bbox = getPathNormalizedBBox(path);
             const strokeR = (path.size || 2) * 2;
-            sMinX -= strokeR;
-            sMaxX += strokeR;
-            sMinY -= strokeR;
-            sMaxY += strokeR;
+            const sMinX = bbox.minX * width - strokeR;
+            const sMaxX = bbox.maxX * width + strokeR;
+            const sMinY = bbox.minY * height - strokeR;
+            const sMaxY = bbox.maxY * height + strokeR;
 
             if (maxEx < sMinX || minEx > sMaxX || maxEy < sMinY || minEy > sMaxY) {
                 nextPaths.push(path);
@@ -491,19 +542,24 @@ export default function DigitalPrescription({
             }
 
             const rThresholdSq = (radiusPx + strokeR) ** 2;
-            const pxPts = pts.map(p => ({ x: p.x * width, y: p.y * height }));
             const hitIndices = new Set<number>();
 
-            for (let i = 0; i < pts.length; i++) {
-                if (distToSegmentSquared(pxPts[i], fromPx, toPx) <= rThresholdSq) {
-                    hitIndices.add(i);
+            for (let s = 0; s < pxSegments.length; s++) {
+                const { from: fromPx, to: toPx } = pxSegments[s];
+                let prevPt = { x: pts[0].x * width, y: pts[0].y * height };
+                if (distToSegmentSquared(prevPt, fromPx, toPx) <= rThresholdSq) {
+                    hitIndices.add(0);
                 }
-            }
-
-            for (let i = 0; i < pts.length - 1; i++) {
-                if (segmentsIntersect(pxPts[i], pxPts[i + 1], fromPx, toPx)) {
-                    hitIndices.add(i);
-                    hitIndices.add(i + 1);
+                for (let i = 1; i < pts.length; i++) {
+                    const curPt = { x: pts[i].x * width, y: pts[i].y * height };
+                    if (distToSegmentSquared(curPt, fromPx, toPx) <= rThresholdSq) {
+                        hitIndices.add(i);
+                    }
+                    if (segmentsIntersect(prevPt, curPt, fromPx, toPx)) {
+                        hitIndices.add(i - 1);
+                        hitIndices.add(i);
+                    }
+                    prevPt = curPt;
                 }
             }
 
@@ -543,10 +599,11 @@ export default function DigitalPrescription({
         if (hasChange) {
             currentPagePathsRef.current = nextPaths;
             eraserModifiedRef.current = true;
-            redrawStatic(nextPaths);
+            // Defer static canvas redraw to at most once per animation frame
+            staticNeedsRedrawRef.current = true;
             isDirtyRef.current = true;
         }
-    }, [eraserSize, eraserMode, redrawStatic]);
+    }, [eraserSize, eraserMode]);
 
     const redrawPage = useCallback(() => {
         const canvas = canvasRef.current;
@@ -717,6 +774,12 @@ export default function DigitalPrescription({
 
     // ── Animation Loop
     const animate = useCallback((time: number) => {
+        if (staticNeedsRedrawRef.current) {
+            staticNeedsRedrawRef.current = false;
+            if (currentPagePathsRef.current) {
+                redrawStatic(currentPagePathsRef.current);
+            }
+        }
         if (selectedPathIndices.length > 0 || (isDrawingRef.current && toolMode === 'lasso')) {
             dashOffsetRef.current = (dashOffsetRef.current + 0.3) % 10;
             isDirtyRef.current = true;
@@ -725,7 +788,7 @@ export default function DigitalPrescription({
             redrawPage();
         }
         requestRef.current = requestAnimationFrame(animate);
-    }, [redrawPage, selectedPathIndices, toolMode]);
+    }, [redrawStatic, redrawPage, selectedPathIndices, toolMode]);
 
     useEffect(() => {
         requestRef.current = requestAnimationFrame(animate);
@@ -907,7 +970,7 @@ export default function DigitalPrescription({
             currentPagePathsRef.current = [...(pages[currentPageIndex] || [])];
             lastEraserPosRef.current = pos;
             eraserModifiedRef.current = false;
-            performErase(pos, pos);
+            performEraseSegments([{ from: pos, to: pos }]);
             return;
         }
 
@@ -969,12 +1032,16 @@ export default function DigitalPrescription({
                 ? (e.nativeEvent as any).getCoalescedEvents()
                 : [e.nativeEvent];
 
+            const segments: Array<{ from: PathPoint; to: PathPoint }> = [];
             for (const ce of coalescedEvents) {
                 const cPos = getCanvasPos(ce.clientX, ce.clientY);
                 if (lastEraserPosRef.current) {
-                    performErase(lastEraserPosRef.current, cPos);
+                    segments.push({ from: lastEraserPosRef.current, to: cPos });
                 }
                 lastEraserPosRef.current = cPos;
+            }
+            if (segments.length > 0) {
+                performEraseSegments(segments);
             }
             return;
         }
@@ -1070,6 +1137,10 @@ export default function DigitalPrescription({
 
         if (toolMode === 'eraser') {
             lastEraserPosRef.current = null;
+            if (staticNeedsRedrawRef.current && currentPagePathsRef.current) {
+                staticNeedsRedrawRef.current = false;
+                redrawStatic(currentPagePathsRef.current);
+            }
             if (wasDrawing && eraserModifiedRef.current && currentPagePathsRef.current) {
                 const updatedPages = [...pages];
                 updatedPages[currentPageIndex] = currentPagePathsRef.current;

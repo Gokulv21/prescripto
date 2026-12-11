@@ -81,12 +81,21 @@ export default function QueuePanel({
             <p className="text-xs text-muted-foreground/60 uppercase tracking-widest font-bold">Queue is Empty</p>
           )}
         </div>
-        <Button variant="ghost" size="icon" onClick={refetchQueue} disabled={isLoadingQueue} className="h-8 w-8 rounded-full overflow-hidden">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={(e) => {
+            e.currentTarget.blur();
+            refetchQueue();
+          }}
+          className="h-8 w-8 rounded-full overflow-hidden text-foreground hover:bg-muted/80 hover:text-foreground active:bg-primary/10 active:text-primary transition-all duration-200 active:scale-95"
+          title="Refresh Queue"
+        >
           <motion.div
             animate={isLoadingQueue ? { rotate: 360 } : { rotate: 0 }}
             transition={isLoadingQueue ? { repeat: Infinity, duration: 1, ease: "linear" } : { type: "spring", stiffness: 500, damping: 30 }}
           >
-            {isLoadingQueue ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+            {isLoadingQueue ? <Loader2 className="w-4 h-4 animate-spin text-primary" /> : <RefreshCw className="w-4 h-4" />}
           </motion.div>
         </Button>
       </div>

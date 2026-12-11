@@ -53,7 +53,7 @@ export default function ClinicSelection() {
   );
 
   // Fetch Nova queries across clinics for the last 24h (Superadmin Only)
-  const { data: novaQueries = [], isLoading: isLoadingNova, refetch: refetchNova } = useQuery({
+  const { data: novaQueries = [], isLoading: isLoadingNova, isFetching: isFetchingNova, refetch: refetchNova } = useQuery({
     queryKey: ['nova-queries-global-selection', isSuperAdmin],
     queryFn: async () => {
       if (!isSuperAdmin) return [];
@@ -900,10 +900,18 @@ export default function ClinicSelection() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => refetchNova()}
-                className="rounded-xl h-8 text-xs font-bold gap-1.5"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  refetchNova();
+                }}
+                className={cn(
+                  "rounded-xl h-8 text-xs font-bold gap-1.5 transition-all duration-200 active:scale-95",
+                  isFetchingNova
+                    ? "bg-primary/10 text-primary border-primary/40 hover:bg-primary/15 hover:text-primary"
+                    : "bg-background text-foreground border-border hover:bg-muted/80 hover:text-foreground"
+                )}
               >
-                <RefreshCw className={cn("w-3.5 h-3.5", isLoadingNova && "animate-spin")} />
+                <RefreshCw className={cn("w-3.5 h-3.5", (isLoadingNova || isFetchingNova) && "animate-spin")} />
                 Refresh
               </Button>
             </div>

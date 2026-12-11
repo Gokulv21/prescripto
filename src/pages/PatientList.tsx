@@ -14,7 +14,7 @@ import { Search, User, History, Edit, Printer, Eye, X, Plus, Activity, Loader2, 
 import { toast } from 'sonner';
 import PrescriptionTemplate from '@/components/PrescriptionTemplate';
 import { printPrescription } from '@/lib/printPrescription';
-import { formatAge, getPatientCurrentAge, calculateDobFromAge } from '@/lib/utils';
+import { cn, formatAge, getPatientCurrentAge, calculateDobFromAge } from '@/lib/utils';
 import { buildPatientSearchFilter } from '@/lib/patientSearch';
 import { validateNumericRange } from '@/lib/security-sanitize';
 import { useModalBackHandler } from '@/lib/backNavigation';
@@ -70,6 +70,7 @@ export default function PatientList() {
     setSelectedPatient(null);
     setEditing(false);
   });
+  useModalBackHandler(editing, () => setEditing(false));
   useModalBackHandler(addVisitOpen, () => setAddVisitOpen(false));
   useModalBackHandler(!!viewingRx, () => setViewingRx(null));
   const bpRef = useRef<HTMLInputElement>(null);
@@ -467,15 +468,32 @@ export default function PatientList() {
       )}
 
       {/* Patient detail dialog */}
-      <Dialog open={!!selectedPatient} onOpenChange={open => !open && setSelectedPatient(null)}>
-        <DialogContent className="max-w-2xl max-h-[80vh] overflow-auto">
+      <Dialog
+        open={!!selectedPatient}
+        onOpenChange={open => {
+          if (!open) {
+            if (editing) {
+              setEditing(false);
+              return;
+            }
+            setSelectedPatient(null);
+            setEditing(false);
+          }
+        }}
+      >
+        <DialogContent
+          className={cn("max-w-2xl max-h-[80vh] overflow-auto", editing && "[&>button.absolute]:hidden")}
+          onPointerDownOutside={e => {
+            if (editing) e.preventDefault();
+          }}
+        >
           <DialogHeader>
-            <div className="flex items-center justify-between pr-8">
+            <div className={cn("flex items-center justify-between", !editing && "pr-8")}>
               <DialogTitle className="text-xl font-bold font-heading truncate">
                 {(selectedPatient?.title ? selectedPatient.title + ' ' : '') + selectedPatient?.name}
               </DialogTitle>
               <Button size="sm" variant="outline" onClick={() => setEditing(!editing)} className="h-8 gap-1.5 shrink-0 ml-3">
-                <Edit className="w-3.5 h-3.5" />
+                {editing ? <X className="w-3.5 h-3.5" /> : <Edit className="w-3.5 h-3.5" />}
                 {editing ? 'Cancel' : 'Edit'}
               </Button>
             </div>

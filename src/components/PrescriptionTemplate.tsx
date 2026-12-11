@@ -10,37 +10,37 @@ const EXPORT_W = 1240;
 const EXPORT_H = 1754;
 
 const renderFrequencyForPrescription = (freq: string) => {
-  if (!freq) return '—';
-  const parts = freq.trim().split('-');
-  if (parts.length === 3) {
-    return (
-      <span style={{ display: 'inline-flex', gap: '4px', alignItems: 'center', fontWeight: 800 }}>
-        {parts.map((part, index) => {
-          const val = parseFloat(part);
-          if (isNaN(val)) return <span key={index}>{part}</span>;
-          if (val === 0) return <span key={index} style={{ color: '#cbd5e1' }}>0</span>;
-          
-          const integer = Math.floor(val);
-          const fraction = val - integer;
-          
-          return (
-            <span key={index} style={{ display: 'inline-flex', alignItems: 'baseline' }}>
-              {integer > 0 && <span style={{ marginRight: '3px' }}>{integer}</span>}
-              {fraction === 0.5 && (
-                <span style={{ fontSize: '0.85em', fontWeight: 700, position: 'relative', top: '-0.05em' }}>
-                  ½
-                </span>
-              )}
+    if (!freq) return '—';
+    const parts = freq.trim().split('-');
+    if (parts.length === 3) {
+        return (
+            <span style={{ display: 'inline-flex', gap: '4px', alignItems: 'center', fontWeight: 800 }}>
+                {parts.map((part, index) => {
+                    const val = parseFloat(part);
+                    if (isNaN(val)) return <span key={index}>{part}</span>;
+                    if (val === 0) return <span key={index} style={{ color: '#cbd5e1' }}>0</span>;
+
+                    const integer = Math.floor(val);
+                    const fraction = val - integer;
+
+                    return (
+                        <span key={index} style={{ display: 'inline-flex', alignItems: 'baseline' }}>
+                            {integer > 0 && <span style={{ marginRight: '3px' }}>{integer}</span>}
+                            {fraction === 0.5 && (
+                                <span style={{ fontSize: '0.85em', fontWeight: 700, position: 'relative', top: '-0.05em' }}>
+                                    ½
+                                </span>
+                            )}
+                        </span>
+                    );
+                }).reduce<React.ReactNode[]>((acc, elem, idx) => {
+                    if (idx === 0) return [elem];
+                    return [...acc, <span key={`dash-${idx}`} style={{ color: '#94a3b8', margin: '0 4px' }}>-</span>, elem];
+                }, [])}
             </span>
-          );
-        }).reduce<React.ReactNode[]>((acc, elem, idx) => {
-          if (idx === 0) return [elem];
-          return [...acc, <span key={`dash-${idx}`} style={{ color: '#94a3b8', margin: '0 4px' }}>-</span>, elem];
-        }, [])}
-      </span>
-    );
-  }
-  return freq;
+        );
+    }
+    return freq;
 };
 
 interface VitalSign {
@@ -100,6 +100,7 @@ interface ClinicCacheItem {
 
 const clinicCache = new Map<string, ClinicCacheItem>();
 const profileCache = new Map<string, any>();
+const inFlightClinicPromises = new Map<string, Promise<any>>();
 const clinicPrimaryDocCache = new Map<string, any>();
 const inFlightClinicPromises = new Map<string, Promise<ClinicCacheItem | null>>();
 const inFlightProfilePromises = new Map<string, Promise<any>>();
@@ -130,7 +131,7 @@ async function fetchClinicMetadata(clinicId: string): Promise<ClinicCacheItem | 
                 if (ownerProf) {
                     ownerProfData = ownerProf;
                     if (ownerProf.bio) {
-                        try { bioMeta = JSON.parse(ownerProf.bio); } catch {}
+                        try { bioMeta = JSON.parse(ownerProf.bio); } catch { }
                     }
                 }
             }
@@ -290,250 +291,378 @@ const PrescriptionTemplate = React.memo(({
     hideBranding = false,
     templateId: propTemplateId,
     primaryColor: propPrimaryColor,
+    showVitalsSidebar: propShowVitalsSidebar
     showVitalsSidebar: propShowVitalsSidebar,
     onReady
 }: PrescriptionTemplateProps) => {
 
+    const { user: authUser } = useAuth();
     const { user: authUser, profile: authProfile, roles: authRoles } = useAuth();
     const targetClinicId = visit?.clinic_id || patient?.clinic_id;
-    const isAuthMedicalLead =
-        authRoles.includes('doctor') ||
-        authRoles.includes('owner') ||
-        authRoles.includes('superadmin') ||
-        authProfile?.role === 'doctor' ||
-        authProfile?.role === 'owner';
+    let targetDocId = doctorId || visit?.doctor_id;
+    if (!targetDocId && authUser?.id) {
+        const isAuthMedicalLead =
+            authRoles.includes('doctor') ||
+            authRoles.includes('owner') ||
+            authRoles.includes('superadmin') ||
+            authProfile?.role === 'doctor' ||
+            authProfile?.role === 'owner';
 
-    // Only default to logged-in user when no explicit doctor/assigned doctor exists AND user is a doctor/owner (never staff/receptionist)
-    let targetDocId = doctorId || visit?.doctor_id || visit?.assigned_doctor_id;
-    if (!targetDocId && isAuthMedicalLead && authUser?.id) {
-        targetDocId = authUser.id;
-    }
-
-    // Synchronous Cache Lookup for 0ms initial render
-    const cachedClinic = targetClinicId ? clinicCache.get(targetClinicId) : undefined;
-    const cachedDoc = targetDocId
-        ? profileCache.get(targetDocId)
-        : (targetClinicId ? clinicPrimaryDocCache.get(targetClinicId) : undefined);
-
-    const [doctorProfile, setDoctorProfile] = useState<any>(() => cachedDoc || null);
-    const [ownerProfile, setOwnerProfile] = useState<any>(() => {
-        if (cachedClinic) {
-            return {
-                clinic_name: cachedClinic.clinic_name,
-                clinic_address: cachedClinic.clinic_address,
-                clinic_phone: cachedClinic.clinic_phone
-            };
+        // Only default to logged-in user when no explicit doctor/assigned doctor exists AND user is a doctor/owner (never staff/receptionist)
+        let targetDocId = doctorId || visit?.doctor_id || visit?.assigned_doctor_id;
+        if (!targetDocId && isAuthMedicalLead && authUser?.id) {
+            targetDocId = authUser.id;
         }
-        return null;
-    });
-    const [isMetadataLoaded, setIsMetadataLoaded] = useState<boolean>(() => {
-        const clinicReady = !targetClinicId || !!cachedClinic || (!!clinicName && !!propTemplateId);
-        const docReady = !!doctorName || !!cachedDoc || (!targetDocId && !targetClinicId);
-        return clinicReady && docReady;
-    });
 
-    const [templateId, setTemplateId] = useState<'classic' | 'modern' | 'minimal'>(() => {
-        if (propTemplateId) return propTemplateId;
-        if (cachedClinic?.template_id) return cachedClinic.template_id;
-        if (targetClinicId) {
-            const cached = localStorage.getItem(`prescripto_clinic_template_${targetClinicId}`);
-            if (cached === 'modern' || cached === 'minimal' || cached === 'classic') return cached;
-        }
-        return 'classic';
-    });
-
-    const [primaryColor, setPrimaryColor] = useState<string>(() => {
-        if (propPrimaryColor) return propPrimaryColor;
-        if (cachedClinic?.primary_color) return cachedClinic.primary_color;
-        if (targetClinicId) {
-            const cached = localStorage.getItem(`prescripto_clinic_color_${targetClinicId}`);
-            if (cached) return cached;
-        }
-        return '#7d326c';
-    });
-
-    const [showVitalsSidebar, setShowVitalsSidebar] = useState<boolean>(() => {
-        if (propShowVitalsSidebar !== undefined) return propShowVitalsSidebar;
-        if (cachedClinic?.show_vitals_sidebar !== undefined) return cachedClinic.show_vitals_sidebar;
-        if (targetClinicId) {
-            const cached = localStorage.getItem(`prescripto_clinic_vitals_${targetClinicId}`);
-            if (cached !== null) return cached === 'true';
-        }
-        return true;
-    });
-
-    const [watermarkUrl, setWatermarkUrl] = useState<string | null>(() => {
-        if (propClinicWatermark) return propClinicWatermark;
-        if (cachedClinic?.clinic_watermark) return cachedClinic.clinic_watermark;
-        if (targetClinicId) {
-            return localStorage.getItem(`prescripto_clinic_watermark_${targetClinicId}`);
-        }
-        return null;
-    });
-
-    const [clinicLogoUrl, setClinicLogoUrl] = useState<string | null>(() => {
-        if (propClinicLogo) return propClinicLogo;
-        if (cachedClinic?.clinic_photo) return cachedClinic.clinic_photo;
-        if (targetClinicId) {
-            return localStorage.getItem(`prescripto_clinic_logo_${targetClinicId}`);
-        }
-        return null;
-    });
-
-    const [clinicCaption, setClinicCaption] = useState<string | null>(() => {
-        if (propClinicCaption !== undefined) return propClinicCaption;
-        if (cachedClinic?.clinic_caption !== undefined) return cachedClinic.clinic_caption;
-        if (targetClinicId) {
-            return localStorage.getItem(`prescripto_clinic_caption_${targetClinicId}`);
-        }
-        return null;
-    });
-
-    const [headerMode, setHeaderMode] = useState<'name' | 'logo' | 'both'>(() => {
-        if (propHeaderMode) return propHeaderMode;
-        if (cachedClinic?.prescription_header_mode) return cachedClinic.prescription_header_mode;
-        if (targetClinicId) {
-            const cached = localStorage.getItem(`prescripto_clinic_header_mode_${targetClinicId}`) as any;
-            if (['name', 'logo', 'both'].includes(cached)) return cached;
-        }
-        return 'name';
-    });
-
-    useEffect(() => {
-        if (propTemplateId) setTemplateId(propTemplateId);
-        if (propPrimaryColor) setPrimaryColor(propPrimaryColor);
-        if (propShowVitalsSidebar !== undefined) setShowVitalsSidebar(propShowVitalsSidebar);
-        if (propClinicWatermark !== undefined) setWatermarkUrl(propClinicWatermark);
-        if (propClinicLogo !== undefined) setClinicLogoUrl(propClinicLogo);
-        if (propClinicCaption !== undefined) setClinicCaption(propClinicCaption);
-        if (propHeaderMode) setHeaderMode(propHeaderMode);
-    }, [propTemplateId, propPrimaryColor, propShowVitalsSidebar, propClinicWatermark, propClinicLogo, propClinicCaption, propHeaderMode]);
-
-    const onReadyRef = useRef(onReady);
-    onReadyRef.current = onReady;
-
-    useEffect(() => {
-        let isMounted = true;
-
-        // Immediately sync from in-memory caches when target IDs change
-        const syncClinic = targetClinicId ? clinicCache.get(targetClinicId) : undefined;
-        const syncDoc = targetDocId
+        // Synchronous Cache Lookup for 0ms initial render
+        const cachedClinic = targetClinicId ? clinicCache.get(targetClinicId) : undefined;
+        const cachedDoc = targetDocId ? profileCache.get(targetDocId) : undefined;
+        const cachedDoc = targetDocId
             ? profileCache.get(targetDocId)
             : (targetClinicId ? clinicPrimaryDocCache.get(targetClinicId) : undefined);
 
-        if (syncClinic) {
-            setOwnerProfile({
-                clinic_name: syncClinic.clinic_name,
-                clinic_address: syncClinic.clinic_address,
-                clinic_phone: syncClinic.clinic_phone
-            });
-            if (syncClinic.clinic_watermark && !propClinicWatermark) setWatermarkUrl(syncClinic.clinic_watermark);
-            if (syncClinic.clinic_photo && !propClinicLogo) setClinicLogoUrl(syncClinic.clinic_photo);
-            if (syncClinic.clinic_caption !== undefined && propClinicCaption === undefined) setClinicCaption(syncClinic.clinic_caption);
-            if (syncClinic.prescription_header_mode && !propHeaderMode) setHeaderMode(syncClinic.prescription_header_mode);
-            if (syncClinic.template_id && !propTemplateId) setTemplateId(syncClinic.template_id);
-            if (syncClinic.primary_color && !propPrimaryColor) setPrimaryColor(syncClinic.primary_color);
-            if (syncClinic.show_vitals_sidebar !== undefined && propShowVitalsSidebar === undefined) setShowVitalsSidebar(syncClinic.show_vitals_sidebar);
-        }
+        const [doctorProfile, setDoctorProfile] = useState<any>(() => cachedDoc || null);
+        const [ownerProfile, setOwnerProfile] = useState<any>(() => {
+            if (cachedClinic) {
+                return {
+                    clinic_name: cachedClinic.clinic_name,
+                    clinic_address: cachedClinic.clinic_address,
+                    clinic_phone: cachedClinic.clinic_phone
+                };
+            }
+            return null;
+        });
+        const [isMetadataLoaded, setIsMetadataLoaded] = useState<boolean>(() => {
+            const clinicReady = !targetClinicId || !!cachedClinic || (!!clinicName && !!propTemplateId);
+            const docReady = !!doctorName || !!cachedDoc || (!targetDocId && !targetClinicId);
+            return clinicReady && docReady;
+        });
 
-        if (syncDoc) {
-            setDoctorProfile(syncDoc);
-        } else if (!doctorName) {
-            setDoctorProfile(null);
-        }
+        const [templateId, setTemplateId] = useState<'classic' | 'modern' | 'minimal'>(() => {
+            if (propTemplateId) return propTemplateId;
+            if (cachedClinic?.template_id) return cachedClinic.template_id;
+            if (targetClinicId) {
+                const cached = localStorage.getItem(`prescripto_clinic_template_${targetClinicId}`);
+                if (cached === 'modern' || cached === 'minimal' || cached === 'classic') return cached;
+            }
+            return 'classic';
+        });
 
-        const clinicReadySync = !targetClinicId || !!syncClinic || (!!clinicName && !!propTemplateId);
-        const docReadySync = !!doctorName || !!syncDoc || (!targetDocId && !targetClinicId);
+        const [primaryColor, setPrimaryColor] = useState<string>(() => {
+            if (propPrimaryColor) return propPrimaryColor;
+            if (cachedClinic?.primary_color) return cachedClinic.primary_color;
+            if (targetClinicId) {
+                const cached = localStorage.getItem(`prescripto_clinic_color_${targetClinicId}`);
+                if (cached) return cached;
+            }
+            return '#7d326c';
+        });
 
-        if (clinicReadySync && docReadySync) {
-            setIsMetadataLoaded(true);
-            return () => { isMounted = false; };
-        }
+        const [showVitalsSidebar, setShowVitalsSidebar] = useState<boolean>(() => {
+            if (propShowVitalsSidebar !== undefined) return propShowVitalsSidebar;
+            if (cachedClinic?.show_vitals_sidebar !== undefined) return cachedClinic.show_vitals_sidebar;
+            if (targetClinicId) {
+                const cached = localStorage.getItem(`prescripto_clinic_vitals_${targetClinicId}`);
+                if (cached !== null) return cached === 'true';
+            }
+            return true;
+        });
 
-        setIsMetadataLoaded(false);
+        const [watermarkUrl, setWatermarkUrl] = useState<string | null>(() => {
+            if (propClinicWatermark) return propClinicWatermark;
+            if (cachedClinic?.clinic_watermark) return cachedClinic.clinic_watermark;
+            if (targetClinicId) {
+                return localStorage.getItem(`prescripto_clinic_watermark_${targetClinicId}`);
+            }
+            return null;
+        });
 
-        const loadMetadata = async () => {
-            const promises: Promise<any>[] = [];
+        const [clinicLogoUrl, setClinicLogoUrl] = useState<string | null>(() => {
+            if (propClinicLogo) return propClinicLogo;
+            if (cachedClinic?.clinic_photo) return cachedClinic.clinic_photo;
+            if (targetClinicId) {
+                return localStorage.getItem(`prescripto_clinic_logo_${targetClinicId}`);
+            }
+            return null;
+        });
 
-            if (targetClinicId && !syncClinic) {
-                promises.push(
-                    fetchClinicMetadata(targetClinicId).then((item) => {
-                        if (isMounted && item) {
+        const [clinicCaption, setClinicCaption] = useState<string | null>(() => {
+            if (propClinicCaption !== undefined) return propClinicCaption;
+            if (cachedClinic?.clinic_caption !== undefined) return cachedClinic.clinic_caption;
+            if (targetClinicId) {
+                return localStorage.getItem(`prescripto_clinic_caption_${targetClinicId}`);
+            }
+            return null;
+        });
+
+        const [headerMode, setHeaderMode] = useState<'name' | 'logo' | 'both'>(() => {
+            if (propHeaderMode) return propHeaderMode;
+            if (cachedClinic?.prescription_header_mode) return cachedClinic.prescription_header_mode;
+            if (targetClinicId) {
+                const cached = localStorage.getItem(`prescripto_clinic_header_mode_${targetClinicId}`) as any;
+                if (['name', 'logo', 'both'].includes(cached)) return cached;
+            }
+            return 'name';
+        });
+
+        useEffect(() => {
+            if (propTemplateId) setTemplateId(propTemplateId);
+            if (propPrimaryColor) setPrimaryColor(propPrimaryColor);
+            if (propShowVitalsSidebar !== undefined) setShowVitalsSidebar(propShowVitalsSidebar);
+            if (propClinicWatermark !== undefined) setWatermarkUrl(propClinicWatermark);
+            if (propClinicLogo !== undefined) setClinicLogoUrl(propClinicLogo);
+            if (propClinicCaption !== undefined) setClinicCaption(propClinicCaption);
+            if (propHeaderMode) setHeaderMode(propHeaderMode);
+        }, [propTemplateId, propPrimaryColor, propShowVitalsSidebar, propClinicWatermark, propClinicLogo, propClinicCaption, propHeaderMode]);
+
+        const onReadyRef = useRef(onReady);
+        onReadyRef.current = onReady;
+
+        useEffect(() => {
+            let isMounted = true;
+
+            const loadMetadata = async () => {
+                const promises: Promise<any>[] = [];
+                // Immediately sync from in-memory caches when target IDs change
+                const syncClinic = targetClinicId ? clinicCache.get(targetClinicId) : undefined;
+                const syncDoc = targetDocId
+                    ? profileCache.get(targetDocId)
+                    : (targetClinicId ? clinicPrimaryDocCache.get(targetClinicId) : undefined);
+
+                // 1. Resolve Clinic Branding in parallel
+                if (targetClinicId) {
+                    if (clinicCache.has(targetClinicId)) {
+                        const c = clinicCache.get(targetClinicId)!;
+                        if (isMounted) {
                             setOwnerProfile({
-                                clinic_name: item.clinic_name,
-                                clinic_address: item.clinic_address,
-                                clinic_phone: item.clinic_phone
+                                clinic_name: c.clinic_name,
+                                clinic_address: c.clinic_address,
+                                clinic_phone: c.clinic_phone
                             });
-                            if (item.clinic_watermark && !propClinicWatermark) setWatermarkUrl(item.clinic_watermark);
-                            if (item.clinic_photo && !propClinicLogo) setClinicLogoUrl(item.clinic_photo);
-                            if (item.clinic_caption !== undefined && propClinicCaption === undefined) setClinicCaption(item.clinic_caption);
-                            if (item.prescription_header_mode && !propHeaderMode) setHeaderMode(item.prescription_header_mode);
-                            if (item.template_id && !propTemplateId) setTemplateId(item.template_id);
-                            if (item.primary_color && !propPrimaryColor) setPrimaryColor(item.primary_color);
-                            if (item.show_vitals_sidebar !== undefined && propShowVitalsSidebar === undefined) setShowVitalsSidebar(item.show_vitals_sidebar);
+                            if (c.clinic_watermark && !propClinicWatermark) setWatermarkUrl(c.clinic_watermark);
+                            if (c.clinic_photo && !propClinicLogo) setClinicLogoUrl(c.clinic_photo);
+                            if (c.clinic_caption !== undefined && propClinicCaption === undefined) setClinicCaption(c.clinic_caption);
+                            if (c.prescription_header_mode && !propHeaderMode) setHeaderMode(c.prescription_header_mode);
                         }
-                    }).catch(() => null)
-                );
-            }
+                    } else {
+                        let clinicPromise = inFlightClinicPromises.get(targetClinicId);
+                        if (!clinicPromise) {
+                            clinicPromise = (async () => {
+                                const { data: clinicData } = await supabase
+                                    .from('clinics')
+                                    .select('id, name, address, phone, owner_id')
+                                    .eq('id', targetClinicId)
+                                    .maybeSingle();
+                                if (syncClinic) {
+                                    setOwnerProfile({
+                                        clinic_name: syncClinic.clinic_name,
+                                        clinic_address: syncClinic.clinic_address,
+                                        clinic_phone: syncClinic.clinic_phone
+                                    });
+                                    if (syncClinic.clinic_watermark && !propClinicWatermark) setWatermarkUrl(syncClinic.clinic_watermark);
+                                    if (syncClinic.clinic_photo && !propClinicLogo) setClinicLogoUrl(syncClinic.clinic_photo);
+                                    if (syncClinic.clinic_caption !== undefined && propClinicCaption === undefined) setClinicCaption(syncClinic.clinic_caption);
+                                    if (syncClinic.prescription_header_mode && !propHeaderMode) setHeaderMode(syncClinic.prescription_header_mode);
+                                    if (syncClinic.template_id && !propTemplateId) setTemplateId(syncClinic.template_id);
+                                    if (syncClinic.primary_color && !propPrimaryColor) setPrimaryColor(syncClinic.primary_color);
+                                    if (syncClinic.show_vitals_sidebar !== undefined && propShowVitalsSidebar === undefined) setShowVitalsSidebar(syncClinic.show_vitals_sidebar);
+                                }
 
-            if (!syncDoc && (targetDocId || targetClinicId)) {
-                promises.push(
-                    fetchDoctorProfileById(targetDocId, targetClinicId).then((prof) => {
-                        if (isMounted && prof) {
-                            setDoctorProfile(prof);
+                                if (!clinicData) return null;
+                                if (syncDoc) {
+                                    setDoctorProfile(syncDoc);
+                                } else if (!doctorName) {
+                                    setDoctorProfile(null);
+                                }
+
+                                let bioMeta: any = {};
+                                let ownerProfData: any = null;
+                                if (clinicData.owner_id) {
+                                    const { data: ownerProf } = await supabase
+                                        .from('profiles')
+                                        .select('bio, clinic_address, clinic_phone, clinic_name')
+                                        .eq('user_id', clinicData.owner_id)
+                                        .maybeSingle();
+                                    if (ownerProf) {
+                                        ownerProfData = ownerProf;
+                                        if (ownerProf.bio) {
+                                            try { bioMeta = JSON.parse(ownerProf.bio); } catch { }
+                                        }
+                                    }
+                                }
+                                const clinicReadySync = !targetClinicId || !!syncClinic || (!!clinicName && !!propTemplateId);
+                                const docReadySync = !!doctorName || !!syncDoc || (!targetDocId && !targetClinicId);
+
+                                const cachedMode = localStorage.getItem(`prescripto_clinic_header_mode_${clinicData.id}`) as any;
+                                const cachedWm = localStorage.getItem(`prescripto_clinic_watermark_${clinicData.id}`);
+                                const cachedCaption = localStorage.getItem(`prescripto_clinic_caption_${clinicData.id}`);
+                                const cachedLogo = localStorage.getItem(`prescripto_clinic_logo_${clinicData.id}`);
+                                const cachedTemplate = localStorage.getItem(`prescripto_clinic_template_${clinicData.id}`) as any;
+                                const cachedColor = localStorage.getItem(`prescripto_clinic_color_${clinicData.id}`);
+                                const cachedVitals = localStorage.getItem(`prescripto_clinic_vitals_${clinicData.id}`);
+                                const cachedAddr = localStorage.getItem(`prescripto_clinic_address_${clinicData.id}`);
+                                const cachedPhone = localStorage.getItem(`prescripto_clinic_phone_${clinicData.id}`);
+                                const cachedName = localStorage.getItem(`prescripto_clinic_name_${clinicData.id}`);
+                                if (clinicReadySync && docReadySync) {
+                                    setIsMetadataLoaded(true);
+                                    return () => { isMounted = false; };
+                                }
+
+                                const item: ClinicCacheItem = {
+                                    clinic_name: clinicData.name || ownerProfData?.clinic_name || cachedName || '',
+                                    clinic_address: clinicData.address || ownerProfData?.clinic_address || cachedAddr || '',
+                                    clinic_phone: clinicData.phone || ownerProfData?.clinic_phone || cachedPhone || '',
+                                    owner_id: clinicData.owner_id,
+                                    clinic_photo: bioMeta.clinic_photo || cachedLogo || null,
+                                    clinic_watermark: bioMeta.clinic_watermark || cachedWm || null,
+                                    clinic_caption: bioMeta.clinic_caption !== undefined ? bioMeta.clinic_caption : (cachedCaption ?? null),
+                                    prescription_header_mode: (['name', 'logo', 'both'].includes(cachedMode) ? cachedMode : bioMeta.prescription_header_mode) || 'name',
+                                    template_id: (['classic', 'modern', 'minimal'].includes(cachedTemplate) ? cachedTemplate : bioMeta.template_id) || 'classic',
+                                    primary_color: cachedColor || bioMeta.primary_color || '#7d326c',
+                                    show_vitals_sidebar: cachedVitals !== null ? cachedVitals === 'true' : (bioMeta.show_vitals_sidebar ?? true)
+                                };
+                                setIsMetadataLoaded(false);
+
+                                clinicCache.set(targetClinicId, item);
+                                return item;
+                            })().finally(() => {
+                                inFlightClinicPromises.delete(targetClinicId);
+                            });
+                            inFlightClinicPromises.set(targetClinicId, clinicPromise);
                         }
-                    }).catch(() => null)
-                );
-            }
+                        const loadMetadata = async () => {
+                            const promises: Promise<any>[] = [];
 
-            await Promise.all(promises);
-            if (isMounted) {
-                setIsMetadataLoaded(true);
-            }
-        };
+                            promises.push(clinicPromise.then((item) => {
+                                if (targetClinicId && !syncClinic) {
+                                    promises.push(
+                                        fetchClinicMetadata(targetClinicId).then((item) => {
+                                            if (isMounted && item) {
+                                                setOwnerProfile({
+                                                    clinic_name: item.clinic_name,
+                                                    clinic_address: item.clinic_address,
+                                                    clinic_phone: item.clinic_phone
+                                                });
+                                                if (item.clinic_watermark && !propClinicWatermark) setWatermarkUrl(item.clinic_watermark);
+                                                if (item.clinic_photo && !propClinicLogo) setClinicLogoUrl(item.clinic_photo);
+                                                if (item.clinic_caption !== undefined && propClinicCaption === undefined) setClinicCaption(item.clinic_caption);
+                                                if (item.prescription_header_mode && !propHeaderMode) setHeaderMode(item.prescription_header_mode);
+                                                if (item.template_id && !propTemplateId) setTemplateId(item.template_id);
+                                                if (item.primary_color && !propPrimaryColor) setPrimaryColor(item.primary_color);
+                                                if (item.show_vitals_sidebar !== undefined && propShowVitalsSidebar === undefined) setShowVitalsSidebar(item.show_vitals_sidebar);
+                                            }
+                                        }));
+                                }
+                            }).catch(() => null)
+                            );
+                        }
 
-        loadMetadata();
+                        // 2. Resolve Doctor Profile in parallel
+                        let effectiveDocId = doctorId || visit?.doctor_id;
+                        if (!effectiveDocId && authUser?.id) {
+                            effectiveDocId = authUser.id;
+                            if (!syncDoc && (targetDocId || targetClinicId)) {
+                                promises.push(
+                                    fetchDoctorProfileById(targetDocId, targetClinicId).then((prof) => {
+                                        if (isMounted && prof) {
+                                            setDoctorProfile(prof);
+                                        }
+                                    }).catch(() => null)
+                                );
+                            }
 
-        return () => {
-            isMounted = false;
-        };
+                            if (effectiveDocId) {
+                                if (profileCache.has(effectiveDocId)) {
+                                    if (isMounted) setDoctorProfile(profileCache.get(effectiveDocId));
+                                } else {
+                                    let docPromise = inFlightProfilePromises.get(effectiveDocId);
+                                    if (!docPromise) {
+                                        docPromise = (async () => {
+                                            const { data: prof } = await supabase
+                                                .from('profiles')
+                                                .select('*')
+                                                .eq('user_id', effectiveDocId)
+                                                .maybeSingle();
+                                            if (prof) {
+                                                profileCache.set(effectiveDocId, prof);
+                                            }
+                                            return prof;
+                                        })().finally(() => {
+                                            inFlightProfilePromises.delete(effectiveDocId);
+                                        });
+                                        inFlightProfilePromises.set(effectiveDocId, docPromise);
+                                    }
+
+                                    promises.push(docPromise.then((prof) => {
+                                        if (isMounted && prof) setDoctorProfile(prof);
+                                    }));
+                                }
+                            } else if (targetClinicId) {
+                                // Fallback for historic prescriptions where doctor_id was not saved: fetch primary doctor of clinic
+                                promises.push((async () => {
+                                    const { data: clinicDoctors } = await supabase
+                                        .from('profiles')
+                                        .select('*')
+                                        .eq('clinic_id', targetClinicId)
+                                        .in('role', ['doctor', 'owner'])
+                                        .order('created_at', { ascending: true })
+                                        .limit(1);
+                                    if (isMounted && clinicDoctors && clinicDoctors.length > 0) {
+                                        profileCache.set(clinicDoctors[0].user_id, clinicDoctors[0]);
+                                        setDoctorProfile(clinicDoctors[0]);
+                                    }
+                                })());
+                                await Promise.all(promises);
+                                if (isMounted) {
+                                    setIsMetadataLoaded(true);
+                                }
+
+                                await Promise.all(promises);
+                            };
+
+                            loadMetadata();
+
+                            return () => {
+                                isMounted = false;
+                            };
+                        }, [authUser?.id, doctorId, visit?.doctor_id, visit?.clinic_id, patient?.clinic_id, propClinicWatermark, propClinicLogo, propClinicCaption, propHeaderMode]);
     }, [targetDocId, targetClinicId, doctorName, clinicName, propTemplateId, propPrimaryColor, propShowVitalsSidebar, propClinicWatermark, propClinicLogo, propClinicCaption, propHeaderMode]);
 
-    // Notify parent AFTER React commits DOM with loaded doctor & clinic metadata
-    useEffect(() => {
-        if (isMetadataLoaded && onReadyRef.current) {
-            onReadyRef.current();
-        }
-    }, [isMetadataLoaded, doctorProfile, ownerProfile]);
+// Notify parent AFTER React commits DOM with loaded doctor & clinic metadata
+useEffect(() => {
+    if (isMetadataLoaded && onReadyRef.current) {
+        onReadyRef.current();
+    }
+}, [isMetadataLoaded, doctorProfile, ownerProfile]);
 
 
-    // Always prioritize the patient's entry registration time (visit.created_at) over the save time
-    const displayDate = visit?.created_at
-        ? new Date(visit.created_at)
-        : (prescriptionCreatedAt ? new Date(prescriptionCreatedAt) : new Date());
-    const today = displayDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-    const time = displayDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+// Always prioritize the patient's entry registration time (visit.created_at) over the save time
+const displayDate = visit?.created_at
+    ? new Date(visit.created_at)
+    : (prescriptionCreatedAt ? new Date(prescriptionCreatedAt) : new Date());
+const today = displayDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+const time = displayDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 
-    const shareToWhatsApp = () => {
-        const patientPhone = patient?.phone || '';
+const shareToWhatsApp = () => {
+    const patientPhone = patient?.phone || '';
 
-        // Format phone number: remove non-digits
-        let cleanPhone = patientPhone.replace(/\D/g, '');
-        // If it's a 10-digit number, assume India (+91)
-        if (cleanPhone.length === 10) {
-            cleanPhone = '91' + cleanPhone;
-        }
+    // Format phone number: remove non-digits
+    let cleanPhone = patientPhone.replace(/\D/g, '');
+    // If it's a 10-digit number, assume India (+91)
+    if (cleanPhone.length === 10) {
+        cleanPhone = '91' + cleanPhone;
+    }
 
-        const patientName = (patient?.title ? patient.title + ' ' : '') + (patient?.name ?? 'Patient');
-        const resolvedDoctorName = doctorName || doctorProfile?.full_name || 'Doctor';
-        const resolvedClinicName = clinicName || ownerProfile?.clinic_name || doctorProfile?.clinic_name || 'Clinic';
-        const publicLink = visit?.id ? `${window.location.origin}/prescripto/rx/${visit.id}` : '';
-        if (!publicLink) {
-            toast.error("Visit data missing, cannot share.");
-            return;
-        }
+    const patientName = (patient?.title ? patient.title + ' ' : '') + (patient?.name ?? 'Patient');
+    const resolvedDoctorName = doctorName || doctorProfile?.full_name || 'Doctor';
+    const resolvedClinicName = clinicName || ownerProfile?.clinic_name || doctorProfile?.clinic_name || 'Clinic';
+    const publicLink = visit?.id ? `${window.location.origin}/prescripto/rx/${visit.id}` : '';
+    if (!publicLink) {
+        toast.error("Visit data missing, cannot share.");
+        return;
+    }
 
-        const message = `Hello ${patientName},  
+    const message = `Hello ${patientName},  
 
 Your prescription 📝 from ${resolvedDoctorName} (${resolvedClinicName}) is ready.  
 Access it here:  👇🏻 
@@ -545,67 +674,68 @@ Follow the instructions carefully.
 
 — ${resolvedClinicName}`;
 
-        const encodedMsg = encodeURIComponent(message);
-        const whatsappUrl = `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodedMsg}`;
+    const encodedMsg = encodeURIComponent(message);
+    const whatsappUrl = `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodedMsg}`;
 
-        window.open(whatsappUrl, '_blank');
-    };
+    window.open(whatsappUrl, '_blank');
+};
 
-    const vitals = [
-        { label: 'Weight', value: visit?.weight, unit: ' kg' },
-        { label: 'BP', value: visit?.blood_pressure, unit: ' mmHg' },
-        { label: 'Pulse', value: visit?.pulse_rate, unit: ' /min' },
-        { label: 'SpO₂', value: visit?.spo2, unit: ' %' },
-        { label: 'Temp', value: visit?.temperature, unit: ' °F' },
-        { label: 'CBG', value: visit?.cbg, unit: ' mg/dL' },
-    ];
+const vitals = [
+    { label: 'Weight', value: visit?.weight, unit: ' kg' },
+    { label: 'BP', value: visit?.blood_pressure, unit: ' mmHg' },
+    { label: 'Pulse', value: visit?.pulse_rate, unit: ' /min' },
+    { label: 'SpO₂', value: visit?.spo2, unit: ' %' },
+    { label: 'Temp', value: visit?.temperature, unit: ' °F' },
+    { label: 'CBG', value: visit?.cbg, unit: ' mg/dL' },
+];
 
-    // 1. Data Normalization
-    const rawMedicines = Array.isArray(medicines) ? medicines : (() => {
-        if (typeof medicines === 'string' && medicines.trim().startsWith('[')) {
-            try { return JSON.parse(medicines); } catch (e) { return []; }
-        }
-        return [];
-    })();
-    const safeMedicines = Array.isArray(rawMedicines) ? rawMedicines : [];
-
-    // 2. Multi-page parsing logic for handwriting
-    let rawImages: (string | null)[] = [];
-    if (Array.isArray(handwrittenImage)) {
-        rawImages = handwrittenImage;
-    } else if (typeof handwrittenImage === 'string' && handwrittenImage.startsWith('[')) {
-        try { rawImages = JSON.parse(handwrittenImage); } catch (e) { rawImages = [handwrittenImage]; }
-    } else {
-        rawImages = [handwrittenImage as string | null];
+// 1. Data Normalization
+const rawMedicines = Array.isArray(medicines) ? medicines : (() => {
+    if (typeof medicines === 'string' && medicines.trim().startsWith('[')) {
+        try { return JSON.parse(medicines); } catch (e) { return []; }
     }
+    return [];
+})();
+const safeMedicines = Array.isArray(rawMedicines) ? rawMedicines : [];
 
-    const images = rawImages.filter(isValidImage);
-    const hasHandwritingInThisComponent = images.length > 0;
-    
-    // Branding mode resolution (both / logo_only / watermark_only / none)
-    const effectiveBrandingOption = propBrandingOption || (targetClinicId ? (localStorage.getItem(`prescripto_clinic_branding_option_${targetClinicId}`) as any) : 'both') || 'both';
-    const effectiveWatermark = (effectiveBrandingOption === 'both' || effectiveBrandingOption === 'watermark_only') ? watermarkUrl : null;
-    const effectiveLogo = (effectiveBrandingOption === 'both' || effectiveBrandingOption === 'logo_only') ? clinicLogoUrl : null;
-    const effectiveHeaderMode = (effectiveBrandingOption === 'watermark_only' || effectiveBrandingOption === 'none') ? 'name' : headerMode;
+// 2. Multi-page parsing logic for handwriting
+let rawImages: (string | null)[] = [];
+if (Array.isArray(handwrittenImage)) {
+    rawImages = handwrittenImage;
+} else if (typeof handwrittenImage === 'string' && handwrittenImage.startsWith('[')) {
+    try { rawImages = JSON.parse(handwrittenImage); } catch (e) { rawImages = [handwrittenImage]; }
+} else {
+    rawImages = [handwrittenImage as string | null];
+}
 
-    // Normalize text content
-    const safeDiagnosis = (diagnosis || (typeof visit?.diagnosis === 'string' ? visit.diagnosis : '') || '').trim();
-    const safeNotes = (clinicalNotes || '').trim();
-    const safeAdvice = (advice || '').trim();
+const images = rawImages.filter(isValidImage);
+const hasHandwritingInThisComponent = images.length > 0;
 
-    // Visibility logic - be inclusive, don't hide data!
-    const hasTyped = !!(safeDiagnosis || safeNotes || (safeMedicines && safeMedicines.length > 0) || (safeAdvice && !isValidImage(safeAdvice)));
-    
-    // We only hide typed diagnosis if we are in Writing Mode AND we actually have images to show.
-    const hideTypedDiagnosis = isWritingMode && hasHandwritingInThisComponent;
+// Branding mode resolution (both / logo_only / watermark_only / none)
+const effectiveBrandingOption = propBrandingOption || (targetClinicId ? (localStorage.getItem(`prescripto_clinic_branding_option_${targetClinicId}`) as any) : 'both') || 'both';
+const effectiveWatermark = (effectiveBrandingOption === 'both' || effectiveBrandingOption === 'watermark_only') ? watermarkUrl : null;
+const effectiveLogo = (effectiveBrandingOption === 'both' || effectiveBrandingOption === 'logo_only') ? clinicLogoUrl : null;
+const effectiveHeaderMode = (effectiveBrandingOption === 'watermark_only' || effectiveBrandingOption === 'none') ? 'name' : headerMode;
 
-    // Determine what to show
-    const showHandwritten = hasHandwritingInThisComponent;
+// Normalize text content
+const safeDiagnosis = (diagnosis || (typeof visit?.diagnosis === 'string' ? visit.diagnosis : '') || '').trim();
+const safeNotes = (clinicalNotes || '').trim();
+const safeAdvice = (advice || '').trim();
 
-    // Use images as pages if they exist, otherwise just one page for typed content
-    const pagesToShow = (showHandwritten) ? images : [null];
+// Visibility logic - be inclusive, don't hide data!
+const hasTyped = !!(safeDiagnosis || safeNotes || (safeMedicines && safeMedicines.length > 0) || (safeAdvice && !isValidImage(safeAdvice)));
 
-    return (
+// We only hide typed diagnosis if we are in Writing Mode AND we actually have images to show.
+const hideTypedDiagnosis = isWritingMode && hasHandwritingInThisComponent;
+
+// Determine what to show
+const showHandwritten = hasHandwritingInThisComponent;
+
+// Use images as pages if they exist, otherwise just one page for typed content
+const pagesToShow = (showHandwritten) ? images : [null];
+
+return (
+    <div className="flex flex-col items-center gap-8 w-full print-container print:gap-0">
         <div
             className="flex flex-col items-center gap-8 w-full print-container print:gap-0"
             data-metadata-ready={isMetadataLoaded ? 'true' : 'false'}
@@ -657,6 +787,7 @@ Follow the instructions carefully.
                             doctorQualifications={doctorQualifications}
                             doctorRegId={doctorRegId}
                             doctorSignature={(() => {
+                                const sigDocId = doctorId || visit?.doctor_id || authUser?.id;
                                 const sigDocId = doctorProfile?.user_id || targetDocId || authUser?.id;
                                 const isSigEnabled = doctorProfile
                                     ? isDigitalSignatureEnabled(doctorProfile)
@@ -755,73 +886,73 @@ Follow the instructions carefully.
                 </div>
             )}
         </div>
-    );
+        );
 });
 
-interface PageOneProps {
-    patient: any;
-    visit: any;
-    today: string;
-    time: string;
-    displayDate?: Date;
-    clinicalNotes?: string;
-    diagnosis?: string;
-    medicines: any[];
-    advice?: string;
-    hasTyped: boolean;
-    doctorProfile: any;
-    ownerProfile?: any;
-    vitals: { label: string; value: any; unit: string }[];
-    isWritingMode: boolean;
-    hideTypedDiagnosis: boolean;
-    safeDiagnosis: string;
-    safeNotes: string;
-    safeAdvice: string;
-    hasHandwritingInThisComponent: boolean;
-    // Overrides
-    doctorName?: string;
-    doctorQualifications?: string;
-    doctorRegId?: string;
-    doctorSignature?: string;
-    clinicName?: string;
-    clinicAddress?: string;
-    clinicPhone?: string;
-    clinicLogoUrl?: string | null;
-    clinicCaption?: string | null;
-    headerMode?: 'name' | 'logo' | 'both';
-    brandingOption?: 'both' | 'logo_only' | 'watermark_only' | 'none';
-    hideBranding?: boolean;
-    templateId?: 'classic' | 'modern' | 'minimal';
-    primaryColor?: string;
-    showVitalsSidebar?: boolean;
+        interface PageOneProps {
+            patient: any;
+        visit: any;
+        today: string;
+        time: string;
+        displayDate?: Date;
+        clinicalNotes?: string;
+        diagnosis?: string;
+        medicines: any[];
+        advice?: string;
+        hasTyped: boolean;
+        doctorProfile: any;
+        ownerProfile?: any;
+        vitals: {label: string; value: any; unit: string }[];
+        isWritingMode: boolean;
+        hideTypedDiagnosis: boolean;
+        safeDiagnosis: string;
+        safeNotes: string;
+        safeAdvice: string;
+        hasHandwritingInThisComponent: boolean;
+        // Overrides
+        doctorName?: string;
+        doctorQualifications?: string;
+        doctorRegId?: string;
+        doctorSignature?: string;
+        clinicName?: string;
+        clinicAddress?: string;
+        clinicPhone?: string;
+        clinicLogoUrl?: string | null;
+        clinicCaption?: string | null;
+        headerMode?: 'name' | 'logo' | 'both';
+        brandingOption?: 'both' | 'logo_only' | 'watermark_only' | 'none';
+        hideBranding?: boolean;
+        templateId?: 'classic' | 'modern' | 'minimal';
+        primaryColor?: string;
+        showVitalsSidebar?: boolean;
 }
 
-function PageOne({
-    patient, visit, today, time, displayDate, clinicalNotes, diagnosis, medicines, advice,
-    hasTyped, vitals, doctorProfile, ownerProfile, isWritingMode,
-    hideTypedDiagnosis, safeDiagnosis, safeNotes, safeAdvice, hasHandwritingInThisComponent,
-    doctorName, doctorQualifications, doctorRegId, doctorSignature,
-    clinicName, clinicAddress, clinicPhone,
-    clinicLogoUrl,
-    clinicCaption,
-    headerMode = 'name',
-    hideBranding = false,
-    templateId = 'classic',
-    primaryColor = '#7d326c',
-    showVitalsSidebar = true
-}: PageOneProps) {
+        function PageOne({
+            patient, visit, today, time, displayDate, clinicalNotes, diagnosis, medicines, advice,
+            hasTyped, vitals, doctorProfile, ownerProfile, isWritingMode,
+            hideTypedDiagnosis, safeDiagnosis, safeNotes, safeAdvice, hasHandwritingInThisComponent,
+            doctorName, doctorQualifications, doctorRegId, doctorSignature,
+            clinicName, clinicAddress, clinicPhone,
+            clinicLogoUrl,
+            clinicCaption,
+            headerMode = 'name',
+            hideBranding = false,
+            templateId = 'classic',
+            primaryColor = '#7d326c',
+            showVitalsSidebar = true
+        }: PageOneProps) {
 
     // Resolve display values with priority: Prop Override > Owner Profile / Doctor Profile > Blank
     const dispDoctorName = (doctorName || doctorProfile?.full_name || '').trim();
-    const dispQualifications = (doctorQualifications || doctorProfile?.qualifications || '').trim();
-    const dispRegId = (doctorRegId || doctorProfile?.registration_id || '').trim();
-    const dispSpecialization = ((doctorProfile as any)?.specialization || '').trim();
-    const dispClinicName = (clinicName || ownerProfile?.clinic_name || doctorProfile?.clinic_name || '').trim();
-    const dispClinicAddress = (clinicAddress || ownerProfile?.clinic_address || doctorProfile?.clinic_address || '').trim();
-    const dispClinicPhone = (clinicPhone || ownerProfile?.clinic_phone || doctorProfile?.clinic_phone || '').trim();
-    const dispClinicCaption = (clinicCaption !== null && clinicCaption !== undefined ? clinicCaption : (ownerProfile?.clinic_caption || '')).trim();
+        const dispQualifications = (doctorQualifications || doctorProfile?.qualifications || '').trim();
+        const dispRegId = (doctorRegId || doctorProfile?.registration_id || '').trim();
+        const dispSpecialization = ((doctorProfile as any)?.specialization || '').trim();
+        const dispClinicName = (clinicName || ownerProfile?.clinic_name || doctorProfile?.clinic_name || '').trim();
+        const dispClinicAddress = (clinicAddress || ownerProfile?.clinic_address || doctorProfile?.clinic_address || '').trim();
+        const dispClinicPhone = (clinicPhone || ownerProfile?.clinic_phone || doctorProfile?.clinic_phone || '').trim();
+        const dispClinicCaption = (clinicCaption !== null && clinicCaption !== undefined ? clinicCaption : (ownerProfile?.clinic_caption || '')).trim();
 
-    return (
+        return (
         <div
             id="rx-inner"
             style={{
@@ -1117,7 +1248,7 @@ function PageOne({
                                     </thead>
                                     <tbody>
                                         {Array.isArray(medicines) && medicines.map((m, i) => (
-                                            <tr key={i} style={{ 
+                                            <tr key={i} style={{
                                                 borderBottom: '1px solid #f1f5f9',
                                                 backgroundColor: i % 2 === 0 ? '#ffffff' : '#f8fafc'
                                             }}>
@@ -1143,12 +1274,12 @@ function PageOne({
                                     <div style={{ fontStyle: 'italic', color: '#475569', fontSize: '1em', fontWeight: 500 }}>{safeAdvice}</div>
                                 </div>
                             )}
-                            
+
                             {!hasTyped && !hasHandwritingInThisComponent && (
-                                <div style={{ 
-                                    marginTop: '4em', 
-                                    padding: '2em', 
-                                    border: '2px dashed #e2e8f0', 
+                                <div style={{
+                                    marginTop: '4em',
+                                    padding: '2em',
+                                    border: '2px dashed #e2e8f0',
                                     borderRadius: '1em',
                                     textAlign: 'center',
                                     color: '#94a3b8'
@@ -1201,7 +1332,7 @@ function PageOne({
                 </div>
             )}
         </div>
-    );
+        );
 }
 
-export default PrescriptionTemplate;
+        export default PrescriptionTemplate;

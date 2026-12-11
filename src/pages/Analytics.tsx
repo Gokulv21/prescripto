@@ -2282,71 +2282,109 @@ export default function Analytics() {
             description={selectedSeasonalityDiagnoses.length > 0 ? "Custom Diagnosis Comparison (6-Month Trend)" : "6-Month Trend Analysis of Core Diagnoses"}
             icon={<Activity className="w-5 h-5" />}
             extra={
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 relative">
-                    <Filter className="w-4 h-4 text-muted-foreground" />
-                    {selectedSeasonalityDiagnoses.length > 0 && (
-                      <span className="absolute -top-1 -right-1 w-4 h-4 bg-primary text-primary-foreground rounded-full text-[9px] font-black flex items-center justify-center">
-                        {selectedSeasonalityDiagnoses.length}
-                      </span>
-                    )}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-64 p-3 rounded-2xl shadow-2xl" align="end">
-                  <div className="flex items-center justify-between mb-2 pb-2 border-b">
-                    <h4 className="text-xs font-black uppercase tracking-widest">Filter Diagnosis</h4>
-                    {selectedSeasonalityDiagnoses.length > 0 && (
-                      <button onClick={() => setSelectedSeasonalityDiagnoses([])} className="text-[10px] font-black text-primary hover:underline uppercase">Reset</button>
-                    )}
-                  </div>
-                  <ScrollArea className="h-[250px] pr-3">
-                    <div className="space-y-2.5">
-                      {allSeasonalityDiagnoses.map((d) => (
-                        <div key={d.name} className="flex items-center space-x-2 group">
-                          <Checkbox
-                            id={`seasonality-diag-${d.name}`}
-                            checked={selectedSeasonalityDiagnoses.includes(d.name)}
-                            onCheckedChange={() => toggleSeasonalityDiagnosis(d.name)}
-                          />
-                          <label htmlFor={`seasonality-diag-${d.name}`} className="text-xs font-bold leading-none cursor-pointer group-hover:text-primary transition-colors flex-1 flex justify-between">
-                            <span className="truncate pr-2">{d.name}</span>
-                            <span className="text-muted-foreground tabular-nums">{d.count}</span>
-                          </label>
-                        </div>
-                      ))}
+              <div className="flex items-center gap-2">
+                <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-secondary/70 border border-border text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+                  Unit: Cases / Month
+                </span>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 relative">
+                      <Filter className="w-4 h-4 text-muted-foreground" />
+                      {selectedSeasonalityDiagnoses.length > 0 && (
+                        <span className="absolute -top-1 -right-1 w-4 h-4 bg-primary text-primary-foreground rounded-full text-[9px] font-black flex items-center justify-center">
+                          {selectedSeasonalityDiagnoses.length}
+                        </span>
+                      )}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-64 p-3 rounded-2xl shadow-2xl" align="end">
+                    <div className="flex items-center justify-between mb-2 pb-2 border-b">
+                      <h4 className="text-xs font-black uppercase tracking-widest">Filter Diagnosis</h4>
+                      {selectedSeasonalityDiagnoses.length > 0 && (
+                        <button onClick={() => setSelectedSeasonalityDiagnoses([])} className="text-[10px] font-black text-primary hover:underline uppercase">Reset</button>
+                      )}
                     </div>
-                  </ScrollArea>
-                </PopoverContent>
-              </Popover>
+                    <ScrollArea className="h-[250px] pr-3">
+                      <div className="space-y-2.5">
+                        {allSeasonalityDiagnoses.map((d) => (
+                          <div key={d.name} className="flex items-center space-x-2 group">
+                            <Checkbox
+                              id={`seasonality-diag-${d.name}`}
+                              checked={selectedSeasonalityDiagnoses.includes(d.name)}
+                              onCheckedChange={() => toggleSeasonalityDiagnosis(d.name)}
+                            />
+                            <label htmlFor={`seasonality-diag-${d.name}`} className="text-xs font-bold leading-none cursor-pointer group-hover:text-primary transition-colors flex-1 flex justify-between">
+                              <span className="truncate pr-2">{d.name}</span>
+                              <span className="text-muted-foreground tabular-nums">{d.count}</span>
+                            </label>
+                          </div>
+                        ))}
+                      </div>
+                    </ScrollArea>
+                  </PopoverContent>
+                </Popover>
+              </div>
             }
           >
-            <AreaChart data={seasonalityData} margin={{ top: 20, right: 30, left: -20, bottom: 0 }}>
-              <defs>
-                {seasonalityData[0] && Object.keys(seasonalityData[0]).filter(k => k !== 'month').map((key, i) => (
-                  <linearGradient key={key} id={`fade${i}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={COLORS[i % COLORS.length]} stopOpacity={0.2} />
-                    <stop offset="95%" stopColor={COLORS[i % COLORS.length]} stopOpacity={0} />
-                  </linearGradient>
-                ))}
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" opacity={0.2} />
-              <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11, fontWeight: 900 }} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 10, fontWeight: 800 }} />
-              <RechartsTooltip content={<CustomTooltip />} />
-              <Legend />
-              {seasonalityData[0] && Object.keys(seasonalityData[0]).filter(k => k !== 'month').map((key, i) => (
-                <Area
-                  key={key}
-                  type="monotone"
-                  dataKey={key}
-                  stroke={COLORS[i % COLORS.length]}
-                  fill={`url(#fade${i})`}
-                  strokeWidth={4}
-                  animationDuration={2000}
+            {seasonalityData.length === 0 ? (
+              <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-muted-foreground text-xs font-bold gap-1.5">
+                <Activity className="w-6 h-6 opacity-40" />
+                <p>No seasonal diagnosis records found for the last 6 months.</p>
+              </div>
+            ) : (
+              <AreaChart data={seasonalityData} margin={{ top: 20, right: 24, left: 10, bottom: 24 }}>
+                <defs>
+                  {seasonalityData[0] && Object.keys(seasonalityData[0]).filter(k => k !== 'month').map((key, i) => (
+                    <linearGradient key={key} id={`fade${i}`} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor={COLORS[i % COLORS.length]} stopOpacity={0.2} />
+                      <stop offset="95%" stopColor={COLORS[i % COLORS.length]} stopOpacity={0} />
+                    </linearGradient>
+                  ))}
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" opacity={0.2} />
+                <XAxis
+                  dataKey="month"
+                  axisLine={false}
+                  tickLine={false}
+                  dy={6}
+                  tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11, fontWeight: 900 }}
+                  label={{
+                    value: 'Month (6-Month Trend)',
+                    position: 'insideBottom',
+                    offset: -14,
+                    style: { fill: 'hsl(var(--muted-foreground))', fontSize: 10, fontWeight: 800 }
+                  }}
                 />
-              ))}
-            </AreaChart>
+                <YAxis
+                  width={48}
+                  allowDecimals={false}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 10, fontWeight: 800 }}
+                  tickFormatter={(val) => `${val}`}
+                  label={{
+                    value: 'Cases',
+                    angle: -90,
+                    position: 'insideLeft',
+                    offset: 4,
+                    style: { textAnchor: 'middle', fill: 'hsl(var(--muted-foreground))', fontSize: 10, fontWeight: 800 }
+                  }}
+                />
+                <RechartsTooltip content={<CustomTooltip />} />
+                <Legend verticalAlign="top" align="right" wrapperStyle={{ paddingBottom: '12px' }} iconType="circle" />
+                {seasonalityData[0] && Object.keys(seasonalityData[0]).filter(k => k !== 'month').map((key, i) => (
+                  <Area
+                    key={key}
+                    type="monotone"
+                    dataKey={key}
+                    stroke={COLORS[i % COLORS.length]}
+                    fill={`url(#fade${i})`}
+                    strokeWidth={4}
+                    animationDuration={2000}
+                  />
+                ))}
+              </AreaChart>
+            )}
           </ChartContainer>
         </div>
       </div>

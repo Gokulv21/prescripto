@@ -44,6 +44,8 @@ export default function UserManagement() {
     return () => { document.title = 'Prescripto'; };
   }, [clinic?.name]);
 
+  const [refreshingUsers, setRefreshingUsers] = useState(false);
+
   const fetchUsers = async () => {
     try {
       const [{ data: profilesData, error: profError }] = await Promise.all([
@@ -376,11 +378,28 @@ export default function UserManagement() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={fetchUsers}
-                  className="h-8 w-8 p-0 rounded-xl text-slate-500 hover:text-slate-900"
+                  onClick={async (e) => {
+                    e.currentTarget.blur();
+                    if (refreshingUsers) return;
+                    setRefreshingUsers(true);
+                    try {
+                      await Promise.all([
+                        fetchUsers(),
+                        new Promise(resolve => setTimeout(resolve, 450)),
+                      ]);
+                    } finally {
+                      setRefreshingUsers(false);
+                    }
+                  }}
+                  className={cn(
+                    "h-8 w-8 p-0 rounded-xl transition-all duration-200 active:scale-95",
+                    refreshingUsers
+                      ? "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary"
+                      : "text-slate-600 dark:text-slate-300 hover:bg-muted/80 hover:text-foreground"
+                  )}
                   title="Refresh List"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
+                  <RefreshCw className={cn("w-3.5 h-3.5", refreshingUsers && "animate-spin")} />
                 </Button>
               </div>
             </div>

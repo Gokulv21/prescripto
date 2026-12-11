@@ -1335,11 +1335,12 @@ export default function DoctorProfile() {
                             Theme
                         </Button>
                         <Button
-                            onClick={() => {
+                            onClick={(e) => {
+                                e.currentTarget.blur();
                                 fetchData();
                                 toast.success('Medical records synchronized');
                             }}
-                            className="rounded-2xl bg-blue-600 hover:bg-blue-700 gap-2 font-bold h-11 px-5 shadow-lg shadow-blue-500/20 text-white border-none"
+                            className="rounded-2xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 gap-2 font-bold h-11 px-5 shadow-lg shadow-blue-500/20 text-white border-none active:scale-95 transition-all"
                         >
                             <RefreshCw className="w-4 h-4" /> Sync Records
                         </Button>

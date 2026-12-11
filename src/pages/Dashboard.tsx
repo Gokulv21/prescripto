@@ -432,7 +432,7 @@ export default function Dashboard() {
     profile?.email?.toLowerCase() === 'doctor@clinic.com'
   );
 
-  const { data: nova24hQueries, isLoading: isNova24hLoading, refetch: refetchNova24h } = useQuery({
+  const { data: nova24hQueries, isLoading: isNova24hLoading, isFetching: isNova24hFetching, refetch: refetchNova24h } = useQuery({
     queryKey: ['nova_24h_queries', clinic?.id],
     enabled: isPlatformSuperAdmin && Boolean(clinic?.id),
     refetchInterval: 30000,
@@ -824,14 +824,21 @@ export default function Dashboard() {
             </div>
 
             <button
-              onClick={() => {
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
                 refetchNova24h();
                 toast.success('Refreshed Nova inquiries');
               }}
-              className="text-[11px] font-bold text-muted-foreground hover:text-foreground flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-muted/60 transition-all border border-border/40"
+              className={cn(
+                "text-[11px] font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-all duration-200 border active:scale-95",
+                isNova24hFetching
+                  ? "bg-primary/10 text-primary border-primary/40"
+                  : "bg-card text-foreground border-border hover:bg-muted/80 hover:text-foreground"
+              )}
               title="Refresh 24h inquiries"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
+              <RefreshCw className={cn("w-3.5 h-3.5", isNova24hFetching && "animate-spin")} />
               <span className="hidden sm:inline">Refresh</span>
             </button>
           </div>
@@ -882,15 +889,32 @@ export default function Dashboard() {
       )}
 
       {/* ── Patient Detail Dialog ── */}
-      <Dialog open={!!selectedPatient} onOpenChange={open => !open && setSelectedPatient(null)}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+      <Dialog
+        open={!!selectedPatient}
+        onOpenChange={open => {
+          if (!open) {
+            if (editing) {
+              setEditing(false);
+              return;
+            }
+            setSelectedPatient(null);
+            setEditing(false);
+          }
+        }}
+      >
+        <DialogContent
+          className={cn("max-w-2xl max-h-[85vh] overflow-y-auto", editing && "[&>button.absolute]:hidden")}
+          onPointerDownOutside={e => {
+            if (editing) e.preventDefault();
+          }}
+        >
           <DialogHeader>
-            <div className="flex items-center justify-between pr-8">
+            <div className={cn("flex items-center justify-between", !editing && "pr-8")}>
               <DialogTitle className="text-xl font-bold font-heading truncate">
                 {(selectedPatient?.title ? selectedPatient.title + ' ' : '') + (selectedPatient?.name || 'Patient')}
               </DialogTitle>
               <Button size="sm" variant="outline" onClick={() => setEditing(!editing)} className="h-8 gap-1.5 shrink-0 ml-3">
-                <Edit className="w-3.5 h-3.5" />
+                {editing ? <X className="w-3.5 h-3.5" /> : <Edit className="w-3.5 h-3.5" />}
                 {editing ? 'Cancel' : 'Edit Details'}
               </Button>
             </div>
