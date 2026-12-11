@@ -10,12 +10,27 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { motion, AnimatePresence } from 'framer-motion';
 
+// Shared AudioContext singleton to prevent browser 6-instance Web Audio exhaustion over long clinic shifts
+let sharedAudioCtx: AudioContext | null = null;
+
+function getAudioContext(): AudioContext | null {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+      sharedAudioCtx = new AudioCtx();
+    }
+    return sharedAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
 // Soft single-tone startup ping (confirms audio is active when TV opens)
 function playStartupPing() {
   try {
-    const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioContext) return;
-    const ctx = new AudioContext();
+    const ctx = getAudioContext();
+    if (!ctx) return;
     ctx.resume().then(() => {
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
@@ -28,42 +43,49 @@ function playStartupPing() {
       gain.connect(ctx.destination);
       osc.start(now);
       osc.stop(now + 0.6);
-    });
+    }).catch(() => {});
   } catch (e) {}
 }
 
 // Play a pleasant two-tone hospital chime using Web Audio API
 function playChimeSound() {
   try {
-    const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioContext) return;
-    const ctx = new AudioContext();
+    const ctx = getAudioContext();
+    if (!ctx) return;
 
-    const now = ctx.currentTime;
-    
-    // First tone (G5 - 784Hz)
-    const osc1 = ctx.createOscillator();
-    const gain1 = ctx.createGain();
-    osc1.type = 'sine';
-    osc1.frequency.setValueAtTime(783.99, now);
-    gain1.gain.setValueAtTime(0.3, now);
-    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
-    osc1.connect(gain1);
-    gain1.connect(ctx.destination);
-    osc1.start(now);
-    osc1.stop(now + 0.6);
+    const triggerTones = () => {
+      const now = ctx.currentTime;
 
-    // Second tone (C6 - 1046Hz)
-    const osc2 = ctx.createOscillator();
-    const gain2 = ctx.createGain();
-    osc2.type = 'sine';
-    osc2.frequency.setValueAtTime(1046.50, now + 0.25);
-    gain2.gain.setValueAtTime(0.4, now + 0.25);
-    gain2.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
-    osc2.connect(gain2);
-    gain2.connect(ctx.destination);
-    osc2.start(now + 0.25);
-    osc2.stop(now + 1.2);
+      // First tone (G5 - 784Hz)
+      const osc1 = ctx.createOscillator();
+      const gain1 = ctx.createGain();
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(783.99, now);
+      gain1.gain.setValueAtTime(0.3, now);
+      gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+      osc1.connect(gain1);
+      gain1.connect(ctx.destination);
+      osc1.start(now);
+      osc1.stop(now + 0.6);
+
+      // Second tone (C6 - 1046Hz)
+      const osc2 = ctx.createOscillator();
+      const gain2 = ctx.createGain();
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(1046.50, now + 0.25);
+      gain2.gain.setValueAtTime(0.4, now + 0.25);
+      gain2.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+      osc2.connect(gain2);
+      gain2.connect(ctx.destination);
+      osc2.start(now + 0.25);
+      osc2.stop(now + 1.2);
+    };
+
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(triggerTones).catch(() => {});
+    } else {
+      triggerTones();
+    }
   } catch (err) {
     console.warn('[TVDisplay] Audio chime blocked or unsupported:', err);
   }
@@ -96,13 +118,12 @@ export default function TVDisplay() {
     // Try immediately (works if page was already interacted with)
     setTimeout(() => {
       try {
-        const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-        if (AudioContext) {
-          const testCtx = new AudioContext();
-          if (testCtx.state === 'running') {
+        const ctx = getAudioContext();
+        if (ctx) {
+          if (ctx.state === 'running') {
             playOnceIfAudioEnabled();
           } else {
-            testCtx.resume().then(() => playOnceIfAudioEnabled()).catch(() => {});
+            ctx.resume().then(() => playOnceIfAudioEnabled()).catch(() => {});
           }
         }
       } catch (e) {}
@@ -169,13 +190,14 @@ export default function TVDisplay() {
     queryKey: ['tvQueue', clinic?.id],
     enabled: !!clinic?.id,
     queryFn: async () => {
-      const today = new Date().toISOString().split('T')[0];
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
       const { data, error } = await supabase
         .from('visits')
         .select('*, patients(*)')
         .eq('clinic_id', clinic?.id)
         .in('status', ['waiting', 'in_consultation'])
-        .gte('created_at', `${today}T00:00:00`)
+        .gte('created_at', todayStart.toISOString())
         .order('token_number', { ascending: true });
 
       if (error) throw error;

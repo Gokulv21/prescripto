@@ -125,7 +125,7 @@ export default function Analytics() {
   const [trends, setTrends] = useState({ today: '', month: '', completion: '' });
   const [diagnosisData, setDiagnosisData] = useState<any[]>([]);
   const [seasonalityRxList, setSeasonalityRxList] = useState<any[]>([]);
-  const [allSeasonalityDiagnoses, setAllSeasonalityDiagnoses] = useState<{ name: string; count: number }[]>([]);
+  const [seasonalityMonths, setSeasonalityMonths] = useState<3 | 6 | 12>(6);
   const [selectedSeasonalityDiagnoses, setSelectedSeasonalityDiagnoses] = useState<string[]>([]);
   const [demographics, setDemographics] = useState<{ sex: any[], age: any[] }>({ sex: [], age: [] });
   const [protocolData, setProtocolData] = useState<any[]>([]);
@@ -830,7 +830,8 @@ export default function Analytics() {
 
   const fetchSeasonalityData = async () => {
     if (!clinic?.id) return;
-    const sixMonthsAgo = startOfMonth(subMonths(new Date(), 5));
+    // Fetch up to 12 months once so switching 3M / 6M / 12M is instant on client
+    const twelveMonthsAgo = startOfMonth(subMonths(new Date(), 11));
     let rxData: { diagnosis: string | null; created_at: string }[] = [];
     let offset = 0;
     const PAGE_SIZE = 1000;
@@ -842,7 +843,7 @@ export default function Analytics() {
         .select('diagnosis, created_at')
         .eq('clinic_id', clinic.id)
         .not('diagnosis', 'is', null)
-        .gte('created_at', sixMonthsAgo.toISOString())
+        .gte('created_at', twelveMonthsAgo.toISOString())
         .order('created_at', { ascending: true })
         .range(offset, offset + PAGE_SIZE - 1);
 
@@ -860,22 +861,27 @@ export default function Analytics() {
     }
 
     setSeasonalityRxList(rxData);
-
-    // Automatically detect all diagnoses with counts across the 6 months
-    const topDetectCounts: Record<string, number> = {};
-    rxData.forEach(rx => {
-      const terms = rx.diagnosis?.split(/[,/\\|]+/).map(t => t.trim().toUpperCase()).filter(t => t.length > 2) || [];
-      terms.forEach(t => topDetectCounts[t] = (topDetectCounts[t] || 0) + 1);
-    });
-    const sortedDiagnoses = Object.entries(topDetectCounts)
-      .sort((a, b) => b[1] - a[1])
-      .map(([name, count]) => ({ name, count }));
-
-    setAllSeasonalityDiagnoses(sortedDiagnoses);
   };
 
-  const seasonalityData = useMemo(() => {
+  const windowedSeasonalityRx = useMemo(() => {
     if (seasonalityRxList.length === 0) return [];
+    const cutoff = startOfMonth(subMonths(new Date(), seasonalityMonths - 1));
+    return seasonalityRxList.filter(rx => new Date(rx.created_at) >= cutoff);
+  }, [seasonalityRxList, seasonalityMonths]);
+
+  const allSeasonalityDiagnoses = useMemo(() => {
+    const counts: Record<string, number> = {};
+    windowedSeasonalityRx.forEach(rx => {
+      const terms = rx.diagnosis?.split(/[,/\\|]+/).map((t: string) => t.trim().toUpperCase()).filter((t: string) => t.length > 2) || [];
+      terms.forEach((t: string) => { counts[t] = (counts[t] || 0) + 1; });
+    });
+    return Object.entries(counts)
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, count]) => ({ name, count }));
+  }, [windowedSeasonalityRx]);
+
+  const seasonalityData = useMemo(() => {
+    if (windowedSeasonalityRx.length === 0) return [];
 
     const activeDiagnoses = selectedSeasonalityDiagnoses.length > 0
       ? selectedSeasonalityDiagnoses
@@ -883,25 +889,29 @@ export default function Analytics() {
 
     if (activeDiagnoses.length === 0) return [];
 
-    const months = Array.from({ length: 6 }, (_, i) => format(subMonths(new Date(), 5 - i), 'MMM'));
-    const trendData = months.map(m => {
-      const entry: any = { month: m };
-      activeDiagnoses.forEach(d => { entry[d] = 0; });
+    const monthBucketMap = new Map<string, any>();
+    const labelFmt = seasonalityMonths === 12 ? "MMM ''yy" : 'MMM';
+    const trendData = Array.from({ length: seasonalityMonths }, (_, i) => {
+      const d = subMonths(new Date(), seasonalityMonths - 1 - i);
+      const ymKey = format(d, 'yyyy-MM');
+      const entry: any = { month: format(d, labelFmt) };
+      activeDiagnoses.forEach(diag => { entry[diag] = 0; });
+      monthBucketMap.set(ymKey, entry);
       return entry;
     });
 
-    seasonalityRxList.forEach(rx => {
-      const monthStr = format(new Date(rx.created_at), 'MMM');
-      const entry = trendData.find(t => t.month === monthStr);
+    windowedSeasonalityRx.forEach(rx => {
+      const ymKey = format(new Date(rx.created_at), 'yyyy-MM');
+      const entry = monthBucketMap.get(ymKey);
       if (entry) {
-        activeDiagnoses.forEach(d => {
-          if (rx.diagnosis?.toUpperCase().includes(d.toUpperCase())) entry[d]++;
+        activeDiagnoses.forEach(diag => {
+          if (rx.diagnosis?.toUpperCase().includes(diag.toUpperCase())) entry[diag]++;
         });
       }
     });
 
     return trendData;
-  }, [seasonalityRxList, selectedSeasonalityDiagnoses, allSeasonalityDiagnoses]);
+  }, [windowedSeasonalityRx, seasonalityMonths, selectedSeasonalityDiagnoses, allSeasonalityDiagnoses]);
 
   const toggleSeasonalityDiagnosis = (name: string) => {
     setSelectedSeasonalityDiagnoses(prev =>
@@ -2279,13 +2289,30 @@ export default function Analytics() {
         <div className="w-full">
           <ChartContainer
             title="Clinical Seasonality"
-            description={selectedSeasonalityDiagnoses.length > 0 ? "Custom Diagnosis Comparison (6-Month Trend)" : "6-Month Trend Analysis of Core Diagnoses"}
+            description={selectedSeasonalityDiagnoses.length > 0 ? `Custom Diagnosis Comparison (${seasonalityMonths}-Month Trend)` : `${seasonalityMonths}-Month Trend Analysis of Core Diagnoses`}
             icon={<Activity className="w-5 h-5" />}
             extra={
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-secondary/70 border border-border text-[10px] font-black uppercase tracking-wider text-muted-foreground">
                   Unit: Cases / Month
                 </span>
+                <div className="flex items-center bg-slate-100 dark:bg-slate-800/80 p-0.5 rounded-xl border border-border/60">
+                  {([3, 6, 12] as const).map(m => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setSeasonalityMonths(m)}
+                      className={cn(
+                        "px-2.5 py-1 text-[10px] font-black rounded-lg transition-all",
+                        seasonalityMonths === m
+                          ? "bg-white dark:bg-slate-900 text-primary shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {m}M
+                    </button>
+                  ))}
+                </div>
                 <Popover>
                   <PopoverTrigger asChild>
                     <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 relative">
@@ -2329,7 +2356,7 @@ export default function Analytics() {
             {seasonalityData.length === 0 ? (
               <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-muted-foreground text-xs font-bold gap-1.5">
                 <Activity className="w-6 h-6 opacity-40" />
-                <p>No seasonal diagnosis records found for the last 6 months.</p>
+                <p>No seasonal diagnosis records found for the last {seasonalityMonths} months.</p>
               </div>
             ) : (
               <AreaChart data={seasonalityData} margin={{ top: 20, right: 24, left: 10, bottom: 24 }}>
@@ -2349,7 +2376,7 @@ export default function Analytics() {
                   dy={6}
                   tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11, fontWeight: 900 }}
                   label={{
-                    value: 'Month (6-Month Trend)',
+                    value: `Month (${seasonalityMonths}-Month Trend)`,
                     position: 'insideBottom',
                     offset: -14,
                     style: { fill: 'hsl(var(--muted-foreground))', fontSize: 10, fontWeight: 800 }

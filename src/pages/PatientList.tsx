@@ -316,6 +316,11 @@ export default function PatientList() {
     if (error) toast.error(error.message);
     else {
       toast.success('Patient updated');
+      setSelectedPatient((prev: any) => prev ? {
+        ...prev,
+        ...updatePayload,
+        dob: calculatedDob,
+      } : prev);
       setEditing(false);
       fetchPatients();
     }

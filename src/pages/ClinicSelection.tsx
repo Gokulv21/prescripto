@@ -187,11 +187,8 @@ export default function ClinicSelection() {
   const { data: clinics, isLoading } = useQuery({
     queryKey: ['available-clinics', user?.id],
     queryFn: async () => {
-      console.log("[ClinicSelection] Fetching clinics. User:", user?.id, "isSuperAdmin:", isSuperAdmin);
-
       if (isSuperAdmin) {
-        const { data, error } = await supabase.from('clinics').select('*').order('name');
-        console.log("[ClinicSelection] SuperAdmin query results:", data, "Error:", error);
+        const { data } = await supabase.from('clinics').select('*').order('name');
         return data || [];
       } else {
         // Fetch clinics where the user is an owner OR has a profile association
@@ -199,9 +196,6 @@ export default function ClinicSelection() {
           supabase.from('clinics').select('*').eq('owner_id', user?.id),
           supabase.from('profiles').select('clinic_id, clinics(*)').eq('user_id', user?.id)
         ]);
-
-        console.log("[ClinicSelection] Owned Clinics:", ownedRes.data);
-        console.log("[ClinicSelection] Profile Associations:", profileRes.data);
 
         const ownedClinics = ownedRes.data || [];
         const profileClinics = (profileRes.data || [])
@@ -211,14 +205,11 @@ export default function ClinicSelection() {
         // Merge and unique by ID
         const allClinics = [...ownedClinics, ...profileClinics];
         const uniqueIds = new Set();
-        const finalClinics = allClinics.filter(c => {
+        return allClinics.filter(c => {
           if (uniqueIds.has(c.id)) return false;
           uniqueIds.add(c.id);
           return true;
         });
-
-        console.log("[ClinicSelection] Final unique clinics:", finalClinics);
-        return finalClinics;
       }
     },
     enabled: !!user
@@ -229,7 +220,6 @@ export default function ClinicSelection() {
     if (!isLoading && clinics && clinics.length === 1 && !isSuperAdmin) {
       const singleClinic = clinics[0];
       if (singleClinic.is_blocked) {
-        console.log("[ClinicSelection] Auto-redirect blocked: Clinic is suspended.");
         return;
       }
       navigate(`/${singleClinic.slug}/dashboard`);

@@ -373,10 +373,23 @@ export default function DigitalPrescription({
         return ccw(a, c, d) !== ccw(b, c, d) && ccw(a, b, c) !== ccw(a, b, d);
     };
 
+    const MAX_HISTORY_STEPS = 40;
     const [pages, setPages] = useState<DrawnPath[][]>(getInitialPages());
     const [currentPageIndex, setCurrentPageIndex] = useState(0);
     const [history, setHistory] = useState<DrawnPath[][][]>([getInitialPages()]);
     const [historyStep, setHistoryStep] = useState(0);
+    const historyRef = useRef<DrawnPath[][][]>(history);
+    const historyStepRef = useRef(0);
+
+    const pushHistory = useCallback((updatedPages: DrawnPath[][]) => {
+        const sliced = historyRef.current.slice(0, historyStepRef.current + 1);
+        const next = [...sliced, updatedPages];
+        const trimmed = next.length > MAX_HISTORY_STEPS ? next.slice(next.length - MAX_HISTORY_STEPS) : next;
+        historyRef.current = trimmed;
+        historyStepRef.current = trimmed.length - 1;
+        setHistory(trimmed);
+        setHistoryStep(trimmed.length - 1);
+    }, []);
 
     const isDrawingRef = useRef(false);
     const currentPathRef = useRef<any[]>([]); // Points with pressure
@@ -1086,12 +1099,8 @@ export default function DigitalPrescription({
                 });
                 updatedPages[currentPageIndex] = page;
                 setPages(updatedPages);
-                
-                const newHistory = history.slice(0, historyStep + 1);
-                newHistory.push(updatedPages);
-                setHistory(newHistory);
-                setHistoryStep(newHistory.length - 1);
-                
+                pushHistory(updatedPages);
+
                 if (onPathsChange) onPathsChange(updatedPages);
                 redrawStatic(page);
             }
@@ -1117,12 +1126,8 @@ export default function DigitalPrescription({
                 });
                 updatedPages[currentPageIndex] = page;
                 setPages(updatedPages);
-                
-                const newHistory = history.slice(0, historyStep + 1);
-                newHistory.push(updatedPages);
-                setHistory(newHistory);
-                setHistoryStep(newHistory.length - 1);
-                
+                pushHistory(updatedPages);
+
                 if (onPathsChange) onPathsChange(updatedPages);
                 redrawStatic(page);
             }
@@ -1145,11 +1150,7 @@ export default function DigitalPrescription({
                 const updatedPages = [...pages];
                 updatedPages[currentPageIndex] = currentPagePathsRef.current;
                 setPages(updatedPages);
-
-                const newHistory = history.slice(0, historyStep + 1);
-                newHistory.push(updatedPages);
-                setHistory(newHistory);
-                setHistoryStep(newHistory.length - 1);
+                pushHistory(updatedPages);
 
                 if (onPathsChange) {
                     onPathsChange(updatedPages);
@@ -1186,11 +1187,7 @@ export default function DigitalPrescription({
 
                 appendToStatic(newPath);
                 setPages(updatedPages);
-
-                const newHistory = history.slice(0, historyStep + 1);
-                newHistory.push(updatedPages);
-                setHistory(newHistory);
-                setHistoryStep(newHistory.length - 1);
+                pushHistory(updatedPages);
 
                 if (onPathsChange) {
                     onPathsChange(updatedPages);
@@ -1354,12 +1351,8 @@ export default function DigitalPrescription({
         setPages(updatedPages);
         setSelectedPathIndices([]);
         setToolMode('pen');
-        
-        const newHistory = history.slice(0, historyStep + 1);
-        newHistory.push(updatedPages);
-        setHistory(newHistory);
-        setHistoryStep(newHistory.length - 1);
-        
+        pushHistory(updatedPages);
+
         if (onPathsChange) onPathsChange(updatedPages);
         redrawStatic(page);
         isDirtyRef.current = true;
@@ -1379,12 +1372,8 @@ export default function DigitalPrescription({
         
         const newSelected = duplicatedPaths.map((_, i) => startIdx + i);
         setSelectedPathIndices(newSelected);
-        
-        const newHistory = history.slice(0, historyStep + 1);
-        newHistory.push(updatedPages);
-        setHistory(newHistory);
-        setHistoryStep(newHistory.length - 1);
-        
+        pushHistory(updatedPages);
+
         if (onPathsChange) onPathsChange(updatedPages);
         redrawStatic(updatedPages[currentPageIndex]);
         isDirtyRef.current = true;
@@ -1401,12 +1390,8 @@ export default function DigitalPrescription({
         });
         updatedPages[currentPageIndex] = page;
         setPages(updatedPages);
-        
-        const newHistory = history.slice(0, historyStep + 1);
-        newHistory.push(updatedPages);
-        setHistory(newHistory);
-        setHistoryStep(newHistory.length - 1);
-        
+        pushHistory(updatedPages);
+
         if (onPathsChange) onPathsChange(updatedPages);
         redrawStatic(page);
         isDirtyRef.current = true;
@@ -1449,12 +1434,8 @@ export default function DigitalPrescription({
         });
         updatedPages[currentPageIndex] = page;
         setPages(updatedPages);
-        
-        const newHistory = history.slice(0, historyStep + 1);
-        newHistory.push(updatedPages);
-        setHistory(newHistory);
-        setHistoryStep(newHistory.length - 1);
-        
+        pushHistory(updatedPages);
+
         if (onPathsChange) onPathsChange(updatedPages);
         redrawStatic(page);
         isDirtyRef.current = true;
@@ -1477,11 +1458,7 @@ export default function DigitalPrescription({
         const newSelected = clonedPaths.map((_, i) => startIdx + i);
         setSelectedPathIndices(newSelected);
         setToolMode('select');
-
-        const newHistory = history.slice(0, historyStep + 1);
-        newHistory.push(updatedPages);
-        setHistory(newHistory);
-        setHistoryStep(newHistory.length - 1);
+        pushHistory(updatedPages);
 
         redrawStatic(updatedPages[currentPageIndex]);
         isDirtyRef.current = true;
@@ -1511,46 +1488,38 @@ export default function DigitalPrescription({
     };
 
     const handleUndo = () => {
-        if (historyStep > 0) {
-            const nextStep = historyStep - 1;
+        if (historyStepRef.current > 0) {
+            const nextStep = historyStepRef.current - 1;
+            const snapshot = historyRef.current[nextStep];
+            historyStepRef.current = nextStep;
             setHistoryStep(nextStep);
-            setPages(history[nextStep]);
-            redrawStatic(history[nextStep][currentPageIndex] || []);
+            setPages(snapshot);
+            redrawStatic(snapshot[currentPageIndex] || []);
             isDirtyRef.current = true;
-            if (onPathsChange) onPathsChange(history[nextStep]);
+            if (onPathsChange) onPathsChange(snapshot);
         }
     };
 
     const handleRedo = () => {
-        if (historyStep < history.length - 1) {
-            const nextStep = historyStep + 1;
+        if (historyStepRef.current < historyRef.current.length - 1) {
+            const nextStep = historyStepRef.current + 1;
+            const snapshot = historyRef.current[nextStep];
+            historyStepRef.current = nextStep;
             setHistoryStep(nextStep);
-            setPages(history[nextStep]);
-            redrawStatic(history[nextStep][currentPageIndex] || []);
+            setPages(snapshot);
+            redrawStatic(snapshot[currentPageIndex] || []);
             isDirtyRef.current = true;
-            if (onPathsChange) onPathsChange(history[nextStep]);
+            if (onPathsChange) onPathsChange(snapshot);
         }
     };
 
     const handleClear = () => {
-        // Use a functional update to ensure we have the latest state and avoid closure issues
-        setPages(prevPages => {
-            const updated = [...prevPages];
-            updated[currentPageIndex] = [];
-            
-            // Sync history
-            setHistory(prevHistory => {
-                const newHistory = prevHistory.slice(0, historyStep + 1);
-                newHistory.push(updated);
-                setHistoryStep(newHistory.length - 1);
-                return newHistory;
-            });
+        const updated = [...pages];
+        updated[currentPageIndex] = [];
+        setPages(updated);
+        pushHistory(updated);
+        if (onPathsChange) onPathsChange(updated);
 
-            if (onPathsChange) onPathsChange(updated);
-            return updated;
-        });
-
-        // Use requestAnimationFrame to ensure the state update has propagated if needed
         requestAnimationFrame(() => {
             redrawStatic([]);
             isDirtyRef.current = true;

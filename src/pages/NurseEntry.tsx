@@ -307,11 +307,6 @@ export default function NurseEntry() {
         ? assignedDoctorId
         : null;
 
-    console.log('[NurseEntry] Submitting visit details:', {
-      assignedDoctorId,
-      normalizedAssignedDoctorId
-    });
-
     setLoading(true);
     const loadingToast = toast.loading('Registering patient...');
     try {
@@ -331,7 +326,6 @@ export default function NurseEntry() {
         // Robust token fallback
         if (nextTokenResult.status === 'fulfilled' && nextTokenResult.value.data) {
           token = nextTokenResult.value.data;
-          console.log('[NurseEntry] Token received from RPC:', token);
         } else {
           console.error('[NurseEntry] RPC get_next_token failed, falling back to 1:', nextTokenResult.status === 'rejected' ? nextTokenResult.reason : nextTokenResult.value?.error);
           token = 1; // Fallback
@@ -343,7 +337,6 @@ export default function NurseEntry() {
         const ageInYears = ageInYearsRaw;
         const calculatedDob = calculateDobFromAge(parseFloat(patient.age), ageUnit);
 
-        console.log('[NurseEntry] Creating new patient with Reg ID:', regId);
         const insertPayload: any = {
           title: patient.title,
           name: sanitizedName,
@@ -382,7 +375,6 @@ export default function NurseEntry() {
         }
 
         patientId = newPatient.id;
-        console.log('[NurseEntry] Patient created successfully:', patientId);
       } else {
         // EXISTING PATIENT PATH: Just get token
         const { data: tokenData, error: tokenError } = await supabase.rpc('get_next_token', { p_clinic_id: clinic?.id });
@@ -395,7 +387,6 @@ export default function NurseEntry() {
       }
 
       // Now insert the visit
-      console.log('[NurseEntry] Creating visit for patient:', patientId, 'with token:', token);
       const visitPayload: any = {
         patient_id: patientId!,
         token_number: token,
@@ -410,7 +401,6 @@ export default function NurseEntry() {
         created_by: user?.id
       };
       const { error: visitError } = await supabase.from('visits').insert(visitPayload);
-      console.log('[NurseEntry] Visit insert result:', visitError ? 'Error: ' + visitError.message : 'Success');
 
       if (visitError) throw visitError;
 

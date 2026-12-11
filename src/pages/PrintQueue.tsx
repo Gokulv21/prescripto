@@ -41,6 +41,9 @@ export default function PrintQueue() {
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, []);
 
+  const [activeTab, setActiveTab] = useState<'queue' | 'printed'>('queue');
+  const isReprintRef = useRef(false);
+
   // 1. Fetch Active Print Requests via React Query
   const { data: prescriptions = [], isLoading, isFetching, refetch: refetchPrescriptions } = useQuery({
     queryKey: ['prescriptionsToPrint', clinic?.id],
@@ -63,6 +66,29 @@ export default function PrintQueue() {
     staleTime: 10000,
   });
 
+  // 1b. Fetch Today's Already-Printed Prescriptions (for instant one-click Reprint if paper jams)
+  const { data: printedPrescriptions = [], isLoading: isLoadingPrinted, isFetching: isFetchingPrinted, refetch: refetchPrinted } = useQuery({
+    queryKey: ['printedPrescriptionsToday', clinic?.id],
+    enabled: !!clinic?.id && activeTab === 'printed',
+    queryFn: async () => {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      const { data, error } = await supabase
+        .from('prescriptions')
+        .select('*, patients(*), visits(*) ')
+        .eq('clinic_id', clinic?.id)
+        .eq('is_printed', true)
+        .gte('created_at', today.toISOString())
+        .order('updated_at', { ascending: false })
+        .limit(50);
+
+      if (error) throw error;
+      return data || [];
+    },
+    staleTime: 10000,
+  });
+
   useEffect(() => {
     if (!clinic?.id) return;
 
@@ -79,6 +105,7 @@ export default function PrintQueue() {
         debounceTimer = setTimeout(() => {
           if (!document.hidden) {
             queryClient.invalidateQueries({ queryKey: ['prescriptionsToPrint', clinic.id] });
+            queryClient.invalidateQueries({ queryKey: ['printedPrescriptionsToday', clinic.id] });
             setMissedUpdates(false);
           } else {
             missedUpdatesRef.current = true;
@@ -91,10 +118,11 @@ export default function PrintQueue() {
 
   // Pre-warm clinic branding & doctor profiles as soon as queue loads so first print has 0ms delay
   useEffect(() => {
-    if (!clinic?.id && prescriptions.length === 0) return;
-    const docIds = prescriptions.map((rx: any) => rx.doctor_id || rx.visits?.assigned_doctor_id);
+    const activeList = activeTab === 'queue' ? prescriptions : printedPrescriptions;
+    if (!clinic?.id && activeList.length === 0) return;
+    const docIds = activeList.map((rx: any) => rx.doctor_id || rx.visits?.assigned_doctor_id);
     prefetchPrescriptionMetadata(clinic?.id, docIds);
-  }, [clinic?.id, prescriptions]);
+  }, [clinic?.id, prescriptions, printedPrescriptions, activeTab]);
 
   const [printData, setPrintData] = useState<any>(null);
   const [isTemplateReady, setIsTemplateReady] = useState(false);
@@ -115,7 +143,11 @@ export default function PrintQueue() {
 
       await renderAndPrintPrescription('#print-queue-container .print-container');
       if (!cancelled) {
-        markPrinted(activeId);
+        if (isReprintRef.current) {
+          toast.success('Reprinted prescription');
+        } else {
+          markPrinted(activeId);
+        }
         setPrintData(null);
         setIsTemplateReady(false);
       }
@@ -159,9 +191,10 @@ export default function PrintQueue() {
       queryClient.invalidateQueries({ queryKey: ['prescriptionsToPrint', clinic?.id] });
     } else {
       toast.success('Printed & Cleared');
-      // Optimistically remove from list
+      // Optimistically remove from queue & refresh Printed Today list
       queryClient.setQueryData(['prescriptionsToPrint', clinic?.id], (old: any) => old?.filter((p: any) => p.id !== id));
       queryClient.invalidateQueries({ queryKey: ['prescriptionsToPrint', clinic?.id] });
+      queryClient.invalidateQueries({ queryKey: ['printedPrescriptionsToday', clinic?.id] });
     }
   };
 
@@ -173,7 +206,7 @@ export default function PrintQueue() {
     setIsManualRefreshing(true);
     try {
       await Promise.all([
-        refetchPrescriptions(),
+        activeTab === 'queue' ? refetchPrescriptions() : refetchPrinted(),
         new Promise(resolve => setTimeout(resolve, 450)),
       ]);
     } finally {
@@ -181,12 +214,63 @@ export default function PrintQueue() {
     }
   };
 
-  const printPrescription = (rx: any) => {
+  const printPrescription = (rx: any, isReprint = false) => {
     if (printData?.id === rx.id) return;
+    isReprintRef.current = isReprint;
     setIsTemplateReady(false);
     setPrintData(rx);
   };
 
+
+  const activeRefreshing = isManualRefreshing || (activeTab === 'queue' ? isFetching : isFetchingPrinted);
+
+  const renderPrescriptionCard = (rx: any, isReprint: boolean) => (
+    <Card key={rx.id} className="animate-fade-in border-border bg-card hover:bg-muted/20 transition-colors shadow-sm overflow-hidden">
+      <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            <span className="font-bold text-base sm:text-lg text-foreground break-words">
+              {(rx.patients?.title ? rx.patients.title + ' ' : '') + rx.patients?.name}
+            </span>
+            <Badge variant="secondary" className="bg-blue-500/10 text-blue-500 border-none font-bold shrink-0 whitespace-nowrap">
+              TOKEN #{rx.visits?.token_number}
+            </Badge>
+            {isReprint && (
+              <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-none font-bold shrink-0 whitespace-nowrap gap-1">
+                <CheckCircle className="w-3 h-3" /> Printed
+              </Badge>
+            )}
+          </div>
+          <p className="text-xs sm:text-sm text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="inline-flex items-center gap-1.5 shrink-0">
+              <Clock className="w-3.5 h-3.5" />
+              {new Date(rx.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </span>
+            {rx.diagnosis && <span className="text-muted-foreground/70 break-words">· {rx.diagnosis}</span>}
+          </p>
+        </div>
+        <div className="flex items-center sm:shrink-0 w-full sm:w-auto">
+          <Button
+            variant={isReprint ? 'outline' : 'default'}
+            onClick={() => printPrescription(rx, isReprint)}
+            disabled={printData?.id === rx.id}
+            className="w-full sm:w-auto gap-2 px-5 shadow-md hover:shadow-lg transition-all"
+            size="lg"
+          >
+            {printData?.id === rx.id ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />Preparing Print...
+              </>
+            ) : (
+              <>
+                <Printer className="w-4 h-4" />{isReprint ? 'Reprint' : 'Print Prescription'}
+              </>
+            )}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 font-jakarta-sans pb-12 animate-in fade-in duration-500">
@@ -254,83 +338,87 @@ export default function PrintQueue() {
         </div>
       )}
 
-      <div className="space-y-6 sm:space-y-8">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'queue' | 'printed')} className="space-y-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-heading font-bold text-foreground">Prescriptions To Print</h1>
-            <p className="text-muted-foreground">{prescriptions.length} items currently waiting</p>
+            <h1 className="text-2xl font-heading font-bold text-foreground">
+              {activeTab === 'queue' ? 'Prescriptions To Print' : 'Printed Today'}
+            </h1>
+            <p className="text-muted-foreground">
+              {activeTab === 'queue'
+                ? `${prescriptions.length} items currently waiting`
+                : `${printedPrescriptions.length} printed prescriptions today (Reprint ready)`}
+            </p>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleManualRefresh}
-            className={cn(
-              "gap-2 h-9 border transition-all duration-200 active:scale-95 shadow-2xs",
-              (isManualRefreshing || isFetching)
-                ? "bg-primary/10 text-primary border-primary/40 hover:bg-primary/15 hover:text-primary"
-                : "bg-background text-foreground border-border hover:bg-muted/80 hover:text-foreground"
-            )}
-          >
-            <RefreshCw className={cn("w-4 h-4 transition-transform", (isManualRefreshing || isFetching) && "animate-spin")} />
-            <span>Manual Refresh</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <TabsList className="h-9">
+              <TabsTrigger value="queue" className="text-xs font-bold gap-1.5">
+                Queue
+                {prescriptions.length > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-primary/15 text-primary text-[10px] font-black">
+                    {prescriptions.length}
+                  </span>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="printed" className="text-xs font-bold gap-1.5">
+                Printed Today
+              </TabsTrigger>
+            </TabsList>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleManualRefresh}
+              className={cn(
+                "gap-2 h-9 border transition-all duration-200 active:scale-95 shadow-2xs",
+                activeRefreshing
+                  ? "bg-primary/10 text-primary border-primary/40 hover:bg-primary/15 hover:text-primary"
+                  : "bg-background text-foreground border-border hover:bg-muted/80 hover:text-foreground"
+              )}
+            >
+              <RefreshCw className={cn("w-4 h-4 transition-transform", activeRefreshing && "animate-spin")} />
+              <span>Manual Refresh</span>
+            </Button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 w-full">
-          {prescriptions.map(rx => (
-            <Card key={rx.id} className="animate-fade-in border-border bg-card hover:bg-muted/20 transition-colors shadow-sm overflow-hidden">
-              <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 mb-1">
-                    <span className="font-bold text-base sm:text-lg text-foreground break-words">
-                      {(rx.patients?.title ? rx.patients.title + ' ' : '') + rx.patients?.name}
-                    </span>
-                    <Badge variant="secondary" className="bg-blue-500/10 text-blue-500 border-none font-bold shrink-0 whitespace-nowrap">
-                      TOKEN #{rx.visits?.token_number}
-                    </Badge>
-                  </div>
-                  <p className="text-xs sm:text-sm text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span className="inline-flex items-center gap-1.5 shrink-0">
-                      <Clock className="w-3.5 h-3.5" />
-                      {new Date(rx.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                    {rx.diagnosis && <span className="text-muted-foreground/70 break-words">· {rx.diagnosis}</span>}
-                  </p>
+        <TabsContent value="queue" className="mt-0">
+          <div className="grid grid-cols-1 gap-3 w-full">
+            {prescriptions.map(rx => renderPrescriptionCard(rx, false))}
+            {prescriptions.length === 0 && !isLoading && (
+              <div className="text-center py-10 px-4 space-y-4">
+                <div className="flex justify-center">
+                  <PrinterPrescriptionAnimatedIllustration className="w-44 sm:w-52 h-auto drop-shadow-sm" clinicName={clinic?.name} />
                 </div>
-                <div className="flex items-center sm:shrink-0 w-full sm:w-auto">
-                  <Button
-                    onClick={() => printPrescription(rx)}
-                    disabled={printData?.id === rx.id}
-                    className="w-full sm:w-auto gap-2 px-5 shadow-md hover:shadow-lg transition-all"
-                    size="lg"
-                  >
-                    {printData?.id === rx.id ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />Preparing Print...
-                      </>
-                    ) : (
-                      <>
-                        <Printer className="w-4 h-4" />Print Prescription
-                      </>
-                    )}
-                  </Button>
+                <div className="space-y-1">
+                  <h3 className="text-xl font-black text-slate-800 dark:text-slate-100">All Prescriptions Dispatched!</h3>
+                  <p className="text-xs sm:text-sm text-slate-400 font-medium max-w-sm mx-auto">No pending print jobs in pharmacy queue. When doctors finish writing, prescriptions appear here immediately.</p>
                 </div>
-              </CardContent>
-            </Card>
-          ))}
-          {prescriptions.length === 0 && !isLoading && (
-            <div className="text-center py-10 px-4 space-y-4">
-              <div className="flex justify-center">
-                <PrinterPrescriptionAnimatedIllustration className="w-44 sm:w-52 h-auto drop-shadow-sm" clinicName={clinic?.name} />
               </div>
-              <div className="space-y-1">
-                <h3 className="text-xl font-black text-slate-800 dark:text-slate-100">All Prescriptions Dispatched!</h3>
-                <p className="text-xs sm:text-sm text-slate-400 font-medium max-w-sm mx-auto">No pending print jobs in pharmacy queue. When doctors finish writing, prescriptions appear here immediately.</p>
+            )}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="printed" className="mt-0">
+          <div className="grid grid-cols-1 gap-3 w-full">
+            {isLoadingPrinted ? (
+              <div className="py-12 flex flex-col items-center justify-center text-muted-foreground gap-2">
+                <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                <p className="text-xs font-bold">Loading today's printed prescriptions...</p>
               </div>
-            </div>
-          )}
-        </div>
-      </div>
+            ) : printedPrescriptions.length > 0 ? (
+              printedPrescriptions.map(rx => renderPrescriptionCard(rx, true))
+            ) : (
+              <div className="text-center py-12 px-4 space-y-2 border border-dashed border-border rounded-2xl">
+                <CheckCircle className="w-8 h-8 mx-auto text-muted-foreground/40" />
+                <h3 className="text-base font-bold text-foreground">No Printed Prescriptions Today</h3>
+                <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                  Completed prints will appear here for instant one-click reprinting if a printer jams.
+                </p>
+              </div>
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

@@ -56,3 +56,5 @@ run_migration.mjs
 *migration*.mjs
 api-check.mjs
 testSupabase.mjs
+*.timestamp-*
+vite.config.ts.timestamp-*
