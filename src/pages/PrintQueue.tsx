@@ -7,12 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import PageBanner from '@/components/PageBanner';
-import { Printer, CheckCircle, Clock, RefreshCw, BellRing } from 'lucide-react';
 import { Printer, CheckCircle, Clock, RefreshCw, BellRing, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
-import PrescriptionTemplate from '@/components/PrescriptionTemplate';
 import PrescriptionTemplate, { prefetchPrescriptionMetadata } from '@/components/PrescriptionTemplate';
 import { printPrescription as renderAndPrintPrescription } from '@/lib/printPrescription';
 import type { Clinic } from '@/types/clinic';
@@ -103,11 +101,6 @@ export default function PrintQueue() {
   const printedJobRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (printData) {
-      // Reduced delay for faster responsiveness
-      const timer = setTimeout(() => {
-        renderAndPrintPrescription();
-        markPrinted(printData.id);
     if (!printData) {
       printedJobRef.current = null;
       return;
@@ -124,8 +117,6 @@ export default function PrintQueue() {
       if (!cancelled) {
         markPrinted(activeId);
         setPrintData(null);
-      }, 100); 
-      return () => clearTimeout(timer);
         setIsTemplateReady(false);
       }
     };
@@ -142,7 +133,6 @@ export default function PrintQueue() {
         cancelAnimationFrame(rafId);
       };
     }
-  }, [printData]);
 
     // Safety fallback if network is completely unreachable (wait max 3.5s)
     const fallbackTimer = setTimeout(() => {
@@ -238,7 +228,6 @@ export default function PrintQueue() {
 
       {/* Hidden print container */}
       {printData && (
-        <div className="fixed inset-0 opacity-0 pointer-events-none z-[-1]">
         <div id="print-queue-container" className="fixed inset-0 opacity-0 pointer-events-none z-[-1]">
           {(() => {
             const isWritingMode = printData.is_writing_mode ?? (!!printData.advice_image && (printData.advice_image.startsWith('data:image') || printData.advice_image.startsWith('[')));
@@ -253,7 +242,6 @@ export default function PrintQueue() {
                 handwrittenImage={printData.advice_image || null}
                 isWritingMode={isWritingMode}
                 isPrint={true}
-                doctorId={printData.doctor_id}
                 doctorId={printData.doctor_id || printData.visits?.assigned_doctor_id}
                 prescriptionCreatedAt={printData.visits?.created_at || printData.created_at}
                 clinicName={clinic?.name}
@@ -310,8 +298,6 @@ export default function PrintQueue() {
                   </p>
                 </div>
                 <div className="flex items-center sm:shrink-0 w-full sm:w-auto">
-                   <Button onClick={() => printPrescription(rx)} className="w-full sm:w-auto gap-2 px-5 shadow-md hover:shadow-lg transition-all" size="lg">
-                    <Printer className="w-4 h-4" />Print Prescription
                   <Button
                     onClick={() => printPrescription(rx)}
                     disabled={printData?.id === rx.id}
