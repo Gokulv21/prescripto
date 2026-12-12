@@ -37,33 +37,49 @@ export function initPwaAutoUpdate(): void {
     }, 800);
   };
 
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
+  const handleUpdateReady = () => {
     if (refreshing) return;
     if (isUserBusy()) {
-      pendingReload = true;
-      toast.info('New update ready — will apply automatically when you finish.', {
-        duration: 4000,
-      });
+      if (!pendingReload) {
+        pendingReload = true;
+        toast.info('New update ready — will apply automatically when you finish.', {
+          duration: 4000,
+        });
+      }
     } else {
       triggerReload();
     }
-  });
+  };
 
-  // Check if a pending reload can now run safely after navigation/idle
+  navigator.serviceWorker.addEventListener('controllerchange', handleUpdateReady);
+
   const flushPendingIfSafe = () => {
     if (pendingReload && !refreshing && !isUserBusy()) {
       triggerReload();
     }
   };
 
+  // Detect both back/forward navigation and React Router pushState navigation
   window.addEventListener('popstate', flushPendingIfSafe);
+  const origPushState = history.pushState.bind(history);
+  history.pushState = (...args) => {
+    origPushState(...args);
+    setTimeout(flushPendingIfSafe, 150);
+  };
 
   const checkForUpdates = async () => {
     if (document.visibilityState !== 'visible') return;
     try {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) {
+        if (reg.waiting) {
+          handleUpdateReady();
+          return;
+        }
         await reg.update();
+        if (reg.waiting) {
+          handleUpdateReady();
+        }
       }
     } catch {
       // Ignore transient offline/network errors
@@ -77,5 +93,7 @@ export function initPwaAutoUpdate(): void {
     }
   });
 
+  // Run an initial check shortly after load, then every 60s while tab is visible
+  setTimeout(checkForUpdates, 5_000);
   setInterval(checkForUpdates, UPDATE_CHECK_INTERVAL_MS);
 }

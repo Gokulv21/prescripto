@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+﻿import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -32,7 +32,7 @@ export default function ClinicSelection() {
   const [blockReason, setBlockReason] = useState("");
   const [historyOpen, setHistoryOpen] = useState<{ open: boolean, clinic: any | null }>({ open: false, clinic: null });
 
-  // Nova AI Chat History State (SuperAdmin Only)
+  // ぴこ AI Chat History State (SuperAdmin Only)
   const [novaModalOpen, setNovaModalOpen] = useState(false);
   const [selectedClinicFilter, setSelectedClinicFilter] = useState<string>('all');
   const [novaSearchTerm, setNovaSearchTerm] = useState('');
@@ -458,7 +458,7 @@ export default function ClinicSelection() {
                 className="h-14 px-6 rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white font-extrabold uppercase text-xs tracking-wider gap-2.5 shadow-xl hover:scale-105 transition-all active:scale-95 border-0"
               >
                 <Bot className="w-5 h-5 text-white" />
-                <span>Nova Chat History</span>
+                <span>ぴこ AI Chat History</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/20 text-white font-black">
                   {novaQueries.length}
                 </span>
@@ -562,7 +562,7 @@ export default function ClinicSelection() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                   <span className="text-xs font-black text-slate-900 dark:text-white">
-                    Nova AI Live Searches (Last 24 Hours)
+                    ぴこ AI Live Searches (Last 24 Hours)
                   </span>
                   <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-700 dark:text-purple-300 whitespace-nowrap shrink-0">
                     {novaQueries.length} Recent Searches
@@ -646,7 +646,7 @@ export default function ClinicSelection() {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                title={`View Nova searches for ${clinic.name}`}
+                                title={`View ぴこ AI searches for ${clinic.name}`}
                                 className="h-8 w-8 text-purple-600 hover:text-purple-700 hover:bg-purple-50 rounded-lg transition-all z-20"
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -865,7 +865,7 @@ export default function ClinicSelection() {
         </DialogContent>
       </Dialog>
 
-      {/* Nova AI Chat History Modal for Platform Superadmin */}
+      {/* ぴこ AI Chat History Modal for Platform Superadmin */}
       <Dialog open={novaModalOpen} onOpenChange={setNovaModalOpen}>
         <DialogContent className="max-w-3xl rounded-[2rem] p-0 overflow-hidden max-h-[85vh] flex flex-col">
           <DialogHeader className="p-6 pb-4 border-b bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-blue-500/10">
@@ -876,13 +876,13 @@ export default function ClinicSelection() {
                 </div>
                 <div>
                   <DialogTitle className="text-xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-                    Nova AI Live Inquiries
+                    ぴこ AI Live Inquiries
                     <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-purple-600 text-white">
                       Zevox Superadmin
                     </span>
                   </DialogTitle>
                   <DialogDescription className="text-xs text-slate-500 mt-0.5">
-                    Real-time searches & queries asked to Nova in the last 24 hours across clinics.
+                    Real-time searches & queries asked to ぴこ AI in the last 24 hours across clinics.
                   </DialogDescription>
                 </div>
               </div>
@@ -971,7 +971,7 @@ export default function ClinicSelection() {
                       <Bot className="w-6 h-6" />
                     </div>
                     <div className="space-y-1">
-                      <p className="text-sm font-bold text-slate-800 dark:text-slate-200">No Nova queries recorded</p>
+                      <p className="text-sm font-bold text-slate-800 dark:text-slate-200">No ぴこ AI queries recorded</p>
                       <p className="text-xs text-slate-500 max-w-sm mx-auto">
                         Searches performed by doctors and staff in the last 24 hours will automatically show up here.
                       </p>
