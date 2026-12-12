@@ -1,4 +1,4 @@
-import { useAuth } from '@/lib/auth';
+﻿import { useAuth } from '@/lib/auth';
 import { useNavigate, useParams, useOutletContext, Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import {
@@ -423,7 +423,7 @@ export default function Dashboard() {
   const stats = dashboardData.stats;
   const completedList = dashboardData.completedList;
 
-  // ── 24-Hour Ephemeral Nova Audit (Platform SuperAdmin / You ONLY - Hidden from Clinic Owners) ──
+  // ── 24-Hour Ephemeral ぴこ AI Audit (Platform SuperAdmin / You ONLY - Hidden from Clinic Owners) ──
   // Auto-purges queries older than 24h so zero long-term storage is consumed!
   const isPlatformSuperAdmin = Boolean(
     profile?.is_superadmin ||
@@ -797,7 +797,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* ── Nova AI Live Inquiries (Last 24 Hours Only — Platform SuperAdmin Eyes Only) ── */}
+      {/* ── ぴこ AI Live Inquiries (Last 24 Hours Only — Platform SuperAdmin Eyes Only) ── */}
       {isPlatformSuperAdmin && (
         <div className="space-y-3 pt-2">
           <div className="flex items-center justify-between px-1">
@@ -808,7 +808,7 @@ export default function Dashboard() {
               <div>
                 <div className="flex items-center gap-2">
                   <h4 className="font-extrabold text-slate-900 dark:text-white text-xs sm:text-sm tracking-tight">
-                    Nova AI Live Inquiries
+                    ぴこ AI Live Inquiries
                   </h4>
                   <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 border border-emerald-500/20">
                     Last 24 Hours
@@ -828,7 +828,7 @@ export default function Dashboard() {
               onClick={(e) => {
                 e.currentTarget.blur();
                 refetchNova24h();
-                toast.success('Refreshed Nova inquiries');
+                toast.success('Refreshed ぴこ AI inquiries');
               }}
               className={cn(
                 "text-[11px] font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-all duration-200 border active:scale-95",
@@ -847,7 +847,7 @@ export default function Dashboard() {
             {isNova24hLoading ? (
               <div className="py-8 text-center text-xs text-muted-foreground font-medium">
                 <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-emerald-500" />
-                Checking 24-hour Nova inquiries...
+                Checking 24-hour ぴこ AI inquiries...
               </div>
             ) : nova24hQueries && nova24hQueries.length > 0 ? (
               <div className="divide-y divide-border/50 max-h-80 overflow-y-auto">
@@ -880,7 +880,7 @@ export default function Dashboard() {
                 <Bot className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
                 <p className="text-xs font-bold text-foreground">No queries in the last 24 hours</p>
                 <p className="text-[11px] text-muted-foreground mt-0.5 max-w-sm mx-auto">
-                  When doctors or staff search for patients or ask questions to Nova, their queries will appear here in real time for 24 hours.
+                  When doctors or staff search for patients or ask questions to ぴこ AI, their queries will appear here in real time for 24 hours.
                 </p>
               </div>
             )}

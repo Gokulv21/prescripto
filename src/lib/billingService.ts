@@ -1,0 +1,337 @@
+import { supabase } from '@/integrations/supabase/client';
+import type {
+  BillingCatalogItem,
+  ClinicBillingSettings,
+  ClinicInvoice,
+  InvoiceLineItem,
+  PaymentMode,
+  PaymentStatus,
+} from '@/types/billing';
+
+export function getDefaultBillingSettings(clinicId: string): ClinicBillingSettings {
+  return {
+    clinic_id: clinicId,
+    is_enabled: false,
+    default_consultation_fee: 200,
+    followup_free_days: 0,
+    followup_fee: 100,
+    tax_percent: 0,
+    max_staff_discount_percent: 10,
+    receipt_format: 'a4',
+    invoice_prefix: 'INV',
+    gstin: '',
+    footer_note: 'Thank you for visiting. Wishing you a speedy recovery!',
+  };
+}
+
+export function isBillingSchemaMissing(error: any): boolean {
+  const msg = String(error?.message || error?.code || '').toLowerCase();
+  return msg.includes('does not exist') || msg.includes('42p01') || msg.includes('schema cache');
+}
+
+export async function fetchClinicBillingSettings(clinicId?: string): Promise<{
+  settings: ClinicBillingSettings | null;
+  schemaMissing: boolean;
+}> {
+  if (!clinicId) return { settings: null, schemaMissing: false };
+  const { data, error } = await (supabase as any)
+    .from('clinic_billing_settings')
+    .select('*')
+    .eq('clinic_id', clinicId)
+    .maybeSingle();
+
+  if (error) {
+    if (isBillingSchemaMissing(error)) {
+      return { settings: getDefaultBillingSettings(clinicId), schemaMissing: true };
+    }
+    throw error;
+  }
+
+  return {
+    settings: data ? {
+      ...getDefaultBillingSettings(clinicId),
+      ...data,
+      default_consultation_fee: Number(data.default_consultation_fee ?? 200),
+      followup_free_days: Number(data.followup_free_days ?? 0),
+      followup_fee: Number(data.followup_fee ?? 100),
+      tax_percent: Number(data.tax_percent ?? 0),
+      max_staff_discount_percent: Number(data.max_staff_discount_percent ?? 10),
+    } : getDefaultBillingSettings(clinicId),
+    schemaMissing: false,
+  };
+}
+
+export async function saveClinicBillingSettings(
+  settings: ClinicBillingSettings,
+  userId?: string
+): Promise<ClinicBillingSettings> {
+  const payload = {
+    clinic_id: settings.clinic_id,
+    is_enabled: settings.is_enabled,
+    default_consultation_fee: Number(settings.default_consultation_fee) || 0,
+    followup_free_days: Math.max(0, Math.floor(Number(settings.followup_free_days) || 0)),
+    followup_fee: Number(settings.followup_fee) || 0,
+    tax_percent: Math.max(0, Math.min(100, Number(settings.tax_percent) || 0)),
+    max_staff_discount_percent: Math.max(0, Math.min(100, Number(settings.max_staff_discount_percent) || 0)),
+    receipt_format: settings.receipt_format || 'a4',
+    invoice_prefix: (settings.invoice_prefix || 'INV').trim().toUpperCase().slice(0, 12),
+    gstin: settings.gstin?.trim() || null,
+    footer_note: settings.footer_note?.trim() || null,
+    updated_by: userId || null,
+    updated_at: new Date().toISOString(),
+  };
+
+  const { data, error } = await (supabase as any)
+    .from('clinic_billing_settings')
+    .upsert(payload, { onConflict: 'clinic_id' })
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchBillingCatalog(clinicId?: string): Promise<BillingCatalogItem[]> {
+  if (!clinicId) return [];
+  const { data, error } = await (supabase as any)
+    .from('clinic_billing_catalog')
+    .select('*')
+    .eq('clinic_id', clinicId)
+    .eq('is_active', true)
+    .order('category', { ascending: true })
+    .order('name', { ascending: true });
+
+  if (error) {
+    if (isBillingSchemaMissing(error)) return [];
+    throw error;
+  }
+
+  return (data || []).map((row: any) => ({
+    ...row,
+    unit_price: Number(row.unit_price ?? 0),
+  }));
+}
+
+export async function addBillingCatalogItem(item: {
+  clinic_id: string;
+  category: BillingCatalogItem['category'];
+  name: string;
+  unit_price: number;
+  doctor_id?: string | null;
+}): Promise<BillingCatalogItem> {
+  const { data, error } = await (supabase as any)
+    .from('clinic_billing_catalog')
+    .insert({
+      clinic_id: item.clinic_id,
+      category: item.category,
+      name: item.name.trim(),
+      unit_price: Number(item.unit_price) || 0,
+      doctor_id: item.doctor_id || null,
+      is_active: true,
+    })
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  return { ...data, unit_price: Number(data.unit_price ?? 0) };
+}
+
+export async function deleteBillingCatalogItem(id: string): Promise<void> {
+  const { error } = await (supabase as any)
+    .from('clinic_billing_catalog')
+    .update({ is_active: false, updated_at: new Date().toISOString() })
+    .eq('id', id);
+  if (error) throw error;
+}
+
+/**
+ * Checks if patient had a previous visit within `followupFreeDays` before `currentVisitCreatedAt`.
+ */
+export async function resolveConsultationFeeForVisit(params: {
+  clinicId: string;
+  patientId?: string | null;
+  visitId?: string | null;
+  doctorId?: string | null;
+  settings: ClinicBillingSettings;
+  catalog: BillingCatalogItem[];
+}): Promise<{ amount: number; isFollowup: boolean }> {
+  const { clinicId, patientId, visitId, doctorId, settings, catalog } = params;
+
+  // Check doctor-specific consultation fee override in catalog
+  const doctorOverride = doctorId
+    ? catalog.find(c => c.category === 'consultation' && c.doctor_id === doctorId)
+    : undefined;
+  const baseFee = doctorOverride ? doctorOverride.unit_price : settings.default_consultation_fee;
+
+  if (!patientId || settings.followup_free_days <= 0) {
+    return { amount: baseFee, isFollowup: false };
+  }
+
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - settings.followup_free_days);
+
+  let query = supabase
+    .from('visits')
+    .select('id, created_at')
+    .eq('clinic_id', clinicId)
+    .eq('patient_id', patientId)
+    .gte('created_at', cutoff.toISOString())
+    .limit(5);
+
+  if (visitId) {
+    query = query.neq('id', visitId);
+  }
+
+  const { data: priorVisits } = await query;
+  if (priorVisits && priorVisits.length > 0) {
+    return { amount: settings.followup_fee, isFollowup: true };
+  }
+
+  return { amount: baseFee, isFollowup: false };
+}
+
+export async function createClinicInvoice(params: {
+  clinicId: string;
+  visitId?: string | null;
+  patientId?: string | null;
+  doctorId?: string | null;
+  items: InvoiceLineItem[];
+  discountAmount: number;
+  taxPercent: number;
+  paymentStatus: PaymentStatus;
+  paymentMode: PaymentMode;
+  cashAmount?: number;
+  upiAmount?: number;
+  cardAmount?: number;
+  notes?: string;
+  createdBy?: string | null;
+  prefix?: string;
+}): Promise<ClinicInvoice> {
+  const {
+    clinicId,
+    visitId,
+    patientId,
+    doctorId,
+    items,
+    discountAmount,
+    taxPercent,
+    paymentStatus,
+    paymentMode,
+    notes,
+    createdBy,
+    prefix = 'INV',
+  } = params;
+
+  const subtotal = items.reduce((sum, it) => sum + Number(it.line_total || 0), 0);
+  const safeDiscount = Math.max(0, Math.min(subtotal, Number(discountAmount) || 0));
+  const taxableBase = Math.max(0, subtotal - safeDiscount);
+  const taxAmount = Math.round((taxableBase * (Number(taxPercent) || 0)) / 100 * 100) / 100;
+  const totalAmount = Math.round((taxableBase + taxAmount) * 100) / 100;
+
+  let cashAmount = 0;
+  let upiAmount = 0;
+  let cardAmount = 0;
+  if (paymentStatus === 'paid') {
+    if (paymentMode === 'cash') cashAmount = totalAmount;
+    else if (paymentMode === 'upi') upiAmount = totalAmount;
+    else if (paymentMode === 'card') cardAmount = totalAmount;
+    else {
+      cashAmount = Number(params.cashAmount) || 0;
+      upiAmount = Number(params.upiAmount) || 0;
+      cardAmount = Number(params.cardAmount) || 0;
+    }
+  }
+
+  let invoiceNumber = `${prefix}-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
+  const { data: rpcNum, error: rpcErr } = await (supabase as any).rpc('get_next_invoice_number', {
+    p_clinic_id: clinicId,
+  });
+  if (!rpcErr && rpcNum) {
+    invoiceNumber = rpcNum;
+  }
+
+  const { data: invoice, error: invErr } = await (supabase as any)
+    .from('clinic_invoices')
+    .insert({
+      clinic_id: clinicId,
+      visit_id: visitId || null,
+      patient_id: patientId || null,
+      doctor_id: doctorId || null,
+      invoice_number: invoiceNumber,
+      subtotal,
+      discount_amount: safeDiscount,
+      tax_amount: taxAmount,
+      total_amount: totalAmount,
+      payment_status: paymentStatus,
+      payment_mode: paymentMode,
+      cash_amount: cashAmount,
+      upi_amount: upiAmount,
+      card_amount: cardAmount,
+      notes: notes?.trim() || null,
+      created_by: createdBy || null,
+    })
+    .select('*')
+    .single();
+
+  if (invErr) throw invErr;
+
+  if (items.length > 0) {
+    const itemRows = items.map((it) => ({
+      invoice_id: invoice.id,
+      clinic_id: clinicId,
+      catalog_id: it.catalog_id || null,
+      item_name: it.item_name.trim(),
+      category: it.category,
+      quantity: Number(it.quantity) || 1,
+      unit_price: Number(it.unit_price) || 0,
+      line_total: Number(it.line_total) || 0,
+    }));
+    const { error: itemsErr } = await (supabase as any).from('clinic_invoice_items').insert(itemRows);
+    if (itemsErr) throw itemsErr;
+  }
+
+  return invoice;
+}
+
+export async function fetchClinicInvoicesToday(clinicId?: string): Promise<ClinicInvoice[]> {
+  if (!clinicId) return [];
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+
+  const { data, error } = await (supabase as any)
+    .from('clinic_invoices')
+    .select('*, patients(id, title, name, registration_id, phone), visits(id, token_number, created_at), clinic_invoice_items(*)')
+    .eq('clinic_id', clinicId)
+    .gte('created_at', todayStart.toISOString())
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    if (isBillingSchemaMissing(error)) return [];
+    throw error;
+  }
+
+  return data || [];
+}
+
+export async function updateInvoicePaymentStatus(
+  invoiceId: string,
+  status: PaymentStatus,
+  mode?: PaymentMode,
+  totalAmount?: number
+): Promise<void> {
+  const updates: any = {
+    payment_status: status,
+    updated_at: new Date().toISOString(),
+  };
+  if (mode) updates.payment_mode = mode;
+  if (status === 'paid' && mode && typeof totalAmount === 'number') {
+    updates.cash_amount = mode === 'cash' ? totalAmount : 0;
+    updates.upi_amount = mode === 'upi' ? totalAmount : 0;
+    updates.card_amount = mode === 'card' ? totalAmount : 0;
+  }
+  const { error } = await (supabase as any)
+    .from('clinic_invoices')
+    .update(updates)
+    .eq('id', invoiceId);
+  if (error) throw error;
+}

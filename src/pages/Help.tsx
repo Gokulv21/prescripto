@@ -1,4 +1,4 @@
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+﻿import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import {
   Info, HelpCircle, LogIn, ClipboardPlus, Stethoscope, Printer,
@@ -12,7 +12,7 @@ import helpImg from '@/assets/Help.png';
 export default function Help() {
   const features = [
     {
-      title: "Nova AI Clinical Assistant",
+      title: "ぴこ AI Clinical Assistant",
       desc: "Floating intelligent assistant for medical formula checks, drug interaction queries, and diagnostic protocol references.",
       icon: <BrainCircuit className="w-6 h-6 text-blue-500" />,
       color: "bg-blue-50 dark:bg-blue-950/30"
@@ -63,20 +63,20 @@ export default function Help() {
 
   const faqSections = [
     {
-      title: "Nova Clinical AI Assistant",
+      title: "ぴこ AI Clinical AI Assistant",
       icon: <BrainCircuit className="w-5 h-5 text-blue-500" />,
       questions: [
         {
-          q: "What is Nova AI and how do I open it?",
-          a: "Nova is your built-in clinical intelligence copilot. Click the floating 'Nova' pill button in the bottom right corner of any page to open the interactive assistant panel."
+          q: "What is ぴこ AI and how do I open it?",
+          a: "ぴこ AI is your built-in clinical intelligence copilot. Click the floating 'ぴこ AI' pill button in the bottom right corner of any page to open the interactive assistant panel."
         },
         {
-          q: "Can Nova help with medical calculations and drug queries?",
-          a: "Yes. You can ask Nova about standard pediatric dosing formulas, adult posology, contraindicated drug combinations, and standard clinical guidance protocols."
+          q: "Can ぴこ AI help with medical calculations and drug queries?",
+          a: "Yes. You can ask ぴこ AI about standard pediatric dosing formulas, adult posology, contraindicated drug combinations, and standard clinical guidance protocols."
         },
         {
-          q: "Is patient consultation data kept secure with Nova?",
-          a: "Yes. Nova runs in a quarantined sandbox with strict context limits, ensuring clinical discussions adhere to healthcare data privacy protocols."
+          q: "Is patient consultation data kept secure with ぴこ AI?",
+          a: "Yes. ぴこ AI runs in a quarantined sandbox with strict context limits, ensuring clinical discussions adhere to healthcare data privacy protocols."
         }
       ]
     },

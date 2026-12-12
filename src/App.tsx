@@ -61,6 +61,7 @@ const Dashboard = lazyWithRetry(() => import("@/pages/Dashboard"));
 const NurseEntry = lazyWithRetry(() => import("@/pages/NurseEntry"));
 const DoctorConsultation = lazyWithRetry(() => import("@/pages/DoctorConsultation"));
 const PrintQueue = lazyWithRetry(() => import("@/pages/PrintQueue"));
+const Billing = lazyWithRetry(() => import("@/pages/Billing"));
 const PatientList = lazyWithRetry(() => import("@/pages/PatientList"));
 const Analytics = lazyWithRetry(() => import("@/pages/Analytics"));
 const UserManagement = lazyWithRetry(() => import("@/pages/UserManagement"));
@@ -416,6 +417,7 @@ const App = () => (
                     <Route path="nurse" element={<ProtectedRoute allowedRoles={['staff', 'doctor', 'superadmin', 'owner']}><NurseEntry /></ProtectedRoute>} />
                     <Route path="consultation" element={<ProtectedRoute allowedRoles={['doctor', 'superadmin', 'owner']}><DoctorConsultation /></ProtectedRoute>} />
                     <Route path="print" element={<ProtectedRoute allowedRoles={['staff', 'doctor', 'superadmin', 'owner']}><PrintQueue /></ProtectedRoute>} />
+                    <Route path="billing" element={<ProtectedRoute allowedRoles={['staff', 'doctor', 'superadmin', 'owner']}><Billing /></ProtectedRoute>} />
                     <Route path="patients" element={<ProtectedRoute allowedRoles={['staff', 'doctor', 'superadmin', 'owner']}><PatientList /></ProtectedRoute>} />
                     <Route path="analytics" element={<ProtectedRoute allowedRoles={['superadmin', 'owner']}><Analytics /></ProtectedRoute>} />
                     <Route path="profile" element={<ProtectedRoute allowedRoles={['doctor', 'superadmin', 'owner']}><DoctorProfile /></ProtectedRoute>} />

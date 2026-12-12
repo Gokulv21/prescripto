@@ -12,8 +12,9 @@ import { toast } from 'sonner';
 import { 
   Building2, Camera, Trash2, Loader2, Sparkles, Sliders, Stamp, 
   FileText, Check, Palette, Eye, ArrowRight, ShieldCheck, Lock, Info, LayoutTemplate,
-  CheckCircle2, Stethoscope, ExternalLink, Settings, Shield, ChevronRight, Sun, Moon, Monitor, Wrench
+  CheckCircle2, Stethoscope, ExternalLink, Settings, Shield, ChevronRight, Sun, Moon, Monitor, Wrench, Receipt
 } from 'lucide-react';
+import BillingSettingsTab from '@/components/billing/BillingSettingsTab';
 import { cn, isDigitalSignatureEnabled } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Clinic } from '@/types/clinic';
@@ -70,8 +71,8 @@ export default function ClinicSettings() {
   // Device theme & appearance state
   const { theme, setTheme, accent, setAccent, customColor, setCustomColor } = useTheme();
 
-  // Sub-Navigation Tabs: 4 dedicated clinic & device settings sections
-  const [activeTab, setActiveTab] = useState<'clinic_info' | 'clinic_branding' | 'prescriptions' | 'themes'>('clinic_info');
+  // Sub-Navigation Tabs: dedicated clinic, billing, & device settings sections
+  const [activeTab, setActiveTab] = useState<'clinic_info' | 'clinic_branding' | 'prescriptions' | 'billing' | 'themes'>('clinic_info');
 
   // Clinic Form States — read localStorage as final fallback so values survive refresh
   // even before the new owner-update RLS policy is applied in Supabase.
@@ -497,6 +498,14 @@ export default function ClinicSettings() {
             ownerOnly: true
           },
           { 
+            id: 'billing', 
+            label: 'Billing (Beta)', 
+            shortLabel: 'Billing',
+            desc: 'Fees, catalog & receipts', 
+            icon: Receipt,
+            ownerOnly: true
+          },
+          { 
             id: 'themes', 
             label: 'Themes & Appearance', 
             shortLabel: 'Themes',
@@ -551,7 +560,7 @@ export default function ClinicSettings() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
         {/* ── ACTIVE FORM / CONFIGURATION COLUMN ── */}
-        <div className={activeTab === 'themes' ? "lg:col-span-12 space-y-6" : "lg:col-span-7 space-y-6"}>
+        <div className={(activeTab === 'themes' || activeTab === 'billing') ? "lg:col-span-12 space-y-6" : "lg:col-span-7 space-y-6"}>
           
           {/* ── SUBSECTION 1: CLINIC INFORMATION (Owner Only) ── */}
           {activeTab === 'clinic_info' && (
@@ -962,6 +971,14 @@ export default function ClinicSettings() {
             </Card>
           )}
 
+          {activeTab === 'billing' && (
+            <BillingSettingsTab
+              clinicId={clinic?.id}
+              userId={user?.id}
+              isClinicOwner={isClinicOwner}
+            />
+          )}
+
           {/* ── SUBSECTION 4: THEMES & APP APPEARANCE (Accessible to EVERYONE) ── */}
           {activeTab === 'themes' && (
             <div className="space-y-6 animate-in fade-in duration-300 max-w-4xl">
@@ -1138,7 +1155,7 @@ export default function ClinicSettings() {
         </div>
 
         {/* ── RIGHT COLUMN: DYNAMIC LIVE PRESCRIPTION PREVIEW ── */}
-        {activeTab !== 'themes' && (
+        {activeTab !== 'themes' && activeTab !== 'billing' && (
           <div className="lg:col-span-5 sticky top-24 space-y-4">
           <div className="flex items-center justify-between px-2">
             <h3 className="font-black text-sm text-slate-900 dark:text-white flex items-center gap-2">

@@ -3,7 +3,7 @@ import { useAuth, AppRole } from '@/lib/auth';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import {
-  Stethoscope, ClipboardPlus, Printer, BarChart3, Users, LogOut, Home, Menu, HelpCircle, Sun, Moon, Monitor, ChevronDown, Info, Tv, User, LayoutGrid, Building2, Mail, Settings, X
+  Stethoscope, ClipboardPlus, Printer, BarChart3, Users, LogOut, Home, Menu, HelpCircle, Sun, Moon, Monitor, ChevronDown, Info, Tv, User, LayoutGrid, Building2, Mail, Settings, X, Receipt
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
@@ -26,6 +26,7 @@ const navItems: NavItem[] = [
   { label: 'Patient Entry', path: '/nurse', icon: <ClipboardPlus className="w-5 h-5" />, roles: ['staff', 'doctor', 'superadmin', 'owner'] },
   { label: 'Consultation', path: '/consultation', icon: <Stethoscope className="w-5 h-5" />, roles: ['doctor', 'superadmin', 'owner'] },
   { label: 'Print Queue', path: '/print', icon: <Printer className="w-5 h-5" />, roles: ['staff', 'doctor', 'superadmin', 'owner'] },
+  { label: 'Billing (Beta)', path: '/billing', icon: <Receipt className="w-5 h-5" />, roles: ['staff', 'doctor', 'superadmin', 'owner'] },
   { label: 'Patients', path: '/patients', icon: <Users className="w-5 h-5" />, roles: ['doctor', 'staff', 'superadmin', 'owner'] },
   { label: 'Analytics', path: '/analytics', icon: <BarChart3 className="w-5 h-5" />, roles: ['superadmin', 'owner'] },
   { label: 'Profile', path: '/profile', icon: <User className="w-5 h-5" />, roles: ['doctor', 'superadmin', 'owner'] },
@@ -230,13 +231,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen flex skynex-mesh-bg font-jakarta-sans relative overflow-x-hidden">
-      {/* ── Desktop Fluid Sidebar ── */}
+      {/* ── Desktop Floating Liquid Glass Sidebar ── */}
       <motion.aside
         initial={false}
         animate={{ width: isSidebarExpanded ? 250 : 84 }}
+        transition={{ type: "spring", stiffness: 320, damping: 30 }}
         onMouseEnter={() => setIsSidebarExpanded(true)}
         onMouseLeave={() => setIsSidebarExpanded(false)}
-        className="hidden md:flex flex-col bg-white/75 dark:bg-slate-950/75 backdrop-blur-2xl sticky top-0 h-screen z-50 border-r border-slate-200/60 dark:border-slate-800/60 select-none overflow-hidden"
+        className="hidden md:flex flex-col bg-white/60 dark:bg-slate-900/55 backdrop-blur-3xl saturate-200 sticky top-3 h-[calc(100vh-1.5rem)] my-3 ml-3 rounded-[28px] z-50 border border-white/70 dark:border-white/10 shadow-[0_12px_40px_-10px_rgba(15,23,42,0.12),inset_0_1px_0_0_rgba(255,255,255,0.85)] dark:shadow-[0_12px_40px_-10px_rgba(0,0,0,0.6),inset_0_1px_0_0_rgba(255,255,255,0.08)] select-none overflow-hidden"
       >
         <div
           className={cn(
@@ -404,17 +406,17 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
       {/* ── Main Viewport (Clean & Compact) ── */}
       <main ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden relative h-screen">
-        {/* ── Top Header (Google-style Profile on Top Right) ── */}
-        <header className="flex items-center justify-between gap-2 px-3 sm:px-6 md:px-8 py-2.5 bg-white/80 dark:bg-slate-950/80 backdrop-blur-xl border-b border-slate-200/60 dark:border-slate-800/60 sticky top-0 z-40">
+        {/* ── Floating Liquid Glass Header ── */}
+        <header className="flex items-center justify-between gap-2 px-4 sm:px-6 py-2.5 mx-3 sm:mx-5 mt-3 rounded-2xl bg-white/65 dark:bg-slate-900/55 backdrop-blur-3xl saturate-200 border border-white/70 dark:border-white/10 shadow-[0_8px_30px_-8px_rgba(15,23,42,0.08),inset_0_1px_0_0_rgba(255,255,255,0.8)] dark:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.08)] sticky top-3 z-40">
           <div className="flex items-center gap-2 min-w-0">
             <div className="md:hidden w-8 h-8 rounded-xl bg-white dark:bg-slate-900 shadow-xs border border-slate-200/60 dark:border-slate-800 flex items-center justify-center overflow-hidden shrink-0">
               <img src={logo} className="w-6 h-6 object-contain" alt="Logo" />
             </div>
-            <div className="md:hidden flex items-center gap-1.5 min-w-0">
-              <span className="font-black text-sm sm:text-base tracking-tight text-slate-900 dark:text-white truncate">
+            <div className="md:hidden flex flex-col items-start justify-center leading-none">
+              <span className="font-black text-[15px] sm:text-base tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
                 PreScripto
               </span>
-              <span className="text-[8px] sm:text-[8.5px] font-black px-1.5 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20 uppercase tracking-wider whitespace-nowrap leading-none inline-flex items-center shrink-0">
+              <span className="text-[8px] font-black text-primary uppercase tracking-widest whitespace-nowrap mt-0.5">
                 by Zevox
               </span>
             </div>
@@ -434,12 +436,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             {isSuperAdminDoctor && (
               <button
                 onClick={() => navigate('/')}
-                className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-full bg-gradient-to-r from-blue-500/10 via-indigo-500/10 to-purple-500/10 hover:from-primary hover:to-purple-600 text-primary hover:text-white border border-primary/25 hover:border-transparent text-xs font-bold shadow-xs hover:shadow-md transition-all active:scale-95 group shrink-0"
+                className="flex items-center justify-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-full bg-gradient-to-r from-blue-500/10 via-indigo-500/10 to-purple-500/10 hover:from-primary hover:to-purple-600 text-primary hover:text-white border border-primary/25 hover:border-transparent text-xs font-bold shadow-xs hover:shadow-md transition-all active:scale-95 group shrink-0"
                 title="Super Admin: Return to All Clinics Dashboard & Add Clinic"
               >
-                <Building2 className="w-3.5 h-3.5 text-primary group-hover:text-white transition-colors" />
+                <Building2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-primary group-hover:text-white transition-colors" />
                 <span className="hidden sm:inline font-bold">All Clinics</span>
-                <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-primary/15 group-hover:bg-white/25 text-primary group-hover:text-white uppercase tracking-wider">
+                <span className="hidden sm:inline text-[10px] font-black px-1.5 py-0.5 rounded-full bg-primary/15 group-hover:bg-white/25 text-primary group-hover:text-white uppercase tracking-wider">
                   Admin
                 </span>
               </button>

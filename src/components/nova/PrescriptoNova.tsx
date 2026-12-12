@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+﻿import React, { useState, useRef, useEffect } from 'react';
 import { 
   Bot, 
   X, 
@@ -68,7 +68,7 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId }) => {
   const initialGreeting: NovaMessage = {
     id: 'init-1',
     sender: 'assistant',
-    text: `Good day, ${doctorName}. Nova by Zevox is ready to assist with clinical records, patient search, and system navigation.`,
+    text: `Good day, ${doctorName}. ぴこ AI by Zevox is ready to assist with clinical records, patient search, and system navigation.`,
     timestamp: new Date()
   };
 
@@ -159,7 +159,7 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId }) => {
 
       setMessages(prev => [...prev, response]);
     } catch (err) {
-      console.error('[Nova UI] Error sending query:', err);
+      console.error('[ぴこ AI UI] Error sending query:', err);
       setMessages(prev => [
         ...prev,
         {
@@ -180,7 +180,7 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId }) => {
       const response = await selectPatientProfile(patientId, activeClinicId, slug);
       setMessages(prev => [...prev, response]);
     } catch (err) {
-      console.error('[Nova UI] Error selecting patient:', err);
+      console.error('[ぴこ AI UI] Error selecting patient:', err);
     } finally {
       setIsTyping(false);
     }
@@ -191,7 +191,7 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId }) => {
       {
         id: `init-${Date.now()}`,
         sender: 'assistant',
-        text: `Chat cleared. Nova by Zevox is ready for your next query, ${doctorName}.`,
+        text: `Chat cleared. ぴこ AI by Zevox is ready for your next query, ${doctorName}.`,
         timestamp: new Date()
       }
     ];
@@ -203,20 +203,20 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId }) => {
 
   return (
     <>
-      {/* Floating Action Button (FAB) - Clean Nova by Zevox with generous edge margin */}
+      {/* Floating Action Button (FAB) - Clean ぴこ AI by Zevox with generous edge margin */}
       <div className="fixed bottom-24 right-6 sm:right-10 md:bottom-8 md:right-16 lg:right-24 xl:right-28 z-40 select-none">
         <motion.button
           whileHover={{ scale: 1.04 }}
           whileTap={{ scale: 0.96 }}
           onClick={() => setIsOpen(prev => !prev)}
-          aria-label="Open Nova by Zevox"
+          aria-label="Open ぴこ AI by Zevox"
           className="relative group flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xl border border-slate-700/50 dark:border-slate-200/50 backdrop-blur-xl"
         >
           <div className="relative flex items-center justify-center">
             <Bot className="w-4 h-4" />
           </div>
           <span className="text-xs font-bold tracking-tight">
-            Nova
+            ぴこ AI
           </span>
         </motion.button>
       </div>
@@ -231,7 +231,7 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId }) => {
             transition={{ type: 'spring', damping: 28, stiffness: 340 }}
             className="fixed bottom-24 right-6 sm:right-10 md:right-16 lg:right-24 xl:right-28 md:bottom-22 z-50 w-[calc(100vw-3rem)] sm:w-[395px] max-w-[420px] h-[580px] max-h-[80vh] flex flex-col rounded-3xl bg-white/98 dark:bg-slate-950/98 backdrop-blur-2xl border border-slate-200/90 dark:border-slate-800/90 shadow-2xl ring-1 ring-slate-900/5 dark:ring-white/10 overflow-hidden font-sans"
           >
-            {/* Header: Clean Nova by Zevox Branding */}
+            {/* Header: Clean ぴこ AI by Zevox Branding */}
             <div className="px-4 py-3 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 flex items-center justify-center font-bold">
@@ -240,7 +240,7 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId }) => {
                 <div>
                   <div className="flex items-center gap-1.5">
                     <h3 className="text-xs font-extrabold text-slate-900 dark:text-white leading-tight">
-                      Nova
+                      ぴこ AI
                     </h3>
                     <span className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
                       by Zevox
@@ -264,7 +264,7 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId }) => {
 
                 <button
                   onClick={() => setIsOpen(false)}
-                  title="Close Nova"
+                  title="Close ぴこ AI"
                   className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 >
                   <X className="w-4 h-4" />
@@ -368,7 +368,7 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId }) => {
                     <span className="w-1.5 h-1.5 rounded-full bg-slate-600 dark:bg-slate-300 animate-bounce [animation-delay:-0.15s]" />
                     <span className="w-1.5 h-1.5 rounded-full bg-slate-600 dark:bg-slate-300 animate-bounce" />
                   </div>
-                  <span className="text-[10px] italic">Nova is thinking...</span>
+                  <span className="text-[10px] italic">ぴこ AI is thinking...</span>
                 </div>
               )}
 

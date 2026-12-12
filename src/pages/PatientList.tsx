@@ -10,10 +10,13 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { Search, User, History, Edit, Printer, Eye, X, Plus, Activity, Loader2, CheckCircle } from 'lucide-react';
+import { Search, User, History, Edit, Printer, Eye, X, Plus, Activity, Loader2, CheckCircle, Receipt } from 'lucide-react';
 import { toast } from 'sonner';
 import PrescriptionTemplate from '@/components/PrescriptionTemplate';
 import { printPrescription } from '@/lib/printPrescription';
+import BillingModal from '@/components/billing/BillingModal';
+import { fetchClinicBillingSettings, fetchBillingCatalog, isBillingSchemaMissing } from '@/lib/billingService';
+import type { ClinicInvoice } from '@/types/billing';
 import { cn, formatAge, getPatientCurrentAge, calculateDobFromAge } from '@/lib/utils';
 import { buildPatientSearchFilter } from '@/lib/patientSearch';
 import { validateNumericRange } from '@/lib/security-sanitize';
@@ -42,7 +45,26 @@ const initialVitals: VitalsForm = { weight: '', blood_pressure: '', pulse_rate: 
 
 export default function PatientList() {
   const { clinic } = useOutletContext<{ clinic: Clinic }>();
-  const { user, profile } = useAuth();
+  const { user, profile, roles } = useAuth();
+  const isOwnerOrAdmin = roles.includes('owner') || roles.includes('superadmin') || clinic?.owner_id === user?.id;
+
+  const { data: billingSettingsRes } = useQuery({
+    queryKey: ['clinicBillingSettings', clinic?.id],
+    enabled: !!clinic?.id,
+    queryFn: () => fetchClinicBillingSettings(clinic?.id),
+  });
+  const billingEnabled = Boolean(billingSettingsRes?.settings?.is_enabled && !billingSettingsRes?.schemaMissing);
+
+  const { data: billingCatalog = [] } = useQuery({
+    queryKey: ['clinicBillingCatalog', clinic?.id],
+    enabled: !!clinic?.id && billingEnabled,
+    queryFn: () => fetchBillingCatalog(clinic?.id),
+  });
+
+  const [patientInvoices, setPatientInvoices] = useState<ClinicInvoice[]>([]);
+  const [billModalOpen, setBillModalOpen] = useState(false);
+  const [billVisit, setBillVisit] = useState<any>(null);
+  const [billInvoice, setBillInvoice] = useState<ClinicInvoice | null>(null);
   const [patients, setPatients] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [selectedPatient, setSelectedPatient] = useState<any>(null);
@@ -258,6 +280,22 @@ export default function PatientList() {
       .eq('patient_id', p.id)
       .order('created_at', { ascending: false });
     setVisits(data || []);
+
+    if (billingEnabled && clinic?.id) {
+      const { data: invData, error: invErr } = await (supabase as any)
+        .from('clinic_invoices')
+        .select('*, clinic_invoice_items(*)')
+        .eq('clinic_id', clinic.id)
+        .eq('patient_id', p.id)
+        .order('created_at', { ascending: false });
+      if (!invErr && invData) {
+        setPatientInvoices(invData);
+      } else if (invErr && !isBillingSchemaMissing(invErr)) {
+        setPatientInvoices([]);
+      }
+    } else {
+      setPatientInvoices([]);
+    }
   };
 
   const handleViewPrescription = async (v: any) => {
@@ -618,40 +656,68 @@ export default function PatientList() {
                 </Button>
               </div>
               <div className="space-y-3">
-                {visits.map(v => (
-                  <Card key={v.id}>
-                    <CardContent className="py-3">
-                      <div className="flex justify-between items-start text-sm">
-                        <div>
-                          <span className="font-medium">{new Date(v.created_at).toLocaleDateString()}</span>
-                          <span className="text-muted-foreground ml-2">Token #{v.token_number}</span>
+                {visits.map(v => {
+                  const visitInv = billingEnabled
+                    ? patientInvoices.find(inv => inv.visit_id === v.id) || null
+                    : null;
+
+                  return (
+                    <Card key={v.id}>
+                      <CardContent className="py-3">
+                        <div className="flex flex-wrap justify-between items-start gap-2 text-sm">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium">{new Date(v.created_at).toLocaleDateString()}</span>
+                            <span className="text-muted-foreground">Token #{v.token_number}</span>
+                            {visitInv && (
+                              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                ₹{Number(visitInv.total_amount).toFixed(0)} · {visitInv.payment_status}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            {billingEnabled && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10"
+                                onClick={() => {
+                                  setBillVisit(v);
+                                  setBillInvoice(visitInv);
+                                  setBillModalOpen(true);
+                                }}
+                              >
+                                <Receipt className="w-3.5 h-3.5 mr-1.5" />
+                                {visitInv ? 'Receipt' : 'Bill'}
+                              </Button>
+                            )}
+                            <Button 
+                              size="sm" 
+                              variant="ghost" 
+                              className="h-8 text-primary hover:text-primary hover:bg-primary/5"
+                              onClick={() => handleViewPrescription(v)}
+                            >
+                              <Eye className="w-3.5 h-3.5 mr-1.5" />
+                              Prescription
+                            </Button>
+                          </div>
                         </div>
-                        <Button 
-                          size="sm" 
-                          variant="ghost" 
-                          className="h-8 text-primary hover:text-primary hover:bg-primary/5"
-                          onClick={() => handleViewPrescription(v)}
-                        >
-                          <Eye className="w-3.5 h-3.5 mr-1.5" />
-                          Prescription
-                        </Button>
-                      </div>
-                      {v.diagnosis && <p className="text-sm mt-1">Dx: {v.diagnosis}</p>}
-                      <div className="grid grid-cols-3 gap-2 mt-2 text-xs text-muted-foreground">
-                        {v.weight && <span>Wt: {v.weight}kg</span>}
-                        {v.blood_pressure && <span>BP: {v.blood_pressure}</span>}
-                        {v.pulse_rate && <span>PR: {v.pulse_rate}bpm</span>}
-                      </div>
-                      {Array.isArray(v.prescriptions) && v.prescriptions.map((rx: any) => (
-                        <div key={rx.id} className="mt-2 p-2 rounded bg-muted text-xs">
-                          {Array.isArray(rx.medicines) && rx.medicines.map((m: any, i: number) => (
-                            <div key={i}>{m.name} — {m.dosage} — {m.frequency} — {m.duration}</div>
-                          ))}
+                        {v.diagnosis && <p className="text-sm mt-1">Dx: {v.diagnosis}</p>}
+                        <div className="grid grid-cols-3 gap-2 mt-2 text-xs text-muted-foreground">
+                          {v.weight && <span>Wt: {v.weight}kg</span>}
+                          {v.blood_pressure && <span>BP: {v.blood_pressure}</span>}
+                          {v.pulse_rate && <span>PR: {v.pulse_rate}bpm</span>}
                         </div>
-                      ))}
-                    </CardContent>
-                  </Card>
-                ))}
+                        {Array.isArray(v.prescriptions) && v.prescriptions.map((rx: any) => (
+                          <div key={rx.id} className="mt-2 p-2 rounded bg-muted text-xs">
+                            {Array.isArray(rx.medicines) && rx.medicines.map((m: any, i: number) => (
+                              <div key={i}>{m.name} — {m.dosage} — {m.frequency} — {m.duration}</div>
+                            ))}
+                          </div>
+                        ))}
+                      </CardContent>
+                    </Card>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -882,6 +948,25 @@ export default function PatientList() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {billingEnabled && billingSettingsRes?.settings && (
+        <BillingModal
+          open={billModalOpen}
+          onOpenChange={setBillModalOpen}
+          clinic={clinic}
+          settings={billingSettingsRes.settings}
+          catalog={billingCatalog}
+          userId={user?.id}
+          isOwnerOrAdmin={isOwnerOrAdmin}
+          existingInvoice={billInvoice}
+          patient={selectedPatient}
+          visit={billVisit}
+          doctorId={billVisit?.assigned_doctor_id || null}
+          onInvoiceCreated={(newInv) => {
+            setPatientInvoices(prev => [newInv, ...prev]);
+          }}
+        />
+      )}
       </div>
     </div>
   );

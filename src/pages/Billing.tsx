@@ -1,0 +1,428 @@
+import { useState, useEffect, useMemo } from 'react';
+import { useOutletContext, useNavigate, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/lib/auth';
+import { supabase } from '@/integrations/supabase/client';
+import PageBanner from '@/components/PageBanner';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import {
+  Receipt, Plus, Printer, Search, RefreshCw, Loader2,
+  Banknote, Smartphone, Clock, CheckCircle2, Settings, AlertTriangle
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { cn } from '@/lib/utils';
+import BillingModal from '@/components/billing/BillingModal';
+import {
+  fetchClinicBillingSettings,
+  fetchBillingCatalog,
+  fetchClinicInvoicesToday,
+  updateInvoicePaymentStatus,
+} from '@/lib/billingService';
+import type { Clinic } from '@/types/clinic';
+import type { ClinicInvoice } from '@/types/billing';
+
+export default function Billing() {
+  const { clinic } = useOutletContext<{ clinic: Clinic }>();
+  const { slug } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { user, roles } = useAuth();
+
+  const isOwnerOrAdmin = roles.includes('owner') || roles.includes('superadmin') || clinic?.owner_id === user?.id;
+
+  useEffect(() => {
+    document.title = `Billing (Beta)${clinic?.name ? ` — ${clinic.name}` : ''} | Prescripto`;
+    return () => { document.title = 'Prescripto'; };
+  }, [clinic?.name]);
+
+  const { data: settingsRes, isLoading: loadingSettings } = useQuery({
+    queryKey: ['clinicBillingSettings', clinic?.id],
+    enabled: !!clinic?.id,
+    queryFn: () => fetchClinicBillingSettings(clinic?.id),
+  });
+
+  const { data: catalog = [] } = useQuery({
+    queryKey: ['clinicBillingCatalog', clinic?.id],
+    enabled: !!clinic?.id && Boolean(settingsRes?.settings?.is_enabled),
+    queryFn: () => fetchBillingCatalog(clinic?.id),
+  });
+
+  const { data: invoices = [], isLoading: loadingInvoices, isFetching, refetch } = useQuery({
+    queryKey: ['clinicInvoicesToday', clinic?.id],
+    enabled: !!clinic?.id && Boolean(settingsRes?.settings?.is_enabled),
+    queryFn: () => fetchClinicInvoicesToday(clinic?.id),
+    staleTime: 10000,
+  });
+
+  // Today's unbilled visits for quick 1-click billing
+  const { data: todayVisits = [] } = useQuery({
+    queryKey: ['billingTodayVisits', clinic?.id],
+    enabled: !!clinic?.id && Boolean(settingsRes?.settings?.is_enabled),
+    queryFn: async () => {
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      const { data, error } = await supabase
+        .from('visits')
+        .select('id, token_number, assigned_doctor_id, created_at, status, patients(id, title, name, registration_id, phone)')
+        .eq('clinic_id', clinic.id)
+        .gte('created_at', todayStart.toISOString())
+        .order('token_number', { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      return data || [];
+    },
+    staleTime: 15000,
+  });
+
+  const [searchTerm, setSearchTerm] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [selectedInvoice, setSelectedInvoice] = useState<ClinicInvoice | null>(null);
+  const [selectedVisitForBill, setSelectedVisitForBill] = useState<any>(null);
+  const [showVisitPicker, setShowVisitPicker] = useState(false);
+
+  const settings = settingsRes?.settings;
+  const schemaMissing = Boolean(settingsRes?.schemaMissing);
+
+  const shiftStats = useMemo(() => {
+    let totalCollected = 0;
+    let cashTotal = 0;
+    let digitalTotal = 0;
+    let pendingTotal = 0;
+
+    invoices.forEach((inv) => {
+      if (inv.payment_status === 'paid') {
+        totalCollected += Number(inv.total_amount || 0);
+        cashTotal += Number(inv.cash_amount || 0);
+        digitalTotal += Number(inv.upi_amount || 0) + Number(inv.card_amount || 0);
+      } else if (inv.payment_status === 'pending' || inv.payment_status === 'partial') {
+        pendingTotal += Number(inv.total_amount || 0);
+      }
+    });
+
+    return { totalCollected, cashTotal, digitalTotal, pendingTotal };
+  }, [invoices]);
+
+  const filteredInvoices = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return invoices;
+    return invoices.filter((inv) =>
+      inv.invoice_number.toLowerCase().includes(q) ||
+      (inv.patients?.name || '').toLowerCase().includes(q) ||
+      String(inv.visits?.token_number || '').includes(q)
+    );
+  }, [invoices, searchTerm]);
+
+  const billedVisitIds = useMemo(
+    () => new Set(invoices.map(i => i.visit_id).filter(Boolean)),
+    [invoices]
+  );
+
+  const unbilledVisits = useMemo(
+    () => todayVisits.filter((v: any) => !billedVisitIds.has(v.id)),
+    [todayVisits, billedVisitIds]
+  );
+
+  const handleMarkPaid = async (inv: ClinicInvoice, mode: 'cash' | 'upi') => {
+    try {
+      await updateInvoicePaymentStatus(inv.id, 'paid', mode, Number(inv.total_amount));
+      toast.success(`Marked ${inv.invoice_number} paid (${mode.toUpperCase()})`);
+      refetch();
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not update payment status');
+    }
+  };
+
+  if (loadingSettings) {
+    return (
+      <div className="py-20 flex flex-col items-center justify-center gap-3 text-muted-foreground">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        <p className="text-xs font-bold uppercase tracking-wider">Loading Billing Desk...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full space-y-6 font-jakarta-sans pb-16 animate-in fade-in duration-500">
+      <PageBanner
+        title="Billing &amp; Shift Desk (Beta)"
+        description="Owner-controlled OPD consultation, procedure, and medicine billing with instant receipt printing."
+      />
+
+      {schemaMissing ? (
+        <Card className="rounded-3xl border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20 p-6">
+          <div className="flex items-start gap-3 text-amber-800 dark:text-amber-300">
+            <AlertTriangle className="w-6 h-6 shrink-0 mt-0.5" />
+            <div className="space-y-1.5 text-sm">
+              <h3 className="font-black">Billing Database Setup Required</h3>
+              <p className="text-xs leading-relaxed">
+                Run <code className="px-1.5 py-0.5 rounded bg-amber-200/60 dark:bg-amber-900/60 font-mono">supabase/migrations/20261212010000_clinic_billing_beta.sql</code> in Supabase SQL Editor, then enable Billing (Beta) under Clinic Settings.
+              </p>
+            </div>
+          </div>
+        </Card>
+      ) : !settings?.is_enabled ? (
+        <Card className="rounded-3xl border-border bg-card p-8 text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto">
+            <Receipt className="w-7 h-7" />
+          </div>
+          <div className="space-y-1 max-w-md mx-auto">
+            <h2 className="text-xl font-black text-foreground">Billing (Beta) is Turned Off</h2>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Billing is strictly controlled by the Clinic Owner. Enable it and configure consultation fees in Clinic Settings to start generating patient receipts.
+            </p>
+          </div>
+          {isOwnerOrAdmin && (
+            <Button
+              onClick={() => navigate(`/${slug}/settings`)}
+              className="rounded-xl gap-2 font-bold bg-primary text-primary-foreground"
+            >
+              <Settings className="w-4 h-4" /> Open Clinic Settings
+            </Button>
+          )}
+        </Card>
+      ) : (
+        <>
+          {/* Today's Shift Summary Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <Card className="rounded-2xl border-border bg-card shadow-2xs">
+              <CardContent className="p-4 space-y-1">
+                <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Today Collected</p>
+                <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                  ₹{shiftStats.totalCollected.toFixed(0)}
+                </p>
+              </CardContent>
+            </Card>
+            <Card className="rounded-2xl border-border bg-card shadow-2xs">
+              <CardContent className="p-4 space-y-1">
+                <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                  <Banknote className="w-3 h-3" /> Cash
+                </p>
+                <p className="text-2xl font-black text-foreground tabular-nums">
+                  ₹{shiftStats.cashTotal.toFixed(0)}
+                </p>
+              </CardContent>
+            </Card>
+            <Card className="rounded-2xl border-border bg-card shadow-2xs">
+              <CardContent className="p-4 space-y-1">
+                <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                  <Smartphone className="w-3 h-3" /> UPI / Card
+                </p>
+                <p className="text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums">
+                  ₹{shiftStats.digitalTotal.toFixed(0)}
+                </p>
+              </CardContent>
+            </Card>
+            <Card className="rounded-2xl border-border bg-card shadow-2xs">
+              <CardContent className="p-4 space-y-1">
+                <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                  <Clock className="w-3 h-3" /> Pending Dues
+                </p>
+                <p className="text-2xl font-black text-amber-600 dark:text-amber-400 tabular-nums">
+                  ₹{shiftStats.pendingTotal.toFixed(0)}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Actions & Search Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <Input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search invoice #, patient name, or token #..."
+                className="pl-9 rounded-xl bg-card"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  refetch();
+                }}
+                className="rounded-xl gap-1.5 h-9"
+              >
+                <RefreshCw className={cn("w-3.5 h-3.5", isFetching && "animate-spin")} />
+                Refresh
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowVisitPicker(v => !v)}
+                className="rounded-xl gap-1.5 h-9 font-bold"
+              >
+                Unbilled Tokens ({unbilledVisits.length})
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setSelectedInvoice(null);
+                  setSelectedVisitForBill(null);
+                  setModalOpen(true);
+                }}
+                className="rounded-xl gap-1.5 h-9 font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                <Plus className="w-4 h-4" /> Walk-In Bill
+              </Button>
+            </div>
+          </div>
+
+          {/* Unbilled Visits Quick Picker */}
+          {showVisitPicker && (
+            <Card className="rounded-2xl border-primary/30 bg-primary/5 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-black uppercase tracking-wider text-primary">
+                  Today's Unbilled Visits (Click to Generate Bill)
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowVisitPicker(false)}
+                  className="text-xs font-bold text-muted-foreground hover:text-foreground"
+                >
+                  Hide
+                </button>
+              </div>
+              {unbilledVisits.length === 0 ? (
+                <p className="text-xs text-muted-foreground">All today's visits have already been billed.</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {unbilledVisits.map((v: any) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedInvoice(null);
+                        setSelectedVisitForBill(v);
+                        setModalOpen(true);
+                      }}
+                      className="px-3 py-2 rounded-xl bg-card border border-border hover:border-primary text-left text-xs transition-all shadow-2xs"
+                    >
+                      <span className="font-black text-primary mr-1.5">#{v.token_number}</span>
+                      <span className="font-bold text-foreground">
+                        {v.patients?.title ? `${v.patients.title} ` : ''}{v.patients?.name || 'Patient'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Card>
+          )}
+
+          {/* Today's Invoices List */}
+          <div className="space-y-3">
+            {loadingInvoices ? (
+              <div className="py-12 flex flex-col items-center justify-center text-muted-foreground gap-2">
+                <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                <p className="text-xs font-bold">Loading today's invoices...</p>
+              </div>
+            ) : filteredInvoices.length === 0 ? (
+              <Card className="rounded-3xl border-dashed border-border p-12 text-center space-y-2">
+                <Receipt className="w-8 h-8 mx-auto text-muted-foreground/40" />
+                <h3 className="font-bold text-base text-foreground">No Bills Generated Today</h3>
+                <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                  Generate bills directly from Print Queue or click "Unbilled Tokens" / "Walk-In Bill" above.
+                </p>
+              </Card>
+            ) : (
+              filteredInvoices.map((inv) => (
+                <Card key={inv.id} className="rounded-2xl border-border bg-card shadow-2xs overflow-hidden">
+                  <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-black text-xs px-2 py-0.5 rounded-lg bg-muted text-foreground font-mono">
+                          {inv.invoice_number}
+                        </span>
+                        <span className="font-bold text-base text-foreground truncate">
+                          {inv.patients
+                            ? `${inv.patients.title ? inv.patients.title + ' ' : ''}${inv.patients.name}`
+                            : 'Walk-in Patient'}
+                        </span>
+                        {inv.visits?.token_number && (
+                          <Badge variant="secondary" className="bg-blue-500/10 text-blue-600 border-none text-[10px] font-black">
+                            TOKEN #{inv.visits.token_number}
+                          </Badge>
+                        )}
+                        <Badge
+                          variant="secondary"
+                          className={cn(
+                            "border-none text-[10px] font-black uppercase gap-1",
+                            inv.payment_status === 'paid'
+                              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                              : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                          )}
+                        >
+                          {inv.payment_status === 'paid' && <CheckCircle2 className="w-3 h-3" />}
+                          {inv.payment_status} ({inv.payment_mode})
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(inv.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {inv.clinic_invoice_items && inv.clinic_invoice_items.length > 0 && (
+                          <span> · {inv.clinic_invoice_items.map(i => i.item_name).join(', ')}</span>
+                        )}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                      <span className="font-black text-lg text-foreground tabular-nums mr-1">
+                        ₹{Number(inv.total_amount).toFixed(0)}
+                      </span>
+                      {inv.payment_status !== 'paid' && (
+                        <div className="flex items-center gap-1">
+                          <Button size="sm" variant="outline" onClick={() => handleMarkPaid(inv, 'cash')} className="h-8 text-[11px] font-bold rounded-xl">
+                            Paid Cash
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => handleMarkPaid(inv, 'upi')} className="h-8 text-[11px] font-bold rounded-xl">
+                            Paid UPI
+                          </Button>
+                        </div>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setSelectedInvoice(inv);
+                          setSelectedVisitForBill(null);
+                          setModalOpen(true);
+                        }}
+                        className="h-8 gap-1.5 rounded-xl font-bold text-xs"
+                      >
+                        <Printer className="w-3.5 h-3.5" /> Receipt
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))
+            )}
+          </div>
+        </>
+      )}
+
+      {settings && (
+        <BillingModal
+          open={modalOpen}
+          onOpenChange={setModalOpen}
+          clinic={clinic}
+          settings={settings}
+          catalog={catalog}
+          userId={user?.id}
+          isOwnerOrAdmin={isOwnerOrAdmin}
+          existingInvoice={selectedInvoice}
+          patient={selectedVisitForBill?.patients || null}
+          visit={selectedVisitForBill || null}
+          doctorId={selectedVisitForBill?.assigned_doctor_id || null}
+          onInvoiceCreated={() => {
+            queryClient.invalidateQueries({ queryKey: ['clinicInvoicesToday', clinic?.id] });
+            setShowVisitPicker(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}

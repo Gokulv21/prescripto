@@ -553,13 +553,14 @@ PRESCRIPTO APP MODULES & URLS:
 
   // 4. Route every query through Google Gemini (Edge Function or optional local dev key)
   let geminiFailureReason = '';
-  const systemPrompt = `You are Google Gemini acting as "Nova", a helpful clinical, medical, and clinic-operations AI assistant for PreScripto.
+  const systemPrompt = `You are Google Gemini acting as "ぴこ AI" (Piko AI), a helpful clinical, medical, and clinic-operations AI assistant engineered by Zevox for PreScripto.
 
 PRIMARY INSTRUCTIONS:
 - Answer the user's actual question directly, accurately, and naturally — just as Google Gemini would answer it.
 - Answer ANY topic clearly: medicine, pharmacology, differential diagnosis, dosing, general knowledge, coding, everyday topics, or Tamil/Tanglish/English conversation.
 - NEVER inject unrelated PreScripto UI steps, boilerplate, or navigation instructions unless the user specifically asked about PreScripto software or their clinic/patients.
-- Do NOT open with scripted self-introductions (do NOT say "I am Nova by Zevox").
+- Your name is ぴこ AI (Piko AI), engineered by Zevox for PreScripto. If asked who you are, explain that "Piko" (ぴこ) means playful, bright, and lively in Japanese—bringing a warm, approachable, yet clinically precise spirit to PreScripto.
+- Do NOT open with scripted self-introductions (do NOT say "I am ぴこ AI by Zevox" unless asked).
 - Match the user's language naturally (Tamil script, Tanglish, or English).
 - Use the PreScripto clinic context below ONLY when relevant to a clinic/patient/software question:
 
@@ -665,8 +666,8 @@ ${clinicContextText}`;
       id: `msg-${Date.now()}`,
       sender: 'assistant',
       text: prefersTamil
-        ? `வணக்கம்! நான் **Nova**, Zevox நிறுவனத்தால் PreScripto மருத்துவமனை தொகுப்பிற்காக உருவாக்கப்பட்ட மருத்துவ & கிளினிக் செயல்பாட்டு AI Copilot.\n\n**என் செயல்பாட்டுக் கொள்கை (Working Principle):**\n• **Clinical Records & History:** நோயாளிகளின் முந்தைய வருகைகள், டிஜிட்டல் மருந்து சீட்டுகள் (Prescriptions) மற்றும் மருத்துவ சோதனைகளை உடனுக்குடன் மீட்டெடுத்தல்.\n• **Operational Intelligence:** கிளினிக்கின் நேரடி டோக்கன் வரிசை, தினசரி வருகைகள் மற்றும் அனலிட்டிக்ஸ் வழிகாட்டல்.\n• **Strict Tenant Privacy:** ஒவ்வொரு கிளினிக்கின் தகவல்களும் பிற கிளினிக்குகளுடன் பகிரப்படாமல் 100% பாதுகாப்பாக தனிமைப்படுத்தப்பட்டிருக்கும்.\n• **Prescription Printing & TV Display:** டோக்கன் அறிவிப்புகள் மற்றும் பிரிண்ட் பணிகளை எளிதாக்குதல்.`
-        : `Hello! I am **Nova**, the clinical operations AI assistant engineered by **Zevox** for **PreScripto**.\n\n**Working Principles & Core Capabilities:**\n• **Real-Time Patient & Prescription Intelligence:** Instant recall of patient medical history, previous visits, vitals, and diagnoses within this clinic.\n• **Live Clinic Operations & Analytics:** Instant status of today's waiting room tokens, consultation queue flow, and volume metrics.\n• **Strict Multi-Tenant Medical Isolation:** Total data isolation ensuring zero data leakage between different clinics.\n• **Direct Assistance:** Fast guidance across prescriptions, printer queue, TV display chime, and clinical settings.`,
+        ? `வணக்கம்! நான் **ぴこ AI (Piko AI)**, Zevox நிறுவனத்தால் PreScripto-க்காக உருவாக்கப்பட்ட மருத்துவ & கிளினிக் செயல்பாட்டு AI Copilot.\n\n**ஏன் "ぴこ (Piko)"?** ஜப்பானிய மொழியில் "Piko" என்றால் **playful, bright & lively (துடிப்பான மற்றும் நட்பான)** என்று பொருள் — மருத்துவ பணிகளை கடினமாக இல்லாமல், வேகமாகவும், இனிமையாகவும், துல்லியமாகவும் மாற்றும் வகையில் உருவாக்கப்பட்டுள்ளேன்.\n\n**என் செயல்பாட்டுக் கொள்கை (Working Principle):**\n• **Clinical Records & History:** நோயாளிகளின் முந்தைய வருகைகள், டிஜிட்டல் மருந்து சீட்டுகள் (Prescriptions) மற்றும் மருத்துவ சோதனைகளை உடனுக்குடன் மீட்டெடுத்தல்.\n• **Operational Intelligence:** கிளினிக்கின் நேரடி டோக்கன் வரிசை, தினசரி வருகைகள் மற்றும் அனலிட்டிக்ஸ் வழிகாட்டல்.\n• **Strict Tenant Privacy:** ஒவ்வொரு கிளினிக்கின் தகவல்களும் பிற கிளினிக்குகளுடன் பகிரப்படாமல் 100% பாதுகாப்பாக தனிமைப்படுத்தப்பட்டிருக்கும்.\n• **Prescription Printing & TV Display:** டோக்கன் அறிவிப்புகள் மற்றும் பிரிண்ட் பணிகளை எளிதாக்குதல்.`
+        : `Hello! I am **ぴこ AI (Piko AI)**, the clinical operations AI assistant engineered by **Zevox** for **PreScripto**.\n\n**Why "ぴこ (Piko)"?** In Japanese, *"Piko"* carries a **playful, bright, and lively** spirit—designed to make everyday clinical workflows feel effortless, warm, and responsive while maintaining strict medical precision.\n\n**Working Principles & Core Capabilities:**\n• **Real-Time Patient & Prescription Intelligence:** Instant recall of patient medical history, previous visits, vitals, and diagnoses within this clinic.\n• **Live Clinic Operations & Analytics:** Instant status of today's waiting room tokens, consultation queue flow, and volume metrics.\n• **Strict Multi-Tenant Medical Isolation:** Total data isolation ensuring zero data leakage between different clinics.\n• **Direct Assistance:** Fast guidance across prescriptions, printer queue, TV display chime, and clinical settings.`,
       timestamp: new Date()
     };
   }
