@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { 
   ClipboardList, PenTool, Eye, Loader2, RefreshCw, Save, 
   Search, X, Trash2, HeartPulse, Plus, ChevronDown, UserX, CloudLightning, Check, Cloud,
-  AlertTriangle, Sparkles
+  AlertTriangle, Sparkles, History
 } from 'lucide-react';
 import { Medicine } from '@/types/consultation';
 import { evaluateMedicineSafety, SafetyWarning } from '@/lib/medicalSafety';
@@ -148,14 +148,20 @@ export default function ConsultationForm({
   return (
     <Card className="border-none shadow-sm overflow-hidden bg-card">
       <CardHeader className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4 pb-4 px-4 sm:px-6 bg-muted/50">
-        <div className="flex items-center justify-between w-full xl:w-auto">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 w-full xl:w-auto">
+          <div className="flex items-center gap-2 flex-wrap">
             <div className="p-1.5 bg-blue-500/10 rounded-md">
               <ClipboardList className="w-4 h-4 text-blue-600" />
             </div>
             <CardTitle className="text-base sm:text-lg font-bold text-foreground">Prescription Details</CardTitle>
+            {isDraftRestored && (
+              <Badge variant="secondary" className="bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 border-amber-200 dark:border-amber-800/50 flex items-center gap-1 h-6 shrink-0">
+                <History className="w-3 h-3" />
+                <span className="text-[10px] font-bold uppercase tracking-wider">Draft Restored</span>
+              </Badge>
+            )}
           </div>
-          <div className="xl:hidden ml-2">{getSyncBadge()}</div>
+          <div className="xl:hidden">{getSyncBadge()}</div>
         </div>
         
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">

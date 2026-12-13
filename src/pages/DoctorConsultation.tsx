@@ -428,7 +428,6 @@ Wishing you a quick recovery!
           selectedVisit={selectedVisit}
           selectVisit={handleSelectVisit}
           onCallPatient={handleCallPatient}
-          onRemoveVisit={(v) => markAsNoShow(v)}
         />
       </div>
 
@@ -532,7 +531,7 @@ Wishing you a quick recovery!
             <Card className="border-none shadow-sm bg-card rounded-2xl">
               <CardHeader className="pb-3 px-4 sm:px-6">
                 <CardTitle className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-                  <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 flex-wrap sm:flex-nowrap">
+                  <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 flex-wrap sm:flex-nowrap md:flex-wrap lg:flex-nowrap">
                     <Button 
                       variant="ghost" 
                       size="icon" 
@@ -545,7 +544,7 @@ Wishing you a quick recovery!
                     <div className="p-2 bg-blue-50 dark:bg-blue-500/10 rounded-lg shrink-0">
                       <User className="w-5 h-5 text-blue-600" />
                     </div>
-                    <span className="text-lg sm:text-xl font-extrabold tracking-tight text-foreground truncate max-w-full">
+                    <span className="text-lg sm:text-xl font-extrabold tracking-tight text-foreground truncate md:whitespace-normal md:break-words lg:truncate max-w-full">
                       {(patient?.title ? patient.title + ' ' : '') + patient?.name}
                     </span>
                     <Button
@@ -558,17 +557,11 @@ Wishing you a quick recovery!
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </Button>
-                    {isDraftRestored && (
-                      <Badge variant="secondary" className="bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 border-amber-200 dark:border-amber-800/50 flex items-center gap-1.5 animate-pulse h-6 shrink-0">
-                        <History className="w-3 h-3" />
-                        <span className="text-[10px] font-bold uppercase tracking-wider">Draft Restored</span>
-                      </Badge>
-                    )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0 flex-wrap justify-between sm:justify-end">
                     <Button variant="ghost" size="sm" onClick={markAsNoShow} disabled={saving} className="h-8 px-2 text-red-500 hover:text-red-700 hover:bg-red-50 gap-1 rounded-lg">
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span className="text-[11px] font-bold">No Show / Remove</span>
+                      <span className="text-[11px] font-bold">No Show</span>
                     </Button>
                     <Badge variant="outline" className="text-[10px] font-bold px-2 py-0.5 border-slate-200">
                       TOKEN #{selectedVisit.token_number}

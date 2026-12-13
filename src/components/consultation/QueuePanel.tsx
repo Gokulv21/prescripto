@@ -2,7 +2,7 @@ import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn, formatAge } from '@/lib/utils';
-import { Loader2, RefreshCw, Users, Bell, Clock, AlertTriangle, Trash2 } from 'lucide-react';
+import { Loader2, RefreshCw, Users, Bell, Clock, AlertTriangle } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 interface QueuePanelProps {
@@ -12,7 +12,6 @@ interface QueuePanelProps {
   selectedVisit: any;
   selectVisit: (visit: any, checkForDrafts?: boolean) => void;
   onCallPatient: (visit: any) => void;
-  onRemoveVisit?: (visit: any) => void;
 }
 
 export default function QueuePanel({
@@ -22,7 +21,6 @@ export default function QueuePanel({
   selectedVisit,
   selectVisit,
   onCallPatient,
-  onRemoveVisit,
 }: QueuePanelProps) {
   const [now, setNow] = React.useState(Date.now());
 
@@ -126,7 +124,7 @@ export default function QueuePanel({
                       #{visit.token_number}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-bold text-sm text-foreground truncate">
+                      <p className="font-bold text-sm text-foreground truncate md:whitespace-normal md:break-words lg:truncate">
                         {(visit.patients?.title ? visit.patients.title + ' ' : '') + visit.patients?.name}
                       </p>
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -162,23 +160,6 @@ export default function QueuePanel({
                     >
                       <Bell className="w-4 h-4 animate-pulse" />
                     </Button>
-                    {onRemoveVisit && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const name = `${visit.patients?.title ? visit.patients.title + ' ' : ''}${visit.patients?.name || 'this patient'}`;
-                          if (window.confirm(`Remove ${name} from queue and delete test visit?`)) {
-                            onRemoveVisit(visit);
-                          }
-                        }}
-                        className="h-8 w-8 hover:bg-red-50 text-slate-400 hover:text-red-600 dark:hover:bg-red-950/30 rounded-xl"
-                        title="Remove from Queue"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
-                    )}
                   </div>
                 </div>
 
