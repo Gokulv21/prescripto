@@ -171,7 +171,7 @@ export default function Help() {
   ];
 
   return (
-    <div className="p-6 md:p-10 max-w-6xl mx-auto space-y-16 animate-in fade-in duration-700 pb-20">
+    <div className="p-6 md:p-10 max-w-6xl mx-auto space-y-16 pb-20">
 
       {/* Hero Section */}
       <div className="text-center space-y-4 relative">
@@ -205,7 +205,7 @@ export default function Help() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {features.map((f, i) => (
-            <Card key={i} className="border-none shadow-sm hover:shadow-xl transition-all hover:-translate-y-1 bg-white dark:bg-slate-900 overflow-hidden group">
+            <Card key={i} className="border-none shadow-sm hover:shadow-xl transition-all hover:-translate-y-1 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl overflow-hidden group">
               <CardContent className="p-8 space-y-4">
                 <div className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-transform group-hover:scale-110 group-hover:rotate-3 ${f.color}`}>
                   {f.icon}
@@ -234,7 +234,7 @@ export default function Help() {
           </p>
 
           <div className="pt-6 space-y-4">
-            <div className="p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm space-y-2">
+            <div className="p-5 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm space-y-2">
               <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest mb-1">Official Support Email</p>
               <a
                 href="mailto:contact.zevox@gmail.com"
@@ -253,7 +253,7 @@ export default function Help() {
               <AccordionItem
                 key={idx}
                 value={`section-${idx}`}
-                className="border-none rounded-2xl bg-white dark:bg-slate-900 shadow-sm overflow-hidden px-6"
+                className="border-none rounded-2xl bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm overflow-hidden px-6"
               >
                 <AccordionTrigger className="hover:no-underline py-5 group">
                   <div className="flex items-center gap-4 text-left">

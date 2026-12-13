@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+﻿import { useState, useEffect, useMemo, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
@@ -1218,12 +1218,12 @@ export default function DoctorProfile() {
     }
 
     return (
-        <div className="w-full space-y-6 sm:space-y-8 animate-in fade-in duration-700 font-jakarta-sans pb-24">
+        <div className="w-full space-y-6 sm:space-y-8 font-jakarta-sans pb-24">
 
             {/* Header Section: Doctor Profile Card + Large Illustration on Right outside white box */}
             <div className="flex flex-col lg:flex-row items-center justify-between gap-6">
                 {/* Left/Main: Doctor Profile Card */}
-                <div className="flex-1 w-full flex flex-col sm:flex-row items-center sm:items-start justify-between gap-6 p-5 sm:p-8 rounded-3xl sm:rounded-[2.5rem] bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
+                <div className="flex-1 w-full flex flex-col sm:flex-row items-center sm:items-start justify-between gap-6 p-5 sm:p-8 rounded-3xl sm:rounded-[2.5rem] bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-blur-xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
                     <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 sm:gap-6 text-center sm:text-left w-full sm:w-auto">
                         {/* Profile Photo Card */}
                         <div className="relative group perspective-1000 shrink-0">
@@ -1376,7 +1376,7 @@ export default function DoctorProfile() {
                 <TabsContent value="overview" className="space-y-6 focus-visible:outline-none">
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                         {/* Card 1: Total Patients Treated - Modern Emerald Accent Card */}
-                        <Card className="rounded-[2rem] border border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md shadow-xs hover:shadow-md transition-all relative overflow-hidden group">
+                        <Card className="rounded-[2rem] border border-slate-200/80 dark:border-slate-800 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-blur-md shadow-xs hover:shadow-md transition-all relative overflow-hidden group">
                             <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500" />
                             <CardContent className="p-7 space-y-4">
                                 <div className="flex items-center justify-between">
@@ -1401,7 +1401,7 @@ export default function DoctorProfile() {
                         </Card>
 
                         {/* Card 2: Saved Protocols - Modern Amber Accent Card */}
-                        <Card className="rounded-[2rem] border border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md shadow-xs hover:shadow-md transition-all relative overflow-hidden group">
+                        <Card className="rounded-[2rem] border border-slate-200/80 dark:border-slate-800 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-blur-md shadow-xs hover:shadow-md transition-all relative overflow-hidden group">
                             <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-500 via-orange-500 to-rose-400" />
                             <CardContent className="p-7 space-y-4">
                                 <div className="flex items-center justify-between">
@@ -1426,7 +1426,7 @@ export default function DoctorProfile() {
                         </Card>
 
                         {/* Card 3: Quick Actions */}
-                        <Card className="rounded-[2rem] border border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md shadow-xs hover:shadow-md transition-all p-7 flex flex-col justify-between gap-4">
+                        <Card className="rounded-[2rem] border border-slate-200/80 dark:border-slate-800 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-blur-md shadow-xs hover:shadow-md transition-all p-7 flex flex-col justify-between gap-4">
                             <div className="flex items-center justify-between">
                                 <h4 className="text-[11px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">Quick Actions</h4>
                                 <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
@@ -1457,7 +1457,7 @@ export default function DoctorProfile() {
 
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 pt-4">
                         {/* Activity Timeline */}
-                        <Card className="border-slate-100 dark:border-slate-800 rounded-[2rem] shadow-sm bg-white dark:bg-slate-900 overflow-hidden">
+                        <Card className="border-slate-100 dark:border-slate-800 rounded-[2rem] shadow-sm bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl overflow-hidden">
                             <CardHeader className="border-b border-slate-50 dark:border-slate-800 px-8 py-6">
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
@@ -1494,7 +1494,7 @@ export default function DoctorProfile() {
                                                             <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center font-black text-slate-500 dark:text-slate-400 group-hover:bg-emerald-50 dark:group-hover:bg-emerald-950/50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-all">
                                                                 {visit.patients?.name?.charAt(0) || 'P'}
                                                             </div>
-                                                            <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-white dark:bg-slate-900 flex items-center justify-center shadow-xs">
+                                                            <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl flex items-center justify-center shadow-xs">
                                                                 {visit.status === 'completed' ? <CheckCircle2 className="w-2.5 h-2.5 text-emerald-500" /> : <Clock className="w-2.5 h-2.5 text-amber-500" />}
                                                             </div>
                                                         </div>
@@ -1570,7 +1570,7 @@ export default function DoctorProfile() {
 
                 <TabsContent value="analytics" className="space-y-8 focus-visible:outline-none">
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                        <Card className="border-slate-100 dark:border-slate-800 rounded-[2rem] p-4 md:p-8 space-y-8 bg-white dark:bg-slate-900 shadow-sm transition-all duration-300">
+                        <Card className="border-slate-100 dark:border-slate-800 rounded-[2rem] p-4 md:p-8 space-y-8 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm transition-all duration-300">
                             <div className="flex items-center justify-between">
                                 <div>
                                     <CardTitle className="text-2xl font-black tracking-tight mb-1 dark:text-slate-100">Patient Volume Trend</CardTitle>
@@ -1606,7 +1606,7 @@ export default function DoctorProfile() {
                             </div>
                         </Card>
 
-                        <Card className="border-slate-100 dark:border-slate-800 rounded-[2rem] p-4 md:p-8 space-y-8 bg-white dark:bg-slate-900 shadow-sm flex flex-col transition-all duration-300">
+                        <Card className="border-slate-100 dark:border-slate-800 rounded-[2rem] p-4 md:p-8 space-y-8 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm flex flex-col transition-all duration-300">
                             <div>
                                 <CardTitle className="text-2xl font-black tracking-tight mb-1 dark:text-slate-100">Demographics</CardTitle>
                                 <CardDescription className="dark:text-slate-400">Your patients' age and gender distribution.</CardDescription>
@@ -1680,7 +1680,7 @@ export default function DoctorProfile() {
 
 
                 <TabsContent value="protocols" className="space-y-6 focus-visible:outline-none">
-                    <Card className="border-slate-100 dark:border-slate-800 rounded-[2rem] p-8 bg-white dark:bg-slate-900 shadow-sm">
+                    <Card className="border-slate-100 dark:border-slate-800 rounded-[2rem] p-8 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
                         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
                             <div>
                                 <CardTitle className="text-3xl font-black tracking-tighter mb-1 dark:text-slate-100">Medicine Protocols</CardTitle>
@@ -1765,7 +1765,7 @@ export default function DoctorProfile() {
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8 items-start">
                             {/* Left Column: Doctor Professional Credentials */}
                             <div className="space-y-6">
-                                <Card className="border-slate-200/80 dark:border-slate-800/80 rounded-[2rem] p-6 sm:p-8 space-y-6 bg-white/80 dark:bg-slate-900/80 shadow-xs backdrop-blur-sm">
+                                <Card className="border-slate-200/80 dark:border-slate-800/80 rounded-[2rem] p-6 sm:p-8 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-xs backdrop-blur-sm">
                                     <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
                                         <div className="flex items-center gap-3">
                                             <div className="p-2.5 bg-blue-50 dark:bg-blue-950/40 text-blue-600 rounded-xl">
@@ -1858,7 +1858,7 @@ export default function DoctorProfile() {
 
                             {/* Right Column: Digital Signature & Clinic Settings Guidance */}
                             <div className="space-y-6">
-                                <Card className="border-slate-200/80 dark:border-slate-800/80 rounded-[2rem] p-6 sm:p-8 space-y-6 bg-white/80 dark:bg-slate-900/80 shadow-xs backdrop-blur-sm">
+                                <Card className="border-slate-200/80 dark:border-slate-800/80 rounded-[2rem] p-6 sm:p-8 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-xs backdrop-blur-sm">
                                     <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
                                         <div className="flex items-center gap-3 min-w-0">
                                             <div className="p-2.5 bg-amber-50 dark:bg-amber-900/40 rounded-xl shrink-0">
@@ -2126,7 +2126,7 @@ export default function DoctorProfile() {
                                                                 </Button>
                                                             </PopoverTrigger>
                                                             <PopoverContent className="w-[180px] p-0 shadow-2xl border-slate-100 dark:border-slate-800 rounded-2xl overflow-hidden" align="end">
-                                                                <div className="p-1.5 bg-white dark:bg-slate-900 max-h-60 overflow-y-auto">
+                                                                <div className="p-1.5 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl max-h-60 overflow-y-auto">
                                                                     {(m.type === 'Inj.' ? ['Stat', 'SOS', 'Once daily', 'Twice daily'] : ['1-0-1', '1-1-1', '0-0-1', '1-0-0', '0-1-0', 'Before food', 'After food']).map(freq => (
                                                                         <button
                                                                             key={freq}

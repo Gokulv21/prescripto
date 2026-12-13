@@ -17,7 +17,7 @@ interface ChartContainerProps {
 }
 
 export const ChartContainer = ({ title, description, children, className, icon, extra, height = 300, footer, topSlot }: ChartContainerProps) => (
-  <Card className={cn("border-none shadow-sm bg-card overflow-hidden group hover:shadow-md transition-all duration-300 rounded-[2rem]", className)}>
+  <Card className={cn("border border-white/70 dark:border-white/10 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl saturate-150 shadow-[0_8px_32px_-8px_rgba(15,23,42,0.08),inset_0_1px_0_0_rgba(255,255,255,0.75)] overflow-hidden group hover:shadow-lg transition-all duration-300 rounded-[2rem]", className)}>
     <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between space-y-0 pb-4 border-b border-border/50 gap-3">
       <div className="flex items-center gap-3 min-w-0">
         {icon && (

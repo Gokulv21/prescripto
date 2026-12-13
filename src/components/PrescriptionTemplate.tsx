@@ -6,6 +6,7 @@ import { format, formatDistanceToNow } from "date-fns";
 import { formatAge, formatPrescriptionAge, isDigitalSignatureEnabled } from '@/lib/utils';
 import prescriptionLogo from '@/assets/prescriptionLogo.png';
 import { getClinicLogoTargets } from '@/lib/clinicLogo';
+import QRCode from 'qrcode';
 
 const EXPORT_W = 1240;
 const EXPORT_H = 1754;
@@ -587,6 +588,26 @@ const hasHandwritingInThisComponent = images.length > 0;
 const effectiveBrandingOption = propBrandingOption || (targetClinicId ? (localStorage.getItem(`prescripto_clinic_branding_option_${targetClinicId}`) as any) : 'both') || 'both';
 const effectiveWatermark = (effectiveBrandingOption === 'both' || effectiveBrandingOption === 'watermark_only') ? watermarkUrl : null;
 const effectiveLogo = ((effectiveBrandingOption === 'both' || effectiveBrandingOption === 'logo_only') && getClinicLogoTargets(targetClinicId).prescription) ? clinicLogoUrl : null;
+const watermarkOpacity = (() => {
+  if (!targetClinicId || typeof window === 'undefined') return 0.12;
+  const raw = localStorage.getItem(`prescripto_clinic_watermark_opacity_${targetClinicId}`);
+  const parsed = raw ? parseFloat(raw) : NaN;
+  return Number.isFinite(parsed) ? Math.min(0.6, Math.max(0.03, parsed)) : 0.12;
+})();
+const [patientQrUrl, setPatientQrUrl] = useState<string | null>(null);
+
+useEffect(() => {
+  const regId = patient?.registration_id;
+  if (!regId) {
+    setPatientQrUrl(null);
+    return;
+  }
+  let cancelled = false;
+  QRCode.toDataURL(`PRESCRIPTO_REG:${regId}`, { width: 120, margin: 1 })
+    .then((url) => { if (!cancelled) setPatientQrUrl(url); })
+    .catch(() => { if (!cancelled) setPatientQrUrl(null); });
+  return () => { cancelled = true; };
+}, [patient?.registration_id]);
 const effectiveHeaderMode = (effectiveBrandingOption === 'watermark_only' || effectiveBrandingOption === 'none') ? 'name' : headerMode;
 
 // Normalize text content
@@ -653,6 +674,7 @@ return (
                             safeNotes={safeNotes}
                             safeAdvice={safeAdvice}
                             hasHandwritingInThisComponent={hasHandwritingInThisComponent}
+                            patientQrUrl={patientQrUrl}
                             // Props overrides
                             doctorName={doctorName}
                             doctorQualifications={doctorQualifications}
@@ -716,7 +738,7 @@ return (
                                     maxWidth: '65%',
                                     maxHeight: '65%',
                                     objectFit: 'contain',
-                                    opacity: 0.08,
+                                    opacity: watermarkOpacity,
                                     filter: 'grayscale(40%)',
                                     pointerEvents: 'none',
                                     WebkitPrintColorAdjust: 'exact',
@@ -795,6 +817,7 @@ return (
         templateId?: 'classic' | 'modern' | 'minimal';
         primaryColor?: string;
         showVitalsSidebar?: boolean;
+        patientQrUrl?: string | null;
 }
 
         function PageOne({
@@ -809,7 +832,8 @@ return (
             hideBranding = false,
             templateId = 'classic',
             primaryColor = '#7d326c',
-            showVitalsSidebar = true
+            showVitalsSidebar = true,
+            patientQrUrl
         }: PageOneProps) {
 
     // Resolve display values with priority: Prop Override > Owner Profile / Doctor Profile > Blank
@@ -1187,6 +1211,11 @@ return (
                 <div style={{ height: '22mm', flexShrink: 0, background: '#fff' }} />
             ) : (
                 <div style={{ background: '#fff', borderTop: '2px solid #0f172a', padding: '1em 2em', display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, position: 'relative' }}>
+                    {patientQrUrl && (
+                        <div style={{ position: 'absolute', left: '2em', top: '50%', transform: 'translateY(-50%)' }}>
+                            <img src={patientQrUrl} alt="Patient QR" style={{ width: '3.4em', height: '3.4em', display: 'block', border: '1px solid #e2e8f0', borderRadius: '0.3em' }} />
+                        </div>
+                    )}
                     {doctorSignature && !isWritingMode && (
                         <div style={{ position: 'absolute', right: '3.5em', bottom: '4.5em', textAlign: 'center' }}>
                             <img src={doctorSignature} alt="Signature" style={{ maxHeight: '10em', width: 'auto', marginBottom: '0.3em', mixBlendMode: 'multiply' }} />

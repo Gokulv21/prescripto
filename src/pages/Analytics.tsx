@@ -1069,7 +1069,7 @@ export default function Analytics() {
   if (!clinic?.id) return null;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 font-jakarta-sans animate-in fade-in duration-700 pb-20">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 font-jakarta-sans pb-20">
       <PageBanner
         title="Predictive Analytics"
         description="Leveraging clinical data to optimize patient care and operational efficiency."
@@ -1160,7 +1160,7 @@ export default function Analytics() {
                 </div>
               </motion.div>
             ) : (
-              <div className="flex-1 flex items-center gap-4 bg-white dark:bg-slate-900 px-6 py-4 rounded-[2.5rem] border border-border shadow-sm">
+              <div className="flex-1 flex items-center gap-4 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl px-6 py-4 rounded-[2.5rem] border border-white/70 dark:border-white/10 shadow-sm">
                 <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-2xl">
                   <LayoutDashboard className="w-6 h-6 text-slate-400" />
                 </div>
@@ -2415,10 +2415,10 @@ export default function Analytics() {
             )}
           </ChartContainer>
         </div>
-      </div>
 
-      {/* Hospital Audit Trail (Owner / SuperAdmin) */}
-      <ClinicAuditReportCard clinicId={clinic?.id} />
+        {/* Hospital Audit Trail (Owner / SuperAdmin) — aligned inside same grid/width */}
+        <ClinicAuditReportCard clinicId={clinic?.id} />
+      </div>
     </div>
   );
 }

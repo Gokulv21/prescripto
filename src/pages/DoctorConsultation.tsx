@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+﻿import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
 import { useQueryClient } from '@tanstack/react-query';
@@ -722,7 +722,7 @@ Wishing you a quick recovery!
       {/* 2. Prescription Preview Dialogue */}
       <Dialog open={showPreview} onOpenChange={setShowPreview}>
         <DialogContent className="max-w-[950px] w-[96vw] h-[92vh] max-h-[94vh] p-0 flex flex-col overflow-hidden bg-slate-900 border-none shadow-2xl">
-          <DialogHeader className="bg-white dark:bg-slate-900 p-3 sm:p-4 px-5 border-b border-slate-200 dark:border-slate-800 relative flex flex-row items-center justify-between shrink-0 z-20">
+          <DialogHeader className="bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl p-3 sm:p-4 px-5 border-b border-slate-200 dark:border-slate-800 relative flex flex-row items-center justify-between shrink-0 z-20">
             <div className="flex items-center gap-2 z-10 flex-wrap">
               <Button size="sm" onClick={() => printPrescription('#consultation-print-preview .print-container')} className="gap-2 h-9 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-sm">
                 <Printer className="w-4 h-4" /> Print PDF
@@ -777,7 +777,7 @@ Wishing you a quick recovery!
       {/* 3. Past Visit Rx Preview Dialogue */}
       <Dialog open={!!viewingHistoryRx} onOpenChange={open => !open && setViewingHistoryRx(null)}>
         <DialogContent className="max-w-[950px] w-[96vw] h-[92vh] max-h-[94vh] p-0 flex flex-col overflow-hidden bg-slate-900 border-none shadow-2xl">
-          <DialogHeader className="p-4 px-5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-row items-center justify-between shrink-0 z-20">
+          <DialogHeader className="p-4 px-5 border-b border-slate-200 dark:border-slate-800 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl flex flex-row items-center justify-between shrink-0 z-20">
             <DialogTitle className="text-sm font-bold text-slate-900 dark:text-white">
               Visit Details — {viewingHistoryRx && new Date(viewingHistoryRx.created_at).toLocaleDateString()}
             </DialogTitle>

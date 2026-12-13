@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+﻿import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
 import { useOutletContext } from 'react-router-dom';
@@ -300,7 +300,7 @@ export default function PrintQueue() {
   );
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 font-jakarta-sans pb-12 animate-in fade-in duration-500">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 font-jakarta-sans pb-12">
       <PageBanner
         title="Pharmacy Print Queue"
         description="Monitor and process prescription print requests in real-time for efficient patient service."

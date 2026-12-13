@@ -542,7 +542,7 @@ export default function Dashboard() {
         </div>
 
         {/* Live Indicator Pill */}
-        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/60 dark:border-slate-800 shadow-xs">
+        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-blur-md border border-slate-200/60 dark:border-slate-800 shadow-xs">
           <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
           <span className="text-[10px] font-extrabold tracking-wider uppercase text-slate-600 dark:text-slate-300">Live Practice</span>
         </div>
@@ -553,7 +553,7 @@ export default function Dashboard() {
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
-        className="relative rounded-[2rem] p-5 sm:p-6 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-white/80 dark:border-slate-800/80 shadow-xl shadow-primary/5 space-y-5"
+        className="relative rounded-[2rem] p-5 sm:p-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-blur-xl border border-white/80 dark:border-slate-800/80 shadow-xl shadow-primary/5 space-y-5"
       >
         {/* Card Header Row */}
         <div className="flex items-center justify-between">

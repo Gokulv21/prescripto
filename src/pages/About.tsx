@@ -1,18 +1,52 @@
+import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { 
   Sparkles, HeartPulse, Star, GripVertical, Activity, Info, Printer, 
   Droplet, Stethoscope, ArrowLeft, CheckCircle2, Clock, Move, Zap, 
-  LayoutGrid, Smartphone, Volume2, ShieldCheck, Mail, Palette, FileSignature, BrainCircuit 
+  LayoutGrid, Smartphone, Volume2, ShieldCheck, Mail, Palette, FileSignature, BrainCircuit, PlayCircle
 } from 'lucide-react';
+import ReleaseVideoModal from '@/components/ReleaseVideoModal';
 import { Button } from '@/components/ui/button';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { cn } from '@/lib/utils';
 import aboutImg from '@/assets/About.png';
 
-const CURRENT_VERSION = '1.5';
+const CURRENT_VERSION = '1.6';
 
 const versionHistory = [
+  {
+    version: '1.6',
+    date: 'December 2026',
+    label: 'Liquid Glass & Billing',
+    accent: 'from-sky-500 via-blue-600 to-indigo-600',
+    textAccent: 'text-sky-600 dark:text-sky-400',
+    bgAccent: 'bg-sky-50/80 dark:bg-sky-950/30',
+    borderAccent: 'border-sky-200 dark:border-sky-800/50',
+    updates: [
+      {
+        icon: Sparkles,
+        iconColor: 'text-sky-500',
+        iconBg: 'bg-sky-500/15',
+        title: 'Apple Liquid Glass UI & ぴこ AI',
+        desc: 'App-wide frosted Liquid Glass surfaces, floating sidebar & header, and ぴこ AI (Piko AI) clinical assistant.'
+      },
+      {
+        icon: CheckCircle2,
+        iconColor: 'text-emerald-500',
+        iconBg: 'bg-emerald-500/15',
+        title: 'Patient QR Check-In & Zero-Duplicate Entry',
+        desc: 'Unique Patient Reg ID QR printed on prescriptions with live reception QR scanning and instant confirmation.'
+      },
+      {
+        icon: ShieldCheck,
+        iconColor: 'text-indigo-500',
+        iconBg: 'bg-indigo-500/15',
+        title: 'OPD Billing, Owner Approvals & Audit Trail',
+        desc: 'Owner-controlled OPD billing, staff bill edit approval workflow, transparent PNG logo controls, and Hospital Audit Trail.'
+      }
+    ]
+  },
   {
     version: '1.5',
     date: 'November 2026',
@@ -193,6 +227,7 @@ const versionHistory = [
 export default function About() {
   const navigate = useNavigate();
   const { slug } = useParams();
+  const [videoOpen, setVideoOpen] = useState(false);
 
   return (
     <div className="min-h-full relative">
@@ -249,7 +284,7 @@ export default function About() {
           </div>
 
           {/* Minimal Version Pill */}
-          <div className="inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <div className="inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300">
@@ -268,7 +303,7 @@ export default function About() {
             <span className="text-[10px] font-bold text-slate-400">Tap version to expand</span>
           </div>
 
-          <Accordion type="multiple" defaultValue={['version-1.5']} className="w-full space-y-3.5">
+          <Accordion type="multiple" defaultValue={['version-1.6']} className="w-full space-y-3.5">
             {versionHistory.map((release) => {
               const isCurrent = release.version === CURRENT_VERSION;
               return (
@@ -338,6 +373,18 @@ export default function About() {
                         </div>
                       </div>
                     ))}
+                    {isCurrent && (
+                      <div className="pt-2 flex justify-end">
+                        <Button
+                          type="button"
+                          onClick={() => setVideoOpen(true)}
+                          className="rounded-xl font-bold text-xs gap-2 bg-sky-600 hover:bg-sky-700 text-white shadow-sm"
+                        >
+                          <PlayCircle className="w-4 h-4" />
+                          View Video
+                        </Button>
+                      </div>
+                    )}
                   </AccordionContent>
                 </AccordionItem>
               );
@@ -366,6 +413,7 @@ export default function About() {
         </motion.div>
 
       </div>
+      <ReleaseVideoModal open={videoOpen} onOpenChange={setVideoOpen} />
     </div>
   );
 }

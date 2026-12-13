@@ -12,18 +12,37 @@ interface ClinicAuditReportCardProps {
 
 export default function ClinicAuditReportCard({ clinicId }: ClinicAuditReportCardProps) {
   const [logs, setLogs] = useState<any[]>([]);
+  const [actorNames, setActorNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
 
   const loadLogs = async () => {
     if (!clinicId) return;
     setLoading(true);
     try {
-      const { data, error } = await (supabase as any)
-        .from('clinic_audit_logs')
-        .select('id, actor_id, action, entity_type, entity_id, created_at')
-        .eq('clinic_id', clinicId)
-        .order('created_at', { ascending: false })
-        .limit(30);
+      const [{ data, error }, { data: profilesData }] = await Promise.all([
+        (supabase as any)
+          .from('clinic_audit_logs')
+          .select('id, actor_id, action, entity_type, entity_id, metadata, created_at')
+          .eq('clinic_id', clinicId)
+          .not('action', 'ilike', 'prescription_%')
+          .order('created_at', { ascending: false })
+          .limit(30),
+        supabase
+          .from('profiles')
+          .select('user_id, full_name, role')
+          .eq('clinic_id', clinicId),
+      ]);
+
+      if (Array.isArray(profilesData)) {
+        const map: Record<string, string> = {};
+        profilesData.forEach((p: any) => {
+          if (p.user_id) {
+            const roleLabel = p.role ? ` (${String(p.role).toUpperCase()})` : '';
+            map[p.user_id] = `${p.full_name || 'User'}${roleLabel}`;
+          }
+        });
+        setActorNames(map);
+      }
 
       if (!error && Array.isArray(data)) {
         setLogs(data);
@@ -43,7 +62,7 @@ export default function ClinicAuditReportCard({ clinicId }: ClinicAuditReportCar
     action.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
   return (
-    <Card className="mt-6">
+    <Card className="mt-8 w-full rounded-[2rem] border border-white/70 dark:border-white/10 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl saturate-150">
       <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
         <div className="flex items-center gap-2">
           <div className="p-2 rounded-xl bg-primary/10 text-primary">
@@ -52,7 +71,7 @@ export default function ClinicAuditReportCard({ clinicId }: ClinicAuditReportCar
           <div>
             <CardTitle className="text-base font-bold">Hospital Audit Trail</CardTitle>
             <p className="text-xs text-muted-foreground">
-              Recent prescription prints, reprints, password resets, and sensitive actions
+              Tracks sensitive clinic events: bill revisions, owner approvals, and password resets
             </p>
           </div>
         </div>
@@ -64,21 +83,24 @@ export default function ClinicAuditReportCard({ clinicId }: ClinicAuditReportCar
       <CardContent>
         {logs.length === 0 ? (
           <p className="text-xs text-muted-foreground py-4 text-center">
-            No audit events recorded yet. Actions will appear here once the audit migration is active.
+            No bill revision or password reset audit events recorded yet.
           </p>
         ) : (
           <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
             {logs.map((log) => (
               <div
                 key={log.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/60 dark:border-white/10 bg-white/40 dark:bg-slate-800/40 px-3 py-2 text-xs"
               >
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center gap-2 min-w-0 flex-wrap">
                   <Badge variant="secondary" className={cn("text-[10px] font-bold uppercase")}>
                     {formatAction(log.action || 'event')}
                   </Badge>
-                  <span className="font-semibold text-foreground truncate">
-                    {log.entity_type} {log.entity_id ? `(${String(log.entity_id).slice(0, 8)}…)` : ''}
+                  <span className="font-bold text-foreground">
+                    {log.actor_id ? (actorNames[log.actor_id] || 'Staff/Owner') : 'System'}
+                  </span>
+                  <span className="text-muted-foreground truncate">
+                    · {log.entity_type} {log.entity_id ? `(${String(log.entity_id).slice(0, 8)}…)` : ''}
                   </span>
                 </div>
                 <span className="text-muted-foreground shrink-0">

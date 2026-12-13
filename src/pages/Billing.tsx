@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+﻿import { useState, useEffect, useMemo } from 'react';
 import { useOutletContext, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
@@ -10,8 +10,15 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import {
   Receipt, Plus, Printer, Search, RefreshCw, Loader2,
-  Banknote, Smartphone, Clock, CheckCircle2, Settings, AlertTriangle
+  Banknote, Smartphone, Clock, CheckCircle2, Settings, AlertTriangle, Eye, ShieldCheck, X
 } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import BillingModal from '@/components/billing/BillingModal';
@@ -20,6 +27,9 @@ import {
   fetchBillingCatalog,
   fetchClinicInvoicesToday,
   updateInvoicePaymentStatus,
+  fetchInvoiceRevisionRequests,
+  approveInvoiceRevision,
+  rejectInvoiceRevision,
 } from '@/lib/billingService';
 import type { Clinic } from '@/types/clinic';
 import type { ClinicInvoice } from '@/types/billing';
@@ -32,6 +42,7 @@ export default function Billing() {
   const { user, roles } = useAuth();
 
   const isOwnerOrAdmin = roles.includes('owner') || roles.includes('superadmin') || clinic?.owner_id === user?.id;
+  const isClinicOwnerOnly = roles.includes('owner') || clinic?.owner_id === user?.id;
 
   useEffect(() => {
     document.title = `Billing (Beta)${clinic?.name ? ` — ${clinic.name}` : ''} | Prescripto`;
@@ -82,6 +93,18 @@ export default function Billing() {
   const [selectedInvoice, setSelectedInvoice] = useState<ClinicInvoice | null>(null);
   const [selectedVisitForBill, setSelectedVisitForBill] = useState<any>(null);
   const [showVisitPicker, setShowVisitPicker] = useState(false);
+  const [activeSubTab, setActiveSubTab] = useState<'desk' | 'approvals'>('desk');
+  const [previewRevision, setPreviewRevision] = useState<any>(null);
+  const [actionRevisionId, setActionRevisionId] = useState<string | null>(null);
+
+  const { data: revisionRequests = [], refetch: refetchRevisions } = useQuery({
+    queryKey: ['clinicInvoiceRevisions', clinic?.id],
+    enabled: !!clinic?.id && Boolean(settingsRes?.settings?.is_enabled),
+    queryFn: () => fetchInvoiceRevisionRequests(clinic?.id),
+    staleTime: 10000,
+  });
+
+  const pendingRevisionsCount = revisionRequests.filter((r: any) => r.status === 'pending').length;
 
   const settings = settingsRes?.settings;
   const schemaMissing = Boolean(settingsRes?.schemaMissing);
@@ -145,7 +168,7 @@ export default function Billing() {
   }
 
   return (
-    <div className="w-full space-y-6 font-jakarta-sans pb-16 animate-in fade-in duration-500">
+    <div className="w-full space-y-6 font-jakarta-sans pb-16">
       <PageBanner
         title="Billing &amp; Shift Desk (Beta)"
         description="Owner-controlled OPD consultation, procedure, and medicine billing with instant receipt printing."
@@ -227,6 +250,142 @@ export default function Billing() {
             </Card>
           </div>
 
+          {/* Sub-Tab Switcher: Billing Desk vs Approvals */}
+          <div className="flex items-center gap-2 border-b border-border/70 pb-3">
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('desk')}
+              className={cn(
+                "px-4 py-2 rounded-xl text-xs font-bold transition-all",
+                activeSubTab === 'desk'
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "bg-muted/60 text-muted-foreground hover:text-foreground"
+              )}
+            >
+              Billing Desk
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('approvals')}
+              className={cn(
+                "px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2",
+                activeSubTab === 'approvals'
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "bg-muted/60 text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Bill Edit Approvals
+              {pendingRevisionsCount > 0 && (
+                <Badge className="bg-amber-500 text-white text-[10px] px-1.5 py-0 h-4 border-none">
+                  {pendingRevisionsCount}
+                </Badge>
+              )}
+            </button>
+          </div>
+
+          {activeSubTab === 'approvals' ? (
+            <div className="space-y-3">
+              {revisionRequests.length === 0 ? (
+                <Card className="p-8 text-center text-muted-foreground text-sm">
+                  No bill edit approval requests yet.
+                </Card>
+              ) : (
+                revisionRequests.map((req: any) => {
+                  const inv = req.clinic_invoices;
+                  const pName = inv?.patients
+                    ? `${inv.patients.title ? inv.patients.title + ' ' : ''}${inv.patients.name}`
+                    : 'Patient';
+                  return (
+                    <Card key={req.id} className="rounded-2xl border-border">
+                      <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-black text-sm text-foreground">
+                              {inv?.invoice_number || 'Invoice'}
+                            </span>
+                            <span className="text-xs font-bold text-muted-foreground">· {pName}</span>
+                            <Badge
+                              variant="secondary"
+                              className={cn(
+                                "text-[10px] font-black uppercase border",
+                                req.status === 'pending'
+                                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                  : req.status === 'approved'
+                                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                                    : "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30"
+                              )}
+                            >
+                              {req.status === 'pending' ? 'Sent · Pending Owner' : req.status === 'approved' ? 'Approved' : 'Rejected'}
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            Requested by <strong>{req.requested_by_name || 'Staff'}</strong> · Original: ₹{Number(inv?.total_amount || 0).toFixed(2)} → Proposed: <strong className="text-foreground">₹{Number(req.proposed_total).toFixed(2)}</strong>
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setPreviewRevision(req)}
+                            className="h-8 gap-1.5 rounded-xl text-xs font-bold"
+                          >
+                            <Eye className="w-3.5 h-3.5" /> View Bill
+                          </Button>
+                          {isClinicOwnerOnly && req.status === 'pending' && (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={actionRevisionId === req.id}
+                                onClick={async () => {
+                                  setActionRevisionId(req.id);
+                                  try {
+                                    await rejectInvoiceRevision(req.id);
+                                    toast.info('Revision rejected');
+                                    refetchRevisions();
+                                  } catch (err: any) {
+                                    toast.error(err?.message || 'Failed to reject');
+                                  } finally {
+                                    setActionRevisionId(null);
+                                  }
+                                }}
+                                className="h-8 gap-1 rounded-xl text-xs font-bold text-red-600 hover:text-red-700"
+                              >
+                                <X className="w-3.5 h-3.5" /> Reject
+                              </Button>
+                              <Button
+                                size="sm"
+                                disabled={actionRevisionId === req.id}
+                                onClick={async () => {
+                                  setActionRevisionId(req.id);
+                                  try {
+                                    await approveInvoiceRevision(req.id);
+                                    toast.success('Bill revision approved & saved!');
+                                    refetchRevisions();
+                                    refetch();
+                                  } catch (err: any) {
+                                    toast.error(err?.message || 'Failed to approve');
+                                  } finally {
+                                    setActionRevisionId(null);
+                                  }
+                                }}
+                                className="h-8 gap-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                              >
+                                {actionRevisionId === req.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                                Approve &amp; Save
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })
+              )}
+            </div>
+          ) : (
+            <>
           {/* Actions & Search Bar */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
@@ -401,8 +560,74 @@ export default function Billing() {
               ))
             )}
           </div>
+            </>
+          )}
         </>
       )}
+
+      {/* Owner Revision Preview Dialog (viewable as many times as needed before approving) */}
+      <Dialog open={!!previewRevision} onOpenChange={(o) => !o && setPreviewRevision(null)}>
+        <DialogContent className="max-w-lg rounded-3xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black">
+              Proposed Bill Revision — {previewRevision?.clinic_invoices?.invoice_number}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Requested by {previewRevision?.requested_by_name || 'Staff'} · Status: {previewRevision?.status?.toUpperCase()}
+            </DialogDescription>
+          </DialogHeader>
+          {previewRevision && (
+            <div className="space-y-4 text-xs">
+              <div className="rounded-2xl border border-border bg-muted/30 p-3 space-y-2">
+                <p className="font-bold uppercase text-[10px] text-muted-foreground tracking-wider">Proposed Line Items</p>
+                {(Array.isArray(previewRevision.proposed_items) ? previewRevision.proposed_items : []).map((it: any, idx: number) => (
+                  <div key={idx} className="flex justify-between gap-2">
+                    <span className="font-semibold">{it.item_name} × {it.quantity}</span>
+                    <span className="font-bold tabular-nums">₹{Number(it.line_total).toFixed(2)}</span>
+                  </div>
+                ))}
+                <div className="border-t border-border pt-2 flex justify-between font-black text-sm">
+                  <span>Proposed Total ({previewRevision.proposed_payment_status} · {previewRevision.proposed_payment_mode})</span>
+                  <span>₹{Number(previewRevision.proposed_total).toFixed(2)}</span>
+                </div>
+              </div>
+              {previewRevision.proposed_notes && (
+                <p className="text-muted-foreground"><strong>Notes:</strong> {previewRevision.proposed_notes}</p>
+              )}
+              {isClinicOwnerOnly && previewRevision.status === 'pending' && (
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={async () => {
+                      await rejectInvoiceRevision(previewRevision.id);
+                      toast.info('Revision rejected');
+                      setPreviewRevision(null);
+                      refetchRevisions();
+                    }}
+                    className="rounded-xl font-bold text-red-600"
+                  >
+                    Reject
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={async () => {
+                      await approveInvoiceRevision(previewRevision.id);
+                      toast.success('Bill revision approved & saved!');
+                      setPreviewRevision(null);
+                      refetchRevisions();
+                      refetch();
+                    }}
+                    className="rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                  >
+                    Approve &amp; Save
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {settings && (
         <BillingModal

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+﻿import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth, AppRole } from '@/lib/auth';
 import { useOutletContext } from 'react-router-dom';
@@ -203,7 +203,7 @@ export default function UserManagement() {
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-800 dark:text-slate-100">
               Team & Access Control
             </h1>
-            <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground bg-white dark:bg-slate-900 px-3 py-1 rounded-full border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+            <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl px-3 py-1 rounded-full border border-slate-200/80 dark:border-slate-800 shadow-2xs">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span>Active Clinic: <b>{clinic?.name || 'Clinic'}</b></span>
             </div>
@@ -233,7 +233,7 @@ export default function UserManagement() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4 }}
-            className="relative overflow-hidden rounded-[2rem] border border-blue-200/80 dark:border-blue-800/40 bg-white dark:bg-slate-900 shadow-sm"
+            className="relative overflow-hidden rounded-[2rem] border border-blue-200/80 dark:border-blue-800/40 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm"
           >
             <div className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600" />
             
@@ -342,7 +342,7 @@ export default function UserManagement() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.1 }}
-            className="rounded-[2rem] border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden"
+            className="rounded-[2rem] border border-slate-200/80 dark:border-slate-800 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm overflow-hidden"
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
               <div className="flex items-center gap-2.5">
@@ -357,7 +357,7 @@ export default function UserManagement() {
 
               <div className="flex items-center gap-2">
                 {/* Role quick filter pills */}
-                <div className="flex items-center bg-white dark:bg-slate-900 p-0.5 rounded-xl border border-slate-200 dark:border-slate-700 text-[10px] font-bold">
+                <div className="flex items-center bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl p-0.5 rounded-xl border border-slate-200 dark:border-slate-700 text-[10px] font-bold">
                   {(['all', 'owner', 'doctor', 'staff'] as const).map(tab => (
                     <button
                       key={tab}
@@ -471,7 +471,7 @@ export default function UserManagement() {
 
         {/* Right Column: Role Privileges & Staff Governance Guide (5 cols) */}
         <div className="lg:col-span-5 sticky top-20 space-y-6">
-          <div className="rounded-[2rem] border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-7 shadow-sm space-y-5">
+          <div className="rounded-[2rem] border border-slate-200/80 dark:border-slate-800 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl p-6 sm:p-7 shadow-sm space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
                 <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600">

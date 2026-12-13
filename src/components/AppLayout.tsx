@@ -12,6 +12,7 @@ import logo from '@/assets/logo.png';
 import { motion, AnimatePresence } from 'framer-motion';
 import NotificationCenter from './NotificationCenter';
 import { PrescriptoNova } from './nova/PrescriptoNova';
+import ReleaseVideoModal, { RELEASE_VIDEO_STORAGE_KEY } from './ReleaseVideoModal';
 import { useModalBackHandler, wasHandledByModalBack } from '@/lib/backNavigation';
 
 interface NavItem {
@@ -39,6 +40,10 @@ const navItems: NavItem[] = [
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   const { user, profile, roles, signOut } = useAuth();
+  const [showReleaseVideo, setShowReleaseVideo] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return localStorage.getItem(RELEASE_VIDEO_STORAGE_KEY) !== 'true';
+  });
   const isSuperAdminDoctor = Boolean(
     user?.email?.toLowerCase() === 'doctor@clinic.com' || profile?.email?.toLowerCase() === 'doctor@clinic.com'
   );
@@ -729,8 +734,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </SheetContent>
       </Sheet>
 
-      {/* Nova AI by Zevox for Hospital Staff & Doctors */}
+      {/* ぴこ AI by Zevox for Hospital Staff & Doctors */}
       <PrescriptoNova />
+
+      {/* First-Time v1.6.0 Release Tour Video */}
+      <ReleaseVideoModal open={showReleaseVideo} onOpenChange={setShowReleaseVideo} />
     </div>
   );
 }

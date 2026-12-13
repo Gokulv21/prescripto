@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>PreScripto v1.6.0 — December Release</title>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1280px;
+      height: 720px;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #eef2ff;
+      color: #0f172a;
+    }
+
+    #stage {
+      position: relative;
+      width: 1280px;
+      height: 720px;
+      overflow: hidden;
+      background-color: #eef2ff;
+      background-image:
+        radial-gradient(at 8% 6%, rgba(56, 189, 248, 0.32) 0px, transparent 48%),
+        radial-gradient(at 92% 10%, rgba(192, 132, 252, 0.28) 0px, transparent 46%),
+        radial-gradient(at 82% 86%, rgba(45, 212, 191, 0.24) 0px, transparent 50%),
+        radial-gradient(at 14% 88%, rgba(129, 140, 248, 0.26) 0px, transparent 50%);
+    }
+
+    .scene {
+      position: absolute;
+      inset: 0;
+      padding: 40px 56px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .glass-card {
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      border-radius: 26px;
+      box-shadow: 0 20px 50px -12px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .pill-blue { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+    .pill-emerald { background: #d1fae5; color: #047857; border: 1px solid #a7f3d0; }
+    .pill-amber { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+    .pill-dark { background: #0f172a; color: #ffffff; }
+
+    h1 { font-size: 56px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.08; color: #0f172a; }
+    h2 { font-size: 38px; font-weight: 900; letter-spacing: -0.025em; line-height: 1.15; color: #0f172a; }
+    p.sub { font-size: 19px; font-weight: 600; color: #334155; line-height: 1.45; }
+
+    .s1-shell { display: flex; gap: 20px; width: 100%; height: 500px; margin-top: 24px; }
+    .s1-sidebar { width: 86px; padding: 18px 12px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+    .nav-dot { width: 46px; height: 46px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 900; background: #f1f5f9; color: #334155; }
+    .nav-dot.active { background: #0284c7; color: #ffffff; }
+    .s1-main { flex: 1; display: flex; flex-direction: column; gap: 16px; }
+    .s1-header { padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; }
+    .s1-hero-grid { flex: 1; display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+    .split-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; width: 100%; margin-top: 24px; }
+    .split-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; width: 100%; margin-top: 24px; }
+
+    .qr-box { width: 92px; height: 92px; background: #ffffff; border: 2px solid #0f172a; border-radius: 10px; padding: 8px; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 3px; }
+    .qr-cell { background: #0f172a; border-radius: 2px; }
+    .qr-cell.w { background: transparent; }
+
+    .btn-solid { display: inline-flex; align-items: center; justify-content: center; padding: 10px 18px; border-radius: 12px; font-size: 14px; font-weight: 800; color: #ffffff; }
+    .row-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-radius: 12px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: 14px; font-weight: 700; color: #0f172a; }
+  </style>
+</head>
+<body>
+  <div
+    id="stage"
+    data-composition-id="root"
+    data-duration="22"
+    data-width="1280"
+    data-height="720"
+    data-fps="30"
+  >
+    <!-- SCENE 1: Hook + Liquid Glass UI (0 - 4s) -->
+    <section id="scene-1" class="scene clip" data-start="0" data-duration="4.0">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="pill pill-blue">PreScripto v1.6.0 · December Release</span>
+        <span class="pill pill-dark">ぴこ AI Ready</span>
+      </div>
+
+      <div class="s1-shell">
+        <div class="glass-card s1-sidebar" id="s1-side">
+          <img id="s1-logo" src="assets/logo.png" alt="PreScripto" style="width:44px;height:44px;object-fit:contain;border-radius:12px;" />
+          <div class="nav-dot active">H</div>
+          <div class="nav-dot">P</div>
+          <div class="nav-dot">Rx</div>
+          <div class="nav-dot">₹</div>
+          <div class="nav-dot">📊</div>
+        </div>
+        <div class="s1-main">
+          <div class="glass-card s1-header" id="s1-head">
+            <div>
+              <div style="font-size:18px;font-weight:900;color:#0f172a;">PreScripto <span style="color:#0284c7;font-size:12px;margin-left:6px;">BY ZEVOX</span></div>
+              <div style="font-size:12px;font-weight:700;color:#475569;">Apple-Inspired Liquid Glass Clinical OS</div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:center;">
+              <span class="pill pill-emerald">Live Clinic</span>
+              <span class="pill pill-dark">Dr. Admin</span>
+            </div>
+          </div>
+          <div class="s1-hero-grid">
+            <div class="glass-card" id="s1-card-left" style="padding:32px;display:flex;flex-direction:column;justify-content:center;gap:14px;">
+              <h1 style="font-size:44px;">Liquid Glass.<br />Built for Clinics.</h1>
+              <p class="sub">Zero-duplicate QR check-in, owner-approved OPD billing, and tamper-proof audit trails.</p>
+            </div>
+            <div class="glass-card" id="s1-card-right" style="padding:28px;display:flex;flex-direction:column;justify-content:space-between;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-size:14px;font-weight:900;color:#0f172a;">ぴこ AI (Piko AI)</span>
+                <span class="pill pill-blue" style="font-size:11px;padding:4px 10px;">Clinical Copilot</span>
+              </div>
+              <div style="background:#f1f5f9;border-radius:16px;padding:16px;font-size:14px;font-weight:600;color:#0f172a;line-height:1.45;">
+                “Piko (ぴこ) means playful, bright &amp; lively in Japanese — making clinical workflows effortless.”
+              </div>
+              <div style="display:flex;justify-content:flex-end;">
+                <span class="btn-solid" style="background:#0f172a;">Ask ぴこ AI →</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCENE 2: Patient QR Code & Scanner (4.0 - 9.0s) -->
+    <section id="scene-2" class="scene clip" data-start="4.0" data-duration="5.0">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="pill pill-blue">Zero-Duplicate Reception</span>
+        <span style="font-size:14px;font-weight:800;color:#334155;">Patient Entry → Scan QR → Vitals</span>
+      </div>
+      <h2 style="margin-top:10px;">Scan Old Prescription QR. Start Vitals in 1 Tap.</h2>
+
+      <div class="split-2">
+        <div class="glass-card" id="s2-left" style="padding:28px;display:flex;flex-direction:column;justify-content:space-between;gap:18px;">
+          <div style="font-size:13px;font-weight:800;color:#475569;text-transform:uppercase;">1. Printed Prescription Footer</div>
+          <div style="background:#ffffff;border:2px solid #0f172a;border-radius:16px;padding:20px;">
+            <div style="font-size:14px;font-weight:800;color:#0f172a;margin-bottom:16px;">Rx · Tab. Paracetamol 650mg (1-0-1)</div>
+            <div style="border-top:2px solid #0f172a;padding-top:14px;display:flex;align-items:center;justify-content:space-between;">
+              <div class="qr-box">
+                <div class="qr-cell"></div><div class="qr-cell"></div><div class="qr-cell w"></div><div class="qr-cell"></div><div class="qr-cell"></div>
+                <div class="qr-cell"></div><div class="qr-cell w"></div><div class="qr-cell"></div><div class="qr-cell w"></div><div class="qr-cell"></div>
+                <div class="qr-cell w"></div><div class="qr-cell"></div><div class="qr-cell"></div><div class="qr-cell"></div><div class="qr-cell w"></div>
+                <div class="qr-cell"></div><div class="qr-cell w"></div><div class="qr-cell"></div><div class="qr-cell w"></div><div class="qr-cell"></div>
+                <div class="qr-cell"></div><div class="qr-cell"></div><div class="qr-cell w"></div><div class="qr-cell"></div><div class="qr-cell"></div>
+              </div>
+              <div style="font-size:13px;font-weight:700;color:#334155;text-align:right;">
+                Clean QR-only footer<br />linked to unique Reg ID
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-card" id="s2-right" style="padding:28px;display:flex;flex-direction:column;justify-content:space-between;gap:16px;">
+          <div style="font-size:13px;font-weight:800;color:#0369a1;text-transform:uppercase;">2. Reception QR Confirmation</div>
+          <div id="s2-confirm" style="background:#ecfdf5;border:2px solid #10b981;border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:8px;">
+            <span style="font-size:12px;font-weight:900;color:#047857;text-transform:uppercase;letter-spacing:0.06em;">Is this the patient?</span>
+            <span style="font-size:24px;font-weight:900;color:#0f172a;">Mrs. Unnamalai</span>
+            <span style="font-size:14px;font-weight:700;color:#334155;">Reg ID: 2606505 · 54y / F · +91 94880 XXXXX</span>
+          </div>
+          <div style="display:flex;gap:12px;">
+            <span class="btn-solid" style="flex:1;background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;">Scan Again</span>
+            <span class="btn-solid" style="flex:1.4;background:#059669;">✓ Yes, Start Vitals</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCENE 3: OPD Billing + Owner Approval + A4 Invoice (9.0 - 14.5s) -->
+    <section id="scene-3" class="scene clip" data-start="9.0" data-duration="5.5">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="pill pill-emerald">Owner-Controlled OPD Billing</span>
+        <span style="font-size:14px;font-weight:800;color:#334155;">Transparent PNG Logo · Full A4 Invoice</span>
+      </div>
+      <h2 style="margin-top:10px;">Staff Requests Bill Edit. Clinic Owner Approves.</h2>
+
+      <div class="split-3">
+        <div class="glass-card" id="s3-col1" style="padding:22px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+          <div style="font-size:13px;font-weight:900;color:#475569;text-transform:uppercase;">1. Staff Edits Bill</div>
+          <div class="row-item"><span>Consultation Fee</span><span>₹100.00</span></div>
+          <div class="row-item"><span>Nebulization</span><span>₹150.00</span></div>
+          <span class="btn-solid" style="background:#0284c7;width:100%;">Send Approval to Owner →</span>
+        </div>
+
+        <div class="glass-card" id="s3-col2" style="padding:22px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:13px;font-weight:900;color:#475569;text-transform:uppercase;">2. Bill Edit Approvals</span>
+            <span class="pill pill-amber" style="font-size:10px;padding:3px 8px;">Sent · Pending</span>
+          </div>
+          <div style="background:#f8fafc;border-radius:14px;padding:14px;border:1px solid #e2e8f0;font-size:13px;font-weight:700;color:#0f172a;">
+            GV-2026-0005 · ₹100 → ₹250
+          </div>
+          <div style="display:flex;gap:8px;">
+            <span class="btn-solid" style="flex:1;background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;font-size:12px;">View Bill</span>
+            <span class="btn-solid" style="flex:1.2;background:#059669;font-size:12px;">Approve &amp; Save</span>
+          </div>
+        </div>
+
+        <div class="glass-card" id="s3-col3" style="padding:22px;display:flex;flex-direction:column;justify-content:space-between;background:#ffffff;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f172a;padding-bottom:8px;">
+            <span style="font-size:15px;font-weight:900;color:#0f172a;">GV Clinic</span>
+            <span class="pill pill-dark" style="font-size:10px;padding:3px 8px;">OPD BILL</span>
+          </div>
+          <div style="font-size:12px;font-weight:700;color:#334155;padding:10px 0;">
+            Grand Total: <strong style="color:#0f172a;font-size:16px;">₹250.00</strong>
+          </div>
+          <div style="border-top:1px solid #cbd5e1;padding-top:8px;display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#475569;">
+            <span>Thank you for visiting!</span>
+            <span>Authorized Signatory</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCENE 4: Queue Filters + Hospital Audit Trail (14.5 - 19.0s) -->
+    <section id="scene-4" class="scene clip" data-start="14.5" data-duration="4.5">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="pill pill-amber">Enterprise Hospital Readiness</span>
+        <span style="font-size:14px;font-weight:800;color:#334155;">Strict RLS · Atomic Billing · Audit Logs</span>
+      </div>
+      <h2 style="margin-top:10px;">Every Action Audited. Critical Vitals Prioritized.</h2>
+
+      <div class="split-2">
+        <div class="glass-card" id="s4-left" style="padding:26px;display:flex;flex-direction:column;gap:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:16px;font-weight:900;color:#0f172a;">Queue Filters</span>
+            <span class="pill pill-amber" style="font-size:11px;padding:4px 10px;">Sort: Alerts First</span>
+          </div>
+          <div class="row-item" style="border-color:#fca5a5;background:#fef2f2;">
+            <span>#12 · Mr. Narayanan</span>
+            <span style="color:#b91c1c;font-size:12px;font-weight:900;">SpO₂: 91%</span>
+          </div>
+          <div class="row-item">
+            <span>#14 · Mrs. Bharathi</span>
+            <span style="color:#0369a1;font-size:12px;font-weight:900;">Wait · 8m</span>
+          </div>
+        </div>
+
+        <div class="glass-card" id="s4-right" style="padding:26px;display:flex;flex-direction:column;gap:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:16px;font-weight:900;color:#0f172a;">Hospital Audit Trail</span>
+            <span class="pill pill-emerald" style="font-size:11px;padding:4px 10px;">Tamper-Proof</span>
+          </div>
+          <div class="row-item">
+            <span>INVOICE REVISION APPROVED</span>
+            <span style="font-size:12px;color:#475569;">Dr. Owner · 01:14 pm</span>
+          </div>
+          <div class="row-item">
+            <span>PASSWORD RESET</span>
+            <span style="font-size:12px;color:#475569;">Clinic Owner · 02:05 pm</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCENE 5: Outro (19.0 - 22.0s) -->
+    <section id="scene-5" class="scene clip" data-start="19.0" data-duration="3.0" style="align-items:center;text-align:center;">
+      <div class="glass-card" id="s5-box" style="padding:48px 64px;display:flex;flex-direction:column;align-items:center;gap:18px;">
+        <h1>PreScripto <span style="color:#0284c7;">v1.6.0</span></h1>
+        <p class="sub" style="font-size:22px;">December Release · Engineered by <strong>Zevox</strong></p>
+        <div style="display:flex;gap:10px;margin-top:6px;">
+          <span class="pill pill-blue">Liquid Glass UI</span>
+          <span class="pill pill-emerald">QR Check-In</span>
+          <span class="pill pill-dark">ぴこ AI</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+
+      // Scene 1: 0 -> 4.0
+      tl.to('#scene-1', { opacity: 1, duration: 0.25 }, 0)
+        .fromTo('#s1-side', { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power3.out' }, 0.1)
+        .fromTo('#s1-head', { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power3.out' }, 0.2)
+        .fromTo('#s1-card-left', { y: 22, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }, 0.35)
+        .fromTo('#s1-card-right', { y: 22, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }, 0.5)
+        .to('#scene-1', { opacity: 0, duration: 0.25 }, 3.75);
+
+      // Scene 2: 4.0 -> 9.0
+      tl.to('#scene-2', { opacity: 1, duration: 0.25 }, 4.0)
+        .fromTo('#s2-left', { y: 22, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }, 4.15)
+        .fromTo('#s2-right', { y: 22, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }, 4.4)
+        .fromTo('#s2-confirm', { scale: 0.95, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.45, ease: 'power3.out' }, 4.9)
+        .to('#scene-2', { opacity: 0, duration: 0.25 }, 8.75);
+
+      // Scene 3: 9.0 -> 14.5
+      tl.to('#scene-3', { opacity: 1, duration: 0.25 }, 9.0)
+        .fromTo('#s3-col1', { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power3.out' }, 9.15)
+        .fromTo('#s3-col2', { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power3.out' }, 9.55)
+        .fromTo('#s3-col3', { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power3.out' }, 9.95)
+        .to('#scene-3', { opacity: 0, duration: 0.25 }, 14.25);
+
+      // Scene 4: 14.5 -> 19.0
+      tl.to('#scene-4', { opacity: 1, duration: 0.25 }, 14.5)
+        .fromTo('#s4-left', { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power3.out' }, 14.65)
+        .fromTo('#s4-right', { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power3.out' }, 14.95)
+        .to('#scene-4', { opacity: 0, duration: 0.25 }, 18.75);
+
+      // Scene 5: 19.0 -> 22.0
+      tl.to('#scene-5', { opacity: 1, duration: 0.3 }, 19.0)
+        .fromTo('#s5-box', { scale: 0.94, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.55, ease: 'power3.out' }, 19.15);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines['root'] = tl;
+    })();
+  </script>
+</body>
+</html>

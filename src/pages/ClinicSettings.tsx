@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useDeferredValue } from 'react';
+﻿import { useState, useEffect, useRef, useDeferredValue } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
 import { useParams, useOutletContext, useNavigate } from 'react-router-dom';
@@ -422,7 +422,7 @@ export default function ClinicSettings() {
             </p>
           </div>
 
-          <div className="p-6 sm:p-8 space-y-6 bg-white dark:bg-slate-900">
+          <div className="p-6 sm:p-8 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl">
             {tourStep === 1 ? (
               <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
                 <div className="p-4 rounded-2xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40 space-y-2">
@@ -522,7 +522,7 @@ export default function ClinicSettings() {
       )}
 
       {/* ── TOP HORIZONTAL SETTINGS TAB BAR (Responsive: 2x2 Grid on Mobile, Seamless Strip on Desktop) ── */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-2 sm:p-1.5 shadow-xs grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-1.5 sm:overflow-x-auto scrollbar-none">
+      <div className="bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl rounded-2xl border border-slate-200/80 dark:border-slate-800 p-2 sm:p-1.5 shadow-xs grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-1.5 sm:overflow-x-auto scrollbar-none">
         {[
           { 
             id: 'clinic_info', 
@@ -615,7 +615,7 @@ export default function ClinicSettings() {
           
           {/* ── SUBSECTION 1: CLINIC INFORMATION (Owner Only) ── */}
           {activeTab === 'clinic_info' && (
-            <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 space-y-6 bg-white dark:bg-slate-900 shadow-sm animate-in fade-in duration-300">
+            <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 bg-blue-50 dark:bg-blue-950/40 text-blue-600 rounded-xl">
@@ -714,7 +714,7 @@ export default function ClinicSettings() {
 
           {/* ── SUBSECTION 2: CLINIC BRANDING (Owner Only) ── */}
           {activeTab === 'clinic_branding' && (
-            <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 space-y-6 bg-white dark:bg-slate-900 shadow-sm animate-in fade-in duration-300">
+            <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 rounded-xl">
@@ -931,7 +931,11 @@ export default function ClinicSettings() {
                     </div>
                     <div className="h-28 rounded-xl bg-slate-50 dark:bg-slate-800/50 flex items-center justify-center p-3 border border-dashed border-slate-200 dark:border-slate-700">
                       {watermarkUrl ? (
-                        <img src={watermarkUrl} alt="Watermark" className="max-h-full max-w-full object-contain opacity-40" />
+                        <img
+                          src={watermarkUrl}
+                          alt="Watermark"
+                          className="max-h-full max-w-full object-contain opacity-40"
+                        />
                       ) : (
                         <div className="text-center text-slate-400 text-xs">No Watermark Uploaded</div>
                       )}
@@ -990,7 +994,7 @@ export default function ClinicSettings() {
 
           {/* ── SUBSECTION 3: PRESCRIPTIONS TEMPLATE (Owner Only) ── */}
           {activeTab === 'prescriptions' && (
-            <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 space-y-6 bg-white dark:bg-slate-900 shadow-sm animate-in fade-in duration-300">
+            <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 bg-purple-50 dark:bg-purple-950/40 text-purple-600 rounded-xl">
@@ -1109,8 +1113,8 @@ export default function ClinicSettings() {
 
           {/* ── SUBSECTION 4: THEMES & APP APPEARANCE (Accessible to EVERYONE) ── */}
           {activeTab === 'themes' && (
-            <div className="space-y-6 animate-in fade-in duration-300 max-w-4xl">
-              <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 sm:p-7 space-y-6 bg-white dark:bg-slate-900 shadow-sm">
+            <div className="space-y-6 max-w-4xl">
+              <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 sm:p-7 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-3">
                     <div className="p-2.5 bg-purple-50 dark:bg-purple-950/40 text-purple-600 rounded-xl">
@@ -1146,7 +1150,7 @@ export default function ClinicSettings() {
                             "p-4 rounded-2xl border text-left transition-all flex flex-col justify-between gap-3",
                             isSelected
                               ? "border-blue-600 bg-blue-50/40 dark:bg-blue-950/20 ring-2 ring-blue-500/20 shadow-xs"
-                              : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900"
+                              : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl"
                           )}
                         >
                           <div className="flex items-center justify-between">
@@ -1180,7 +1184,7 @@ export default function ClinicSettings() {
                             "p-3 rounded-2xl border flex items-center gap-2.5 transition-all text-left",
                             isSelected
                               ? "border-slate-900 dark:border-white shadow-sm ring-2 ring-slate-400/20"
-                              : "border-slate-200 dark:border-slate-800 hover:border-slate-300 bg-white dark:bg-slate-900"
+                              : "border-slate-200 dark:border-slate-800 hover:border-slate-300 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl"
                           )}
                         >
                           <span className="w-5 h-5 rounded-full shrink-0 shadow-xs border border-black/10 flex items-center justify-center" style={{ backgroundColor: acc.color }}>
@@ -1198,7 +1202,7 @@ export default function ClinicSettings() {
                       "p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4",
                       accent === 'custom'
                         ? "border-primary/50 bg-primary/5 dark:bg-primary/10 ring-2 ring-primary/20"
-                        : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+                        : "border-slate-200 dark:border-slate-800 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl"
                     )}>
                       <div className="flex items-center gap-3.5">
                         <div 

@@ -12,14 +12,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import {
-  Printer, Plus, Trash2, Loader2, CheckCircle2, Receipt, IndianRupee, Sparkles
+  Printer, Plus, Trash2, Loader2, CheckCircle2, Receipt, IndianRupee, Sparkles, Pencil, Send
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/lib/auth';
 import { printPrescription } from '@/lib/printPrescription';
 import {
   createClinicInvoice,
   resolveConsultationFeeForVisit,
+  reviseClinicInvoice,
+  requestInvoiceRevision,
 } from '@/lib/billingService';
 import type {
   BillingCatalogItem,
@@ -86,8 +89,11 @@ export default function BillingModal({
   const [customName, setCustomName] = useState('');
   const [customPrice, setCustomPrice] = useState('');
   const [customCategory, setCustomCategory] = useState<BillingCategory>('medicine');
+  const { user, roles, profile } = useAuth();
+  const isClinicOwner = roles.includes('owner') || clinic?.owner_id === user?.id;
   const [saving, setSaving] = useState(false);
   const [createdInvoice, setCreatedInvoice] = useState<ClinicInvoice | null>(null);
+  const [isEditingExisting, setIsEditingExisting] = useState(false);
   const [clinicLogoUrl, setClinicLogoUrl] = useState<string | null>(null);
   const showLogoOnBill = getClinicLogoTargets(clinic?.id).bill;
 
@@ -111,10 +117,12 @@ export default function BillingModal({
   useEffect(() => {
     if (!open) {
       setCreatedInvoice(null);
+      setIsEditingExisting(false);
       return;
     }
     if (existingInvoice) {
       setCreatedInvoice(null);
+      setIsEditingExisting(false);
       return;
     }
 
@@ -262,6 +270,83 @@ export default function BillingModal({
     setItems(prev => prev.filter((_, i) => i !== index));
   };
 
+  const startEditingExisting = () => {
+    if (!activeReceipt) return;
+    const srcItems: InvoiceLineItem[] = (activeReceipt.clinic_invoice_items || []).map((it: any) => ({
+      item_name: it.item_name,
+      category: it.category || 'other',
+      quantity: Number(it.quantity) || 1,
+      unit_price: Number(it.unit_price) || 0,
+      line_total: Number(it.line_total) || 0,
+    }));
+    setItems(srcItems);
+    const sub = Number(activeReceipt.subtotal) || 0;
+    const discAmt = Number(activeReceipt.discount_amount) || 0;
+    setDiscountPercent(sub > 0 ? Math.round((discAmt / sub) * 100) : 0);
+    setPaymentMode((activeReceipt.payment_mode as PaymentMode) || 'cash');
+    setPaymentStatus((activeReceipt.payment_status as PaymentStatus) || 'paid');
+    setSplitCash(String(activeReceipt.cash_amount || 0));
+    setSplitUpi(String(activeReceipt.upi_amount || 0));
+    setNotes(activeReceipt.notes || '');
+    setIsEditingExisting(true);
+  };
+
+  const handleSubmitRevision = async () => {
+    if (!activeReceipt) return;
+    if (items.length === 0) {
+      toast.error('Add at least one bill item');
+      return;
+    }
+    const cashAmt = paymentMode === 'split' ? (parseFloat(splitCash) || 0) : 0;
+    const upiAmt = paymentMode === 'split' ? (parseFloat(splitUpi) || 0) : 0;
+
+    setSaving(true);
+    try {
+      const payload = {
+        clinicId: clinic.id,
+        invoiceId: activeReceipt.id,
+        items,
+        subtotal,
+        discountAmount,
+        taxAmount,
+        totalAmount,
+        paymentMode,
+        paymentStatus,
+        cashAmount: cashAmt,
+        upiAmount: upiAmt,
+        notes,
+      };
+
+      if (isClinicOwner) {
+        const updated = await reviseClinicInvoice(payload);
+        const hydrated: ClinicInvoice = {
+          ...activeReceipt,
+          ...updated,
+          clinic_invoice_items: items,
+        };
+        setCreatedInvoice(hydrated);
+        setIsEditingExisting(false);
+        onInvoiceCreated?.(hydrated);
+        toast.success(`Bill ${activeReceipt.invoice_number} revised & saved!`);
+      } else {
+        await requestInvoiceRevision(
+          payload,
+          user?.id || userId || '',
+          profile?.full_name || user?.email?.split('@')[0] || 'Staff',
+          clinic?.owner_id,
+          activeReceipt.invoice_number
+        );
+        setIsEditingExisting(false);
+        toast.success('Bill edit sent to Clinic Owner for approval!');
+        onOpenChange(false);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to submit bill revision');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSaveAndPrint = async (shouldPrint: boolean) => {
     if (items.length === 0) {
       toast.error('Add at least one bill item');
@@ -355,10 +440,10 @@ export default function BillingModal({
           </div>
         </DialogHeader>
 
-        {activeReceipt ? (
+        {activeReceipt && !isEditingExisting ? (
           /* ── RECEIPT PREVIEW & PRINT VIEW ── */
           <div className="p-6 space-y-5">
-            <div className="flex items-center justify-between gap-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 px-4 py-3 rounded-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 px-4 py-3 rounded-2xl">
               <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>
@@ -367,13 +452,25 @@ export default function BillingModal({
                     : `Pending Payment — ₹${Number(activeReceipt.total_amount).toFixed(2)}`}
                 </span>
               </div>
-              <Button
-                onClick={() => printPrescription('#billing-receipt-print .print-container')}
-                className="gap-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold h-9 px-4"
-                size="sm"
-              >
-                <Printer className="w-4 h-4" /> Print Receipt ({settings.receipt_format === 'thermal' ? '80mm' : 'A4'})
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={startEditingExisting}
+                  className="gap-1.5 rounded-xl font-bold h-9 px-3"
+                  title="Edit Bill"
+                >
+                  <Pencil className="w-3.5 h-3.5" /> Edit
+                </Button>
+                <Button
+                  onClick={() => printPrescription('#billing-receipt-print .print-container')}
+                  className="gap-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold h-9 px-4"
+                  size="sm"
+                >
+                  <Printer className="w-4 h-4" /> Print Receipt ({settings.receipt_format === 'thermal' ? '80mm' : 'A4'})
+                </Button>
+              </div>
             </div>
 
             {/* Printable Receipt Container */}
@@ -382,8 +479,8 @@ export default function BillingModal({
                 className={cn(
                   "print-container billing-receipt-sheet bg-white text-slate-900 shadow-md border border-slate-200 p-6 font-jakarta-sans print:border-none print:shadow-none flex flex-col",
                   settings.receipt_format === 'thermal'
-                    ? "billing-receipt-thermal w-[80mm] text-[11px] p-4 space-y-3"
-                    : "w-full max-w-[720px] text-sm space-y-5"
+                    ? "billing-receipt-thermal w-[80mm] text-[11px] p-4 gap-3"
+                    : "w-full max-w-[720px] text-sm gap-5"
                 )}
                 data-metadata-ready="true"
               >
@@ -456,8 +553,8 @@ export default function BillingModal({
                   </div>
                 </div>
 
-                {/* Line Items Table (No per-row lines, expands cleanly to fill A4 body) */}
-                <div className="w-full flex-1">
+                {/* Line Items Table */}
+                <div className="w-full">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className={cn(
@@ -489,36 +586,37 @@ export default function BillingModal({
                   </table>
                 </div>
 
-                {/* Totals + Signatory + Footer (Anchored cleanly at bottom on A4) */}
-                <div className="w-full mt-auto pt-4 space-y-4">
-                  <div className={cn(
-                    "w-full border-t-2 border-slate-300 pt-3 space-y-1.5 text-xs",
-                    settings.receipt_format !== 'thermal' && "ml-auto max-w-xs"
-                  )}>
-                    <div className="w-full flex justify-between gap-4">
-                      <span className="text-slate-500">Subtotal</span>
-                      <span className="font-bold tabular-nums">₹{Number(activeReceipt.subtotal).toFixed(2)}</span>
-                    </div>
-                    {Number(activeReceipt.discount_amount) > 0 && (
-                      <div className="w-full flex justify-between gap-4 text-emerald-700">
-                        <span>Discount</span>
-                        <span className="font-bold tabular-nums">-₹{Number(activeReceipt.discount_amount).toFixed(2)}</span>
-                      </div>
-                    )}
-                    {Number(activeReceipt.tax_amount) > 0 && (
-                      <div className="w-full flex justify-between gap-4">
-                        <span className="text-slate-500">Tax / GST ({settings.tax_percent}%)</span>
-                        <span className="font-bold tabular-nums">₹{Number(activeReceipt.tax_amount).toFixed(2)}</span>
-                      </div>
-                    )}
-                    <div className="w-full flex justify-between gap-4 text-base font-black border-t border-slate-300 pt-2 mt-1 text-slate-900">
-                      <span>Grand Total</span>
-                      <span className="tabular-nums">₹{Number(activeReceipt.total_amount).toFixed(2)}</span>
-                    </div>
+                {/* Totals (Right below procedures — no large empty gap) */}
+                <div className={cn(
+                  "w-full border-t-2 border-slate-300 pt-3 mt-2 space-y-1.5 text-xs",
+                  settings.receipt_format !== 'thermal' && "ml-auto max-w-xs"
+                )}>
+                  <div className="w-full flex justify-between gap-4">
+                    <span className="text-slate-500">Subtotal</span>
+                    <span className="font-bold tabular-nums">₹{Number(activeReceipt.subtotal).toFixed(2)}</span>
                   </div>
+                  {Number(activeReceipt.discount_amount) > 0 && (
+                    <div className="w-full flex justify-between gap-4 text-emerald-700">
+                      <span>Discount</span>
+                      <span className="font-bold tabular-nums">-₹{Number(activeReceipt.discount_amount).toFixed(2)}</span>
+                    </div>
+                  )}
+                  {Number(activeReceipt.tax_amount) > 0 && (
+                    <div className="w-full flex justify-between gap-4">
+                      <span className="text-slate-500">Tax / GST ({settings.tax_percent}%)</span>
+                      <span className="font-bold tabular-nums">₹{Number(activeReceipt.tax_amount).toFixed(2)}</span>
+                    </div>
+                  )}
+                  <div className="w-full flex justify-between gap-4 text-base font-black border-t border-slate-300 pt-2 mt-1 text-slate-900">
+                    <span>Grand Total</span>
+                    <span className="tabular-nums">₹{Number(activeReceipt.total_amount).toFixed(2)}</span>
+                  </div>
+                </div>
 
+                {/* Signatory + Footer (Anchored cleanly at bottom of A4 sheet) */}
+                <div className="w-full mt-auto pt-8 space-y-4">
                   {settings.receipt_format !== 'thermal' && (
-                    <div className="w-full flex justify-between items-end pt-8 border-t border-slate-200 text-[11px] text-slate-500">
+                    <div className="w-full flex justify-between items-end pt-6 border-t border-slate-200 text-[11px] text-slate-500">
                       <span>Computer-generated receipt · {clinic.name}</span>
                       <div className="text-center">
                         <div className="w-40 border-b border-slate-400 mb-1" />
@@ -755,26 +853,55 @@ export default function BillingModal({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={saving || items.length === 0}
-                    onClick={() => handleSaveAndPrint(false)}
-                    className="rounded-xl font-bold text-xs h-10"
-                  >
-                    Save Only
-                  </Button>
-                  <Button
-                    type="button"
-                    disabled={saving || items.length === 0}
-                    onClick={() => handleSaveAndPrint(true)}
-                    className="rounded-xl font-bold text-xs h-10 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
-                  >
-                    {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
-                    Save &amp; Print
-                  </Button>
-                </div>
+                {isEditingExisting ? (
+                  <div className="grid grid-cols-2 gap-2 pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={saving}
+                      onClick={() => setIsEditingExisting(false)}
+                      className="rounded-xl font-bold text-xs h-10"
+                    >
+                      Cancel Edit
+                    </Button>
+                    <Button
+                      type="button"
+                      disabled={saving || items.length === 0}
+                      onClick={handleSubmitRevision}
+                      className="rounded-xl font-bold text-xs h-10 gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground"
+                    >
+                      {saving ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : isClinicOwner ? (
+                        <CheckCircle2 className="w-4 h-4" />
+                      ) : (
+                        <Send className="w-4 h-4" />
+                      )}
+                      {isClinicOwner ? 'Revise & Save Bill' : 'Send Approval'}
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2 pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={saving || items.length === 0}
+                      onClick={() => handleSaveAndPrint(false)}
+                      className="rounded-xl font-bold text-xs h-10"
+                    >
+                      Save Only
+                    </Button>
+                    <Button
+                      type="button"
+                      disabled={saving || items.length === 0}
+                      onClick={() => handleSaveAndPrint(true)}
+                      className="rounded-xl font-bold text-xs h-10 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                    >
+                      {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
+                      Save &amp; Print
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
           </div>

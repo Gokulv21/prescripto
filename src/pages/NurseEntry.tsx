@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from 'react';
+﻿import { useState, useRef, useEffect, useMemo } from 'react';
 import { useNavigate, useOutletContext } from "react-router-dom";
 import { useAuth } from '@/lib/auth';
 
@@ -14,7 +14,8 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
-import { Search, UserPlus, History, CheckCircle, ArrowRight, User, Phone, MapPin, X, AlertCircle, ChevronDown, Loader2 } from 'lucide-react';
+import { Search, UserPlus, History, CheckCircle, ArrowRight, User, Phone, MapPin, X, AlertCircle, ChevronDown, Loader2, QrCode } from 'lucide-react';
+import PatientQRScannerModal from '@/components/PatientQRScannerModal';
 import { sanitizeText, validatePhone, validateNumericRange } from '@/lib/security-sanitize';
 import type { Clinic } from '@/types/clinic';
 import patientEntryImg from '@/assets/PatientEntry.png';
@@ -57,6 +58,7 @@ export default function NurseEntry() {
   const { clinic } = useOutletContext<{ clinic: Clinic }>();
   const { profile, user, roles, hasRole } = useAuth();
   const [showSearch, setShowSearch] = useState(false);
+  const [qrScannerOpen, setQrScannerOpen] = useState(false);
   
   // Dynamic page title
   useEffect(() => {
@@ -476,7 +478,7 @@ export default function NurseEntry() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-1 sm:px-4 md:px-6 py-4 sm:py-8 font-jakarta-sans animate-in fade-in duration-500 pb-44 md:pb-16">
+    <div className="max-w-7xl mx-auto px-1 sm:px-4 md:px-6 py-4 sm:py-8 font-jakarta-sans pb-44 md:pb-16">
       <PageBanner
         title="Patient Registration"
         description="Search for existing patients or register new ones with vitals and clinical history."
@@ -545,6 +547,16 @@ export default function NurseEntry() {
                     <Card className="relative border-primary/10 shadow-xl overflow-visible">
                         <CardContent className="p-3 sm:p-6">
                             <div className="flex flex-col md:flex-row gap-3 sm:gap-4 items-stretch md:items-center">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setQrScannerOpen(true)}
+                                    className="h-12 sm:h-14 px-4 rounded-xl border-primary/30 bg-primary/5 hover:bg-primary/10 text-primary font-bold gap-2 shrink-0"
+                                    title="Scan Patient QR from Old Prescription"
+                                >
+                                    <QrCode className="w-5 h-5" />
+                                    <span>Scan QR</span>
+                                </Button>
                                 <div className="relative flex-1 w-full">
                                     {isSearching ? (
                                         <Loader2 className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-primary animate-spin" />
@@ -1014,6 +1026,16 @@ export default function NurseEntry() {
           </Card>
         )}
       </div>
+
+      <PatientQRScannerModal
+        open={qrScannerOpen}
+        onOpenChange={setQrScannerOpen}
+        clinicId={clinic?.id}
+        onConfirmPatient={(matched) => {
+          selectOldPatient(matched);
+          setStep('vitals');
+        }}
+      />
     </div>
   );
 }

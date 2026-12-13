@@ -335,3 +335,137 @@ export async function updateInvoicePaymentStatus(
     .eq('id', invoiceId);
   if (error) throw error;
 }
+
+export interface InvoiceRevisionPayload {
+  clinicId: string;
+  invoiceId: string;
+  items: InvoiceLineItem[];
+  subtotal: number;
+  discountAmount: number;
+  taxAmount: number;
+  totalAmount: number;
+  paymentMode: PaymentMode;
+  paymentStatus: PaymentStatus;
+  cashAmount?: number;
+  upiAmount?: number;
+  notes?: string;
+}
+
+/** Owner / SuperAdmin: directly revise and save an existing invoice */
+export async function reviseClinicInvoice(payload: InvoiceRevisionPayload): Promise<ClinicInvoice> {
+  const { data: updated, error } = await (supabase as any)
+    .from('clinic_invoices')
+    .update({
+      subtotal: payload.subtotal,
+      discount_amount: payload.discountAmount,
+      tax_amount: payload.taxAmount,
+      total_amount: payload.totalAmount,
+      payment_mode: payload.paymentMode,
+      payment_status: payload.paymentStatus,
+      cash_amount: payload.cashAmount ?? (payload.paymentMode === 'cash' && payload.paymentStatus === 'paid' ? payload.totalAmount : 0),
+      upi_amount: payload.upiAmount ?? (payload.paymentMode === 'upi' && payload.paymentStatus === 'paid' ? payload.totalAmount : 0),
+      notes: payload.notes || null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', payload.invoiceId)
+    .select('*')
+    .single();
+
+  if (error) throw error;
+
+  await (supabase as any).from('clinic_invoice_items').delete().eq('invoice_id', payload.invoiceId);
+
+  if (payload.items.length > 0) {
+    const rows = payload.items.map((it) => ({
+      invoice_id: payload.invoiceId,
+      clinic_id: payload.clinicId,
+      item_name: it.item_name,
+      category: it.category,
+      quantity: it.quantity,
+      unit_price: it.unit_price,
+      line_total: it.line_total,
+    }));
+    const { error: itemErr } = await (supabase as any).from('clinic_invoice_items').insert(rows);
+    if (itemErr) throw itemErr;
+  }
+
+  return updated;
+}
+
+/** Staff / Doctor: submit a bill revision request for Clinic Owner approval + notify owner */
+export async function requestInvoiceRevision(
+  payload: InvoiceRevisionPayload,
+  requestedByUserId: string,
+  requestedByName: string,
+  clinicOwnerId?: string | null,
+  invoiceNumber?: string
+): Promise<void> {
+  const { error } = await (supabase as any)
+    .from('clinic_invoice_revision_requests')
+    .insert({
+      clinic_id: payload.clinicId,
+      invoice_id: payload.invoiceId,
+      requested_by: requestedByUserId,
+      requested_by_name: requestedByName,
+      proposed_items: payload.items,
+      proposed_subtotal: payload.subtotal,
+      proposed_discount: payload.discountAmount,
+      proposed_tax: payload.taxAmount,
+      proposed_total: payload.totalAmount,
+      proposed_payment_mode: payload.paymentMode,
+      proposed_payment_status: payload.paymentStatus,
+      proposed_notes: payload.notes || null,
+      status: 'pending',
+    });
+
+  if (error) throw error;
+
+  // Send in-app notification to the Clinic Owner if notifications table is available
+  if (clinicOwnerId) {
+    try {
+      await (supabase as any).from('notifications').insert({
+        user_id: clinicOwnerId,
+        clinic_id: payload.clinicId,
+        title: `Bill Revision Approval Needed (${invoiceNumber || 'Invoice'})`,
+        message: `${requestedByName} requested a bill revision to ₹${payload.totalAmount.toFixed(2)}. Open Billing → Approvals to review.`,
+        type: 'billing_approval',
+        is_read: false,
+      });
+    } catch {
+      // Non-fatal if notifications schema differs
+    }
+  }
+}
+
+export async function fetchInvoiceRevisionRequests(clinicId?: string): Promise<any[]> {
+  if (!clinicId) return [];
+  const { data, error } = await (supabase as any)
+    .from('clinic_invoice_revision_requests')
+    .select('*, clinic_invoices(id, invoice_number, total_amount, subtotal, discount_amount, tax_amount, payment_mode, payment_status, created_at, patients(id, title, name, registration_id), clinic_invoice_items(*))')
+    .eq('clinic_id', clinicId)
+    .order('created_at', { ascending: false })
+    .limit(50);
+
+  if (error) return [];
+  return data || [];
+}
+
+export async function approveInvoiceRevision(requestId: string): Promise<void> {
+  const { data, error } = await (supabase as any).rpc('approve_invoice_revision', {
+    p_request_id: requestId,
+  });
+  if (error || data !== true) {
+    throw new Error(error?.message || 'Failed to approve invoice revision.');
+  }
+}
+
+export async function rejectInvoiceRevision(requestId: string): Promise<void> {
+  const { error } = await (supabase as any)
+    .from('clinic_invoice_revision_requests')
+    .update({
+      status: 'rejected',
+      reviewed_at: new Date().toISOString(),
+    })
+    .eq('id', requestId);
+  if (error) throw error;
+}

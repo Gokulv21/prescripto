@@ -178,6 +178,18 @@
 
 @layer utilities {
 
+  @media screen {
+    .bg-card {
+      background-color: rgba(255, 255, 255, 0.65);
+      backdrop-filter: blur(24px) saturate(160%);
+      -webkit-backdrop-filter: blur(24px) saturate(160%);
+    }
+
+    .dark .bg-card {
+      background-color: rgba(15, 23, 42, 0.55);
+    }
+  }
+
   /* ── Intense High-Fidelity Glass materials ── */
   .glass-thin {
     background: rgba(255, 255, 255, 0.05); /* Very thin */
@@ -479,7 +491,8 @@
   .print-container.billing-receipt-sheet {
     width: 100% !important;
     max-width: 100% !important;
-    min-height: 272mm !important;
+    height: 282mm !important;
+    min-height: 282mm !important;
     align-items: stretch !important;
     padding: 14mm 16mm !important;
     border: none !important;
@@ -491,6 +504,7 @@
   .print-container.billing-receipt-sheet.billing-receipt-thermal {
     width: 80mm !important;
     max-width: 80mm !important;
+    height: auto !important;
     min-height: auto !important;
     padding: 5mm !important;
     margin: 0 auto !important;
