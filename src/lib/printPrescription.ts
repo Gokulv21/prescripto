@@ -115,9 +115,9 @@ function waitForMetadataReady(container: Element, timeoutMs = 3500): Promise<voi
         // as long as #print-mount is not empty.
         window.print();
 
-        // ── 3. Prompt PHI Cleanup ───────────────────────────────────────
-        // Purge cloned clinical content promptly after the print dialog closes
-        // so patient data never lingers in the DOM on shared workstations.
+        // ── 3. Immediate PHI Cleanup ────────────────────────────────────
+        // Purge cloned clinical content immediately after window.print() returns
+        // (and on afterprint) so patient data never lingers in shared workstation DOM.
         const currentMount = printMount;
         const purgeMount = () => {
             if (jobId === activePrintJobId && currentMount && currentMount.innerHTML !== '') {
@@ -125,5 +125,5 @@ function waitForMetadataReady(container: Element, timeoutMs = 3500): Promise<voi
             }
         };
         window.addEventListener('afterprint', purgeMount, { once: true });
-        setTimeout(purgeMount, 1500);
+        purgeMount();
     }

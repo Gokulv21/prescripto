@@ -237,6 +237,11 @@ CREATE POLICY "Clinic invoice items owner mutate" ON public.clinic_invoice_items
     public.is_auth_superadmin()
     OR EXISTS (SELECT 1 FROM public.clinics c WHERE c.id = clinic_invoice_items.clinic_id AND c.owner_id = auth.uid())
     OR (clinic_id = public.get_auth_clinic_id() AND public.get_auth_role() IN ('owner', 'admin'))
+  )
+  WITH CHECK (
+    public.is_auth_superadmin()
+    OR EXISTS (SELECT 1 FROM public.clinics c WHERE c.id = clinic_invoice_items.clinic_id AND c.owner_id = auth.uid())
+    OR (clinic_id = public.get_auth_clinic_id() AND public.get_auth_role() IN ('owner', 'admin'))
   );
 
 CREATE POLICY "Clinic invoice items owner delete" ON public.clinic_invoice_items

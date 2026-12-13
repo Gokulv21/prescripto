@@ -29,6 +29,7 @@ import { Calendar as CalendarPicker } from '@/components/ui/calendar';
 import PageBanner from '@/components/PageBanner';
 import analyticsImg from '@/assets/Analytics.png';
 import { ChartContainer, CustomTooltip, MetricCard } from '@/components/AnalyticsComponents';
+import ClinicAuditReportCard from '@/components/ClinicAuditReportCard';
 
 type FlowTimeRange = 'today' | '7d' | '30d' | '90d' | '1y' | 'custom';
 type FlowScale = 'daily' | 'weekly' | 'monthly';
@@ -2415,6 +2416,9 @@ export default function Analytics() {
           </ChartContainer>
         </div>
       </div>
+
+      {/* Hospital Audit Trail (Owner / SuperAdmin) */}
+      <ClinicAuditReportCard clinicId={clinic?.id} />
     </div>
   );
 }

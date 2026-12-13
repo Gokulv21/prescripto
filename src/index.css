@@ -475,6 +475,27 @@
     min-height: auto !important;
   }
 
+  /* Billing Receipt Print Layout (A4 full-width & Thermal 80mm) */
+  .print-container.billing-receipt-sheet {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: 272mm !important;
+    align-items: stretch !important;
+    padding: 14mm 16mm !important;
+    border: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  .print-container.billing-receipt-sheet.billing-receipt-thermal {
+    width: 80mm !important;
+    max-width: 80mm !important;
+    min-height: auto !important;
+    padding: 5mm !important;
+    margin: 0 auto !important;
+  }
+
   /* Reset body/html for a clean background */
   html,
   body {

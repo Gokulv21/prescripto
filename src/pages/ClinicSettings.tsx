@@ -20,6 +20,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import type { Clinic } from '@/types/clinic';
 import PrescriptionTemplate from '@/components/PrescriptionTemplate';
 import {
+  getClinicLogoTargets,
+  setClinicLogoTargets,
+  validateLogoFile,
+  validateExistingLogoUrl,
+  type ClinicLogoTargets,
+} from '@/lib/clinicLogo';
+import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
   DialogDescription, DialogFooter
 } from '@/components/ui/dialog';
@@ -107,6 +114,20 @@ export default function ClinicSettings() {
   const [clinicUploading, setClinicUploading] = useState(false);
   const [watermarkUploading, setWatermarkUploading] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [logoTargets, setLogoTargetsState] = useState<ClinicLogoTargets>(() => getClinicLogoTargets(clinic?.id));
+
+  useEffect(() => {
+    if (clinic?.id) {
+      setLogoTargetsState(getClinicLogoTargets(clinic.id));
+    }
+  }, [clinic?.id]);
+
+  const handleToggleLogoTarget = (key: keyof ClinicLogoTargets) => {
+    if (!clinic?.id || !isClinicOwner) return;
+    const next = { ...logoTargets, [key]: !logoTargets[key] };
+    setLogoTargetsState(next);
+    setClinicLogoTargets(clinic.id, next);
+  };
 
   // Guided Onboarding Tour Dialog (First Login for new clinic owner)
   const [showOnboardingTour, setShowOnboardingTour] = useState(false);
@@ -173,7 +194,23 @@ export default function ClinicSettings() {
         const brandingFile = list?.find(f => f.name.startsWith('clinic-branding'));
         if (brandingFile) {
           const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(`${clinic.id}/${brandingFile.name}`);
-          setClinicPhotoUrl(`${publicUrl}?t=${Date.now()}`);
+          const freshUrl = `${publicUrl}?t=${Date.now()}`;
+          const isPngName = brandingFile.name.toLowerCase().endsWith('.png');
+          const check = isPngName
+            ? await validateExistingLogoUrl(freshUrl)
+            : { valid: false, reason: 'Existing logo is not a PNG file.' };
+
+          if (!check.valid) {
+            // Reject and permanently delete non-compliant existing logo
+            await supabase.storage.from('avatars').remove([`${clinic.id}/${brandingFile.name}`]);
+            localStorage.removeItem(`prescripto_clinic_logo_${clinic.id}`);
+            setClinicPhotoUrl(null);
+            if (isClinicOwner) {
+              toast.error(`Existing logo deleted: ${check.reason}`, { duration: 6000 });
+            }
+          } else {
+            setClinicPhotoUrl(freshUrl);
+          }
         }
         const watermarkFile = list?.find(f => f.name.startsWith('clinic-watermark'));
         if (watermarkFile) {
@@ -186,7 +223,7 @@ export default function ClinicSettings() {
     })();
   }, [clinic?.id]);
 
-  // Handle Logo Upload
+  // Handle Logo Upload (strictly 512x512 max Transparent PNG)
   const handleClinicPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!isClinicOwner) {
       toast.error('Only the Clinic Owner can update clinic branding.');
@@ -197,12 +234,26 @@ export default function ClinicSettings() {
 
     setClinicUploading(true);
     try {
-      const ext = file.name.split('.').pop() || 'png';
-      const filePath = `${clinic.id}/clinic-branding.${ext}`;
+      const validation = await validateLogoFile(file);
+      if (!validation.valid) {
+        toast.error(validation.reason || 'Invalid logo file.', { duration: 6000 });
+        return;
+      }
+
+      // Clean up any old non-png clinic-branding files
+      const { data: existingList } = await supabase.storage.from('avatars').list(clinic.id);
+      const oldFiles = (existingList || [])
+        .filter((f) => f.name.startsWith('clinic-branding') && f.name !== 'clinic-branding.png')
+        .map((f) => `${clinic.id}/${f.name}`);
+      if (oldFiles.length > 0) {
+        await supabase.storage.from('avatars').remove(oldFiles);
+      }
+
+      const filePath = `${clinic.id}/clinic-branding.png`;
 
       const { error: uploadError } = await supabase.storage
         .from('avatars')
-        .upload(filePath, file, { contentType: file.type, upsert: true });
+        .upload(filePath, file, { contentType: 'image/png', upsert: true });
 
       if (uploadError) throw uploadError;
 
@@ -210,7 +261,7 @@ export default function ClinicSettings() {
       const finalUrl = `${publicUrl}?t=${Date.now()}`;
       setClinicPhotoUrl(finalUrl);
       localStorage.setItem(`prescripto_clinic_logo_${clinic.id}`, finalUrl);
-      toast.success('Clinic logo updated successfully!');
+      toast.success('Transparent PNG clinic logo updated!');
       refreshAuth().catch(() => {});
     } catch (err: any) {
       toast.error(err.message || 'Failed to upload clinic photo');
@@ -688,56 +739,66 @@ export default function ClinicSettings() {
               {/* Branding Display Mode Radio Group */}
               <div className="space-y-3">
                 <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Prescription Branding Choice
+                  Show on Prescription Pad
                 </Label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {[
-                    {
-                      id: 'both',
-                      title: 'Both Logo & Watermark',
-                      desc: 'Display clinic header logo and center watermark on pad'
-                    },
-                    {
-                      id: 'logo_only',
-                      title: 'Clinic Logo Only',
-                      desc: 'Display header logo; suppress background watermark'
-                    },
-                    {
-                      id: 'watermark_only',
-                      title: 'Watermark Only',
-                      desc: 'Display center background watermark; suppress header logo'
-                    },
-                    {
-                      id: 'none',
-                      title: 'Neither (Text Only)',
-                      desc: 'Clean text-only header without logo or watermark'
-                    }
-                  ].map(opt => (
-                    <label
-                      key={opt.id}
-                      className={cn(
-                        "p-3.5 rounded-2xl border-2 transition-all flex items-start gap-3 cursor-pointer select-none",
-                        brandingOption === opt.id
-                          ? "border-blue-600 bg-blue-50/50 dark:bg-blue-950/20 ring-2 ring-blue-500/10 shadow-sm"
-                          : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-slate-50/50 dark:bg-slate-800/20",
-                        !isClinicOwner && "cursor-not-allowed opacity-60"
-                      )}
-                    >
-                      <input
-                        type="radio"
-                        name="brandingOption"
-                        value={opt.id}
-                        checked={brandingOption === opt.id}
-                        onChange={() => isClinicOwner && setBrandingOption(opt.id as any)}
-                        disabled={!isClinicOwner}
-                        className="mt-1 w-4 h-4 text-blue-600 cursor-pointer"
-                      />
-                      <div className="space-y-0.5">
-                        <p className="text-xs font-black text-slate-800 dark:text-slate-100">{opt.title}</p>
-                        <p className="text-[11px] text-slate-500 font-medium leading-relaxed">{opt.desc}</p>
-                      </div>
-                    </label>
-                  ))}
+                <div className="flex flex-wrap gap-3">
+                  {(() => {
+                    const showRxLogo = logoTargets.prescription && (brandingOption === 'both' || brandingOption === 'logo_only');
+                    const showRxWatermark = brandingOption === 'both' || brandingOption === 'watermark_only';
+
+                    const updateRxBranding = (nextLogo: boolean, nextWatermark: boolean) => {
+                      if (!isClinicOwner || !clinic?.id) return;
+                      const nextOption =
+                        nextLogo && nextWatermark ? 'both' :
+                        nextLogo ? 'logo_only' :
+                        nextWatermark ? 'watermark_only' : 'none';
+                      setBrandingOption(nextOption);
+                      const nextTargets = { ...logoTargets, prescription: nextLogo };
+                      setLogoTargetsState(nextTargets);
+                      setClinicLogoTargets(clinic.id, nextTargets);
+                    };
+
+                    return (
+                      <>
+                        <label
+                          className={cn(
+                            "flex items-center gap-2.5 px-4 py-2.5 rounded-xl border transition-all cursor-pointer select-none text-xs font-bold",
+                            showRxLogo
+                              ? "border-primary bg-primary/10 text-primary"
+                              : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 text-slate-600 dark:text-slate-300",
+                            !isClinicOwner && "cursor-not-allowed opacity-60"
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={showRxLogo}
+                            disabled={!isClinicOwner}
+                            onChange={(e) => updateRxBranding(e.target.checked, showRxWatermark)}
+                            className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+                          />
+                          <span>Clinic Logo</span>
+                        </label>
+                        <label
+                          className={cn(
+                            "flex items-center gap-2.5 px-4 py-2.5 rounded-xl border transition-all cursor-pointer select-none text-xs font-bold",
+                            showRxWatermark
+                              ? "border-primary bg-primary/10 text-primary"
+                              : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 text-slate-600 dark:text-slate-300",
+                            !isClinicOwner && "cursor-not-allowed opacity-60"
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={showRxWatermark}
+                            disabled={!isClinicOwner}
+                            onChange={(e) => updateRxBranding(showRxLogo, e.target.checked)}
+                            className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+                          />
+                          <span>Watermark Crest</span>
+                        </label>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -756,13 +817,80 @@ export default function ClinicSettings() {
                         <div className="text-center text-slate-400 text-xs">No Logo Uploaded</div>
                       )}
                     </div>
+                    <div className="space-y-2 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/70 dark:bg-slate-800/40 p-2.5">
+                      <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Show Logo On</p>
+                      <div className="grid grid-cols-1 gap-1.5 text-xs">
+                        {([
+                          { key: 'tv', label: 'TV Display (Default On)' },
+                          { key: 'bill', label: 'OPD Billing Receipts (Default On)' },
+                          { key: 'prescription', label: 'Prescriptions (Optional)' },
+                        ] as const).map((opt) => (
+                          <label
+                            key={opt.key}
+                            className="flex items-center gap-2 cursor-pointer select-none text-slate-700 dark:text-slate-300 font-medium"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={logoTargets[opt.key]}
+                              disabled={!isClinicOwner}
+                              onChange={() => handleToggleLogoTarget(opt.key)}
+                              className="h-3.5 w-3.5 rounded border-slate-300 text-primary focus:ring-primary"
+                            />
+                            <span>{opt.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Transparent PNG Size & Visual Example Guide */}
+                    <div className="rounded-xl border border-blue-200/70 dark:border-blue-900/50 bg-blue-50/50 dark:bg-blue-950/20 p-2.5 space-y-2">
+                      <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 leading-snug">
+                        Best size: <strong>512 × 512 px</strong> · Upload a <strong>Transparent PNG</strong> (without white/solid background) so it blends cleanly on bills &amp; TV.
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="rounded-lg border border-emerald-300/80 dark:border-emerald-800/60 bg-white/80 dark:bg-slate-900/60 p-1.5 flex items-center gap-2">
+                          <div
+                            className="w-8 h-8 rounded-md shrink-0 flex items-center justify-center border border-slate-200"
+                            style={{
+                              backgroundImage:
+                                'linear-gradient(45deg, #e2e8f0 25%, transparent 25%), linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e2e8f0 75%), linear-gradient(-45deg, transparent 75%, #e2e8f0 75%)',
+                              backgroundSize: '8px 8px',
+                              backgroundPosition: '0 0, 0 4px, 4px -4px, -4px 0px',
+                            }}
+                          >
+                            <svg viewBox="0 0 24 24" className="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2.2">
+                              <path d="M12 4v16M4 12h16" strokeLinecap="round" />
+                              <circle cx="12" cy="12" r="9" />
+                            </svg>
+                          </div>
+                          <div className="min-w-0 leading-tight">
+                            <p className="text-[10px] font-black text-emerald-700 dark:text-emerald-400">✓ Transparent</p>
+                            <p className="text-[9px] text-slate-500 truncate">No box, clean</p>
+                          </div>
+                        </div>
+                        <div className="rounded-lg border border-rose-200/80 dark:border-rose-900/50 bg-white/80 dark:bg-slate-900/60 p-1.5 flex items-center gap-2 opacity-80">
+                          <div className="w-8 h-8 rounded-md shrink-0 flex items-center justify-center bg-slate-200 border border-slate-300">
+                            <div className="w-6 h-6 bg-white flex items-center justify-center shadow-2xs">
+                              <svg viewBox="0 0 24 24" className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2.2">
+                                <path d="M12 4v16M4 12h16" strokeLinecap="round" />
+                                <circle cx="12" cy="12" r="9" />
+                              </svg>
+                            </div>
+                          </div>
+                          <div className="min-w-0 leading-tight">
+                            <p className="text-[10px] font-black text-rose-600 dark:text-rose-400">✗ Solid Box</p>
+                            <p className="text-[9px] text-slate-500 truncate">Avoid white bg</p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
                   <div className="flex gap-2">
                     <input
                       ref={clinicFileInputRef}
                       type="file"
-                      accept="image/*"
+                      accept="image/png"
                       onChange={handleClinicPhotoUpload}
                       disabled={!isClinicOwner || clinicUploading}
                       className="hidden"

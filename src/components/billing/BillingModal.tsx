@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { getClinicLogoTargets, resolveClinicLogoUrl } from '@/lib/clinicLogo';
 import {
   Dialog,
   DialogContent,
@@ -87,6 +88,22 @@ export default function BillingModal({
   const [customCategory, setCustomCategory] = useState<BillingCategory>('medicine');
   const [saving, setSaving] = useState(false);
   const [createdInvoice, setCreatedInvoice] = useState<ClinicInvoice | null>(null);
+  const [clinicLogoUrl, setClinicLogoUrl] = useState<string | null>(null);
+  const showLogoOnBill = getClinicLogoTargets(clinic?.id).bill;
+
+  useEffect(() => {
+    let cancelled = false;
+    if (open && clinic?.id && showLogoOnBill) {
+      resolveClinicLogoUrl(clinic).then((url) => {
+        if (!cancelled) setClinicLogoUrl(url);
+      });
+    } else if (!showLogoOnBill) {
+      setClinicLogoUrl(null);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [open, clinic?.id, (clinic as any)?.photo_url, (clinic as any)?.clinic_photo, showLogoOnBill]);
 
   const activeReceipt = existingInvoice || createdInvoice;
 
@@ -363,86 +380,159 @@ export default function BillingModal({
             <div id="billing-receipt-print" className="flex justify-center bg-muted/40 p-4 rounded-2xl border border-border overflow-x-auto">
               <div
                 className={cn(
-                  "print-container bg-white text-slate-900 shadow-md border border-slate-200 p-6 space-y-4 font-jakarta-sans",
-                  settings.receipt_format === 'thermal' ? "w-[80mm] text-[11px] p-4" : "w-full max-w-[680px] text-sm"
+                  "print-container billing-receipt-sheet bg-white text-slate-900 shadow-md border border-slate-200 p-6 font-jakarta-sans print:border-none print:shadow-none flex flex-col",
+                  settings.receipt_format === 'thermal'
+                    ? "billing-receipt-thermal w-[80mm] text-[11px] p-4 space-y-3"
+                    : "w-full max-w-[720px] text-sm space-y-5"
                 )}
                 data-metadata-ready="true"
               >
-                <div className="text-center border-b border-slate-200 pb-3 space-y-1">
-                  <h2 className={cn("font-black tracking-tight text-slate-900", settings.receipt_format === 'thermal' ? "text-base" : "text-xl")}>
-                    {clinic.name}
-                  </h2>
-                  {clinic.address && <p className="text-xs text-slate-500">{clinic.address}</p>}
-                  {clinic.phone && <p className="text-xs text-slate-500 font-semibold">Ph: {clinic.phone}</p>}
-                  {settings.gstin && <p className="text-[11px] font-bold text-slate-600">GSTIN: {settings.gstin}</p>}
-                </div>
+                {/* Invoice Header */}
+                {settings.receipt_format === 'thermal' ? (
+                  <div className="w-full text-center border-b border-slate-200 pb-3 space-y-1">
+                    {showLogoOnBill && clinicLogoUrl && (
+                      <img
+                        src={clinicLogoUrl}
+                        alt={clinic.name}
+                        className="h-10 w-auto max-w-[120px] object-contain mx-auto mb-1"
+                      />
+                    )}
+                    <h2 className="font-black tracking-tight text-slate-900 text-base">{clinic.name}</h2>
+                    {clinic.address && <p className="text-[11px] text-slate-500">{clinic.address}</p>}
+                    {clinic.phone && <p className="text-[11px] text-slate-500 font-semibold">Ph: {clinic.phone}</p>}
+                    {settings.gstin && <p className="text-[10px] font-bold text-slate-600">GSTIN: {settings.gstin}</p>}
+                  </div>
+                ) : (
+                  <div className="w-full flex items-start justify-between gap-4 border-b-2 border-slate-800 pb-4">
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      {showLogoOnBill && clinicLogoUrl && (
+                        <img
+                          src={clinicLogoUrl}
+                          alt={clinic.name}
+                          className="w-14 h-14 object-contain rounded-lg shrink-0 bg-white"
+                        />
+                      )}
+                      <div className="space-y-1 min-w-0">
+                        <h2 className="font-black tracking-tight text-slate-900 text-2xl">{clinic.name}</h2>
+                        {clinic.address && <p className="text-xs text-slate-600 max-w-md">{clinic.address}</p>}
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-slate-600 font-semibold">
+                          {clinic.phone && <span>Ph: {clinic.phone}</span>}
+                          {settings.gstin && <span>GSTIN: {settings.gstin}</span>}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="inline-block px-3 py-1 rounded-md bg-slate-900 text-white text-[11px] font-black uppercase tracking-widest">
+                        OPD Bill / Receipt
+                      </span>
+                      <p className="text-xs font-bold text-slate-500 mt-1.5">#{activeReceipt.invoice_number}</p>
+                    </div>
+                  </div>
+                )}
 
-                <div className="flex flex-wrap justify-between gap-2 text-xs border-b border-dashed border-slate-300 pb-3">
-                  <div>
-                    <p><span className="text-slate-500">Bill No:</span> <strong className="font-black">{activeReceipt.invoice_number}</strong></p>
-                    <p><span className="text-slate-500">Patient:</span> <strong>{patientDisplayName}</strong></p>
+                {/* Patient & Invoice Metadata */}
+                <div className={cn(
+                  "w-full flex flex-wrap justify-between gap-3 text-xs",
+                  settings.receipt_format === 'thermal'
+                    ? "border-b border-dashed border-slate-300 pb-3"
+                    : "rounded-xl bg-slate-50 border border-slate-200/80 p-3.5"
+                )}>
+                  <div className="space-y-0.5">
+                    <p><span className="text-slate-500">Bill No:</span> <strong className="font-black text-slate-900">{activeReceipt.invoice_number}</strong></p>
+                    <p><span className="text-slate-500">Patient:</span> <strong className="text-slate-900">{patientDisplayName}</strong></p>
                     {activeReceipt.patients?.registration_id && (
-                      <p><span className="text-slate-500">Reg ID:</span> {activeReceipt.patients.registration_id}</p>
+                      <p><span className="text-slate-500">Reg ID:</span> <span className="font-semibold">{activeReceipt.patients.registration_id}</span></p>
                     )}
                   </div>
-                  <div className="text-right">
-                    <p>{new Date(activeReceipt.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
-                    <p>{new Date(activeReceipt.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</p>
-                    <p className="font-bold uppercase text-emerald-700">
+                  <div className="text-right space-y-0.5">
+                    <p className="font-semibold text-slate-800">{new Date(activeReceipt.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
+                    <p className="text-slate-600">{new Date(activeReceipt.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</p>
+                    <p className={cn(
+                      "font-black uppercase text-[11px]",
+                      activeReceipt.payment_status === 'paid' ? "text-emerald-700" : "text-amber-700"
+                    )}>
                       {activeReceipt.payment_status} ({activeReceipt.payment_mode})
                     </p>
                   </div>
                 </div>
 
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-300 text-[11px] uppercase text-slate-500">
-                      <th className="py-1.5">Item</th>
-                      <th className="py-1.5 text-center">Qty</th>
-                      <th className="py-1.5 text-right">Rate</th>
-                      <th className="py-1.5 text-right">Amt</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {receiptItems.map((it, idx) => (
-                      <tr key={idx}>
-                        <td className="py-1.5 font-semibold">{it.item_name}</td>
-                        <td className="py-1.5 text-center tabular-nums">{it.quantity}</td>
-                        <td className="py-1.5 text-right tabular-nums">₹{Number(it.unit_price).toFixed(0)}</td>
-                        <td className="py-1.5 text-right font-bold tabular-nums">₹{Number(it.line_total).toFixed(2)}</td>
+                {/* Line Items Table (No per-row lines, expands cleanly to fill A4 body) */}
+                <div className="w-full flex-1">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className={cn(
+                        "text-[11px] uppercase tracking-wider text-slate-600",
+                        settings.receipt_format === 'thermal'
+                          ? "border-b border-slate-300"
+                          : "bg-slate-100 border-y border-slate-300"
+                      )}>
+                        {settings.receipt_format !== 'thermal' && <th className="py-2.5 pl-3 w-10">#</th>}
+                        <th className="py-2.5 px-2">Item / Procedure</th>
+                        <th className="py-2.5 px-2 text-center">Qty</th>
+                        <th className="py-2.5 px-2 text-right">Rate</th>
+                        <th className="py-2.5 pr-3 text-right">Amount</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-
-                <div className="border-t border-slate-300 pt-3 space-y-1 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Subtotal</span>
-                    <span className="font-bold tabular-nums">₹{Number(activeReceipt.subtotal).toFixed(2)}</span>
-                  </div>
-                  {Number(activeReceipt.discount_amount) > 0 && (
-                    <div className="flex justify-between text-emerald-700">
-                      <span>Discount</span>
-                      <span className="font-bold tabular-nums">-₹{Number(activeReceipt.discount_amount).toFixed(2)}</span>
-                    </div>
-                  )}
-                  {Number(activeReceipt.tax_amount) > 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Tax / GST ({settings.tax_percent}%)</span>
-                      <span className="font-bold tabular-nums">₹{Number(activeReceipt.tax_amount).toFixed(2)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between text-base font-black border-t border-slate-300 pt-2 mt-1">
-                    <span>Grand Total</span>
-                    <span className="tabular-nums">₹{Number(activeReceipt.total_amount).toFixed(2)}</span>
-                  </div>
+                    </thead>
+                    <tbody>
+                      {receiptItems.map((it, idx) => (
+                        <tr key={idx}>
+                          {settings.receipt_format !== 'thermal' && (
+                            <td className="py-2.5 pl-3 text-slate-400 tabular-nums">{idx + 1}</td>
+                          )}
+                          <td className="py-2.5 px-2 font-semibold text-slate-800">{it.item_name}</td>
+                          <td className="py-2.5 px-2 text-center tabular-nums text-slate-700">{it.quantity}</td>
+                          <td className="py-2.5 px-2 text-right tabular-nums text-slate-700">₹{Number(it.unit_price).toFixed(0)}</td>
+                          <td className="py-2.5 pr-3 text-right font-bold tabular-nums text-slate-900">₹{Number(it.line_total).toFixed(2)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
 
-                {settings.footer_note && (
-                  <p className="text-center text-[10px] text-slate-500 border-t border-dashed border-slate-300 pt-3">
-                    {settings.footer_note}
-                  </p>
-                )}
+                {/* Totals + Signatory + Footer (Anchored cleanly at bottom on A4) */}
+                <div className="w-full mt-auto pt-4 space-y-4">
+                  <div className={cn(
+                    "w-full border-t-2 border-slate-300 pt-3 space-y-1.5 text-xs",
+                    settings.receipt_format !== 'thermal' && "ml-auto max-w-xs"
+                  )}>
+                    <div className="w-full flex justify-between gap-4">
+                      <span className="text-slate-500">Subtotal</span>
+                      <span className="font-bold tabular-nums">₹{Number(activeReceipt.subtotal).toFixed(2)}</span>
+                    </div>
+                    {Number(activeReceipt.discount_amount) > 0 && (
+                      <div className="w-full flex justify-between gap-4 text-emerald-700">
+                        <span>Discount</span>
+                        <span className="font-bold tabular-nums">-₹{Number(activeReceipt.discount_amount).toFixed(2)}</span>
+                      </div>
+                    )}
+                    {Number(activeReceipt.tax_amount) > 0 && (
+                      <div className="w-full flex justify-between gap-4">
+                        <span className="text-slate-500">Tax / GST ({settings.tax_percent}%)</span>
+                        <span className="font-bold tabular-nums">₹{Number(activeReceipt.tax_amount).toFixed(2)}</span>
+                      </div>
+                    )}
+                    <div className="w-full flex justify-between gap-4 text-base font-black border-t border-slate-300 pt-2 mt-1 text-slate-900">
+                      <span>Grand Total</span>
+                      <span className="tabular-nums">₹{Number(activeReceipt.total_amount).toFixed(2)}</span>
+                    </div>
+                  </div>
+
+                  {settings.receipt_format !== 'thermal' && (
+                    <div className="w-full flex justify-between items-end pt-8 border-t border-slate-200 text-[11px] text-slate-500">
+                      <span>Computer-generated receipt · {clinic.name}</span>
+                      <div className="text-center">
+                        <div className="w-40 border-b border-slate-400 mb-1" />
+                        <span className="font-semibold text-slate-700">Authorized Signatory</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {settings.footer_note && (
+                    <p className="w-full text-center text-[10px] text-slate-500 border-t border-dashed border-slate-300 pt-3">
+                      {settings.footer_note}
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
           </div>

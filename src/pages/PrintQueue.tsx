@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/lib/auth';
 import { useOutletContext } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,9 +20,24 @@ import printQueueImg from '@/assets/PrintQueue.png';
 
 export default function PrintQueue() {
   const { clinic } = useOutletContext<{ clinic: Clinic }>();
+  const { profile, user } = useAuth();
   const queryClient = useQueryClient();
   const [missedUpdates, setMissedUpdates] = useState(false);
   const missedUpdatesRef = useRef(false);
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const [retryCount, setRetryCount] = useState(0);
+  const [lastPrintMeta, setLastPrintMeta] = useState<{ at: string; by: string } | null>(null);
+
+  useEffect(() => {
+    const goOnline = () => setIsOnline(true);
+    const goOffline = () => setIsOnline(false);
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    return () => {
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+    };
+  }, []);
 
   // Dynamic page title
   useEffect(() => {
@@ -44,16 +60,20 @@ export default function PrintQueue() {
   const [activeTab, setActiveTab] = useState<'queue' | 'printed'>('queue');
   const isReprintRef = useRef(false);
 
-  // 1. Fetch ALL Active Pending Print Requests (spans dates so unprinted items never vanish at midnight)
+  // 1. Fetch Active Print Requests via React Query (Today only)
   const { data: prescriptions = [], isLoading, isFetching, refetch: refetchPrescriptions } = useQuery({
     queryKey: ['prescriptionsToPrint', clinic?.id],
     enabled: !!clinic?.id,
     queryFn: async () => {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
       const { data, error } = await supabase
         .from('prescriptions')
         .select('*, patients(*), visits(*) ')
         .eq('clinic_id', clinic?.id)
-        .eq('is_printed', false) // Pending queue across all dates
+        .eq('is_printed', false) // FOCUS ONLY on unprinted for less server load
+        .gte('created_at', today.toISOString())
         .order('created_at', { ascending: true }); // Process oldest first
       
       if (error) throw error;
@@ -122,7 +142,6 @@ export default function PrintQueue() {
 
   const [printData, setPrintData] = useState<any>(null);
   const [isTemplateReady, setIsTemplateReady] = useState(false);
-  const [pendingConfirmRx, setPendingConfirmRx] = useState<any>(null);
   const printedJobRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -132,7 +151,6 @@ export default function PrintQueue() {
     }
 
     const activeId = printData.id;
-    const currentRx = printData;
     let cancelled = false;
 
     const executePrint = async () => {
@@ -142,15 +160,14 @@ export default function PrintQueue() {
       await renderAndPrintPrescription('#print-queue-container .print-container');
       if (!cancelled) {
         if (isReprintRef.current) {
-          toast.success('Reprint dialog opened');
+          toast.success('Reprinted prescription');
           try {
             await supabase.rpc('log_prescription_reprint', { p_prescription_id: activeId });
           } catch {
-            // non-fatal if migration not yet applied
+            // non-fatal
           }
         } else {
-          // Do NOT auto-clear from queue until staff confirms print succeeded
-          setPendingConfirmRx(currentRx);
+          markPrinted(activeId);
         }
         setPrintData(null);
         setIsTemplateReady(false);
@@ -182,40 +199,21 @@ export default function PrintQueue() {
   }, [printData, isTemplateReady]);
 
   const markPrinted = async (id: string) => {
-    let ok = false;
-    let errMsg = '';
-
-    // Prefer narrow server-side RPC with audit logging
+    // Strictly use narrow server-side RPC (no broad direct table update fallback)
     const { data: rpcOk, error: rpcErr } = await supabase.rpc('mark_prescription_printed', {
       p_prescription_id: id,
     });
 
-    if (!rpcErr && rpcOk === true) {
-      ok = true;
-    } else if (rpcErr && (rpcErr.code === '42883' || rpcErr.message?.includes('does not exist'))) {
-      // Fallback if migration hasn't been applied yet
-      const { data, error } = await supabase
-        .from('prescriptions')
-        .update({ is_printed: true })
-        .eq('id', id)
-        .select('id');
-      if (error) {
-        errMsg = error.message;
-      } else if (data && data.length > 0) {
-        ok = true;
-      } else {
-        errMsg = 'Permission denied: Could not mark prescription as printed for this clinic.';
-      }
-    } else {
-      errMsg = rpcErr?.message || 'Permission denied: Could not mark prescription as printed.';
-    }
-
-    if (!ok) {
-      toast.error(`Failed to update: ${errMsg}`);
+    if (rpcErr || rpcOk !== true) {
+      const errMsg = rpcErr?.message || 'Permission denied: Could not confirm print for this clinic.';
+      toast.error(`Failed to confirm print: ${errMsg}`);
       queryClient.invalidateQueries({ queryKey: ['prescriptionsToPrint', clinic?.id] });
     } else {
       toast.success('Print confirmed & cleared from queue');
-      setPendingConfirmRx(null);
+      setLastPrintMeta({
+        at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        by: profile?.full_name || user?.email?.split('@')[0] || 'Staff',
+      });
       queryClient.setQueryData(['prescriptionsToPrint', clinic?.id], (old: any) => old?.filter((p: any) => p.id !== id));
       queryClient.invalidateQueries({ queryKey: ['prescriptionsToPrint', clinic?.id] });
       queryClient.invalidateQueries({ queryKey: ['printedPrescriptionsToday', clinic?.id] });
@@ -314,57 +312,6 @@ export default function PrintQueue() {
         />
       </PageBanner>
 
-      {/* Print Confirmation Banner (prevents cancelled prints from disappearing) */}
-      <AnimatePresence>
-        {pendingConfirmRx && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            className="mb-6 rounded-2xl border-2 border-amber-500/40 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md"
-          >
-            <div className="space-y-0.5">
-              <p className="text-sm font-black text-foreground flex items-center gap-2">
-                <Printer className="w-4 h-4 text-amber-600" />
-                Did "{(pendingConfirmRx.patients?.title ? pendingConfirmRx.patients.title + ' ' : '') + pendingConfirmRx.patients?.name}" print successfully?
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Confirm to clear from pending queue, or keep/retry if you cancelled the print dialog or paper jammed.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setPendingConfirmRx(null)}
-                className="font-bold"
-              >
-                Keep in Queue
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  const rx = pendingConfirmRx;
-                  setPendingConfirmRx(null);
-                  printPrescription(rx, false);
-                }}
-                className="font-bold gap-1.5"
-              >
-                <RefreshCw className="w-3.5 h-3.5" /> Retry Print
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => markPrinted(pendingConfirmRx.id)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-1.5"
-              >
-                <CheckCircle className="w-3.5 h-3.5" /> Confirm Printed
-              </Button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {/* Missed Updates Banner */}
       <AnimatePresence>
         {missedUpdates && (
@@ -417,6 +364,29 @@ export default function PrintQueue() {
           })()}
         </div>
       )}
+
+      {/* Print Station Status Bar */}
+      <div className="mb-5 rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className={cn(
+            "inline-flex items-center gap-1.5 font-bold px-2.5 py-0.5 rounded-full border",
+            isOnline
+              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25"
+              : "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/25"
+          )}>
+            <span className={cn("w-2 h-2 rounded-full", isOnline ? "bg-emerald-500 animate-pulse" : "bg-red-500")} />
+            Station {isOnline ? 'Ready (Online)' : 'Offline'}
+          </span>
+          {lastPrintMeta && (
+            <span className="text-muted-foreground font-medium">
+              Last confirmed: <strong className="text-foreground">{lastPrintMeta.at}</strong> by <strong className="text-foreground">{lastPrintMeta.by}</strong>
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-3 text-muted-foreground font-medium">
+          <span>Retries this session: <strong className="text-foreground">{retryCount}</strong></span>
+        </div>
+      </div>
 
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'queue' | 'printed')} className="space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">

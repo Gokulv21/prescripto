@@ -9,6 +9,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { motion, AnimatePresence } from 'framer-motion';
+import { getClinicLogoTargets } from '@/lib/clinicLogo';
 
 // Shared AudioContext singleton to prevent browser 6-instance Web Audio exhaustion over long clinic shifts
 let sharedAudioCtx: AudioContext | null = null;
@@ -307,7 +308,7 @@ export default function TVDisplay() {
               {channelStatus === 'error' ? 'Disconnected' : 'Reconnecting…'}
             </div>
           )}
-          {(clinicPhoto || clinic.photo_url) ? (
+          {(getClinicLogoTargets(clinic.id).tv && (clinicPhoto || clinic.photo_url)) ? (
             <div className="w-9 h-9 sm:w-11 sm:h-11 md:w-14 md:h-14 rounded-xl md:rounded-2xl overflow-hidden border-2 border-white/20 shadow-lg shadow-cyan-500/20 bg-slate-800 shrink-0">
               <img
                 src={clinicPhoto || clinic.photo_url}

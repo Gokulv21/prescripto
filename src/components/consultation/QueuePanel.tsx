@@ -23,6 +23,8 @@ export default function QueuePanel({
   onCallPatient,
 }: QueuePanelProps) {
   const [now, setNow] = React.useState(Date.now());
+  const [statusFilter, setStatusFilter] = React.useState<'all' | 'waiting' | 'in_consultation'>('all');
+  const [sortBy, setSortBy] = React.useState<'token' | 'wait' | 'priority'>('token');
 
   React.useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 15000);
@@ -98,13 +100,64 @@ export default function QueuePanel({
         </Button>
       </div>
 
+      <div className="px-3 py-2 border-b border-border/70 bg-muted/30 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1">
+          {(['all', 'waiting', 'in_consultation'] as const).map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={cn(
+                "px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors",
+                statusFilter === st
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-muted"
+              )}
+            >
+              {st === 'all' ? 'All' : st === 'waiting' ? 'Wait' : 'Active'}
+            </button>
+          ))}
+        </div>
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as 'token' | 'wait' | 'priority')}
+          aria-label="Sort patient queue"
+          className="h-7 rounded-lg border border-border bg-background px-2 text-[11px] font-semibold text-foreground"
+        >
+          <option value="token">Sort: Token #</option>
+          <option value="wait">Sort: Longest Wait</option>
+          <option value="priority">Sort: Alerts First</option>
+        </select>
+      </div>
+
       <div className="flex-1 overflow-auto p-2 space-y-1">
-        {queue.length === 0 ? (
-          <div className="text-center py-8 text-muted-foreground">
-            <p className="text-sm">No patients waiting in queue.</p>
-          </div>
-        ) : (
-          queue.map(visit => {
+        {(() => {
+          const filteredQueue = queue
+            .filter((v) => statusFilter === 'all' || v.status === statusFilter)
+            .slice()
+            .sort((a, b) => {
+              if (sortBy === 'priority') {
+                const aAlerts = checkVitalsAlerts(a);
+                const bAlerts = checkVitalsAlerts(b);
+                const aScore = aAlerts.some((x) => x.critical) ? 2 : aAlerts.length > 0 ? 1 : 0;
+                const bScore = bAlerts.some((x) => x.critical) ? 2 : bAlerts.length > 0 ? 1 : 0;
+                if (bScore !== aScore) return bScore - aScore;
+              }
+              if (sortBy === 'wait') {
+                return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+              }
+              return (a.token_number ?? 0) - (b.token_number ?? 0);
+            });
+
+          if (filteredQueue.length === 0) {
+            return (
+              <div className="text-center py-8 text-muted-foreground">
+                <p className="text-sm">No patients matching filter.</p>
+              </div>
+            );
+          }
+
+          return filteredQueue.map(visit => {
             const vitalsAlerts = checkVitalsAlerts(visit);
             return (
               <div
@@ -184,8 +237,8 @@ export default function QueuePanel({
                 )}
               </div>
             );
-          })
-        )}
+          });
+        })()}
       </div>
     </div>
   );

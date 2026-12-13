@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { format, formatDistanceToNow } from "date-fns";
 import { formatAge, formatPrescriptionAge, isDigitalSignatureEnabled } from '@/lib/utils';
 import prescriptionLogo from '@/assets/prescriptionLogo.png';
+import { getClinicLogoTargets } from '@/lib/clinicLogo';
 
 const EXPORT_W = 1240;
 const EXPORT_H = 1754;
@@ -585,7 +586,7 @@ const hasHandwritingInThisComponent = images.length > 0;
 // Branding mode resolution (both / logo_only / watermark_only / none)
 const effectiveBrandingOption = propBrandingOption || (targetClinicId ? (localStorage.getItem(`prescripto_clinic_branding_option_${targetClinicId}`) as any) : 'both') || 'both';
 const effectiveWatermark = (effectiveBrandingOption === 'both' || effectiveBrandingOption === 'watermark_only') ? watermarkUrl : null;
-const effectiveLogo = (effectiveBrandingOption === 'both' || effectiveBrandingOption === 'logo_only') ? clinicLogoUrl : null;
+const effectiveLogo = ((effectiveBrandingOption === 'both' || effectiveBrandingOption === 'logo_only') && getClinicLogoTargets(targetClinicId).prescription) ? clinicLogoUrl : null;
 const effectiveHeaderMode = (effectiveBrandingOption === 'watermark_only' || effectiveBrandingOption === 'none') ? 'name' : headerMode;
 
 // Normalize text content

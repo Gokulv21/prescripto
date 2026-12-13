@@ -91,34 +91,7 @@ serve(async (req) => {
       )
     }
 
-    // 3. Rate Limit Enforcement: Max 1 password reset per account every 30 days (1 month)
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
-    const { data: recentResets } = await adminClient
-      .from('password_reset_requests')
-      .select('id, updated_at')
-      .eq('user_id', userId)
-      .eq('status', 'approved')
-      .gte('updated_at', thirtyDaysAgo)
-      .limit(1)
-
-    // Check rate_limits table bucket for this account
-    const { data: allowedRate } = await adminClient.rpc('check_rate_limit', {
-      p_identifier: `pwd_reset_${userId}`,
-      p_bucket: 'password-reset-account',
-      p_max_requests: 1,
-      p_interval_seconds: 30 * 24 * 3600 // 30 days in seconds
-    })
-
-    if ((recentResets && recentResets.length > 0) || allowedRate === false) {
-      return new Response(
-        JSON.stringify({ 
-          error: 'Security Policy: Password can only be reset once every 30 days for this account.' 
-        }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 429 }
-      )
-    }
-    
-    // 4. Validate clinic & role authorization: caller MUST be superadmin, clinic owner, or admin in the same clinic
+    // 3. Validate clinic & role authorization FIRST (before rate limit, so unauthorized callers cannot exhaust rate-limit buckets)
     const { data: adminProfile } = await adminClient
       .from('profiles')
       .select('clinic_id, is_superadmin, role')
@@ -175,7 +148,14 @@ serve(async (req) => {
       )
     }
 
-    // 4b. Validate requestId if provided (must belong to target user and not be rejected)
+    // 3b. Require a valid password_reset_requests row for non-superadmin resets
+    if (!isSuper && !requestId) {
+      return new Response(
+        JSON.stringify({ error: 'Forbidden: A valid password reset request ID is required.' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+      )
+    }
+
     if (requestId) {
       const { data: reqRow, error: reqErr } = await adminClient
         .from('password_reset_requests')
@@ -189,6 +169,32 @@ serve(async (req) => {
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
         )
       }
+    }
+
+    // 4. Rate Limit Enforcement (after authorization): Max 1 password reset per account every 30 days
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
+    const { data: recentResets } = await adminClient
+      .from('password_reset_requests')
+      .select('id, updated_at')
+      .eq('user_id', userId)
+      .eq('status', 'approved')
+      .gte('updated_at', thirtyDaysAgo)
+      .limit(1)
+
+    const { data: allowedRate } = await adminClient.rpc('check_rate_limit', {
+      p_identifier: `pwd_reset_${userId}`,
+      p_bucket: 'password-reset-account',
+      p_max_requests: 1,
+      p_interval_seconds: 30 * 24 * 3600 // 30 days in seconds
+    })
+
+    if ((recentResets && recentResets.length > 0) || allowedRate === false) {
+      return new Response(
+        JSON.stringify({ 
+          error: 'Security Policy: Password can only be reset once every 30 days for this account.' 
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 429 }
+      )
     }
 
     // 5. Update password via Supabase Admin SDK
