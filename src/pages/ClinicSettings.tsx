@@ -24,6 +24,8 @@ import {
   setClinicLogoTargets,
   validateLogoFile,
   validateExistingLogoUrl,
+  validateWatermarkFile,
+  validateExistingWatermarkUrl,
   type ClinicLogoTargets,
 } from '@/lib/clinicLogo';
 import {
@@ -215,7 +217,22 @@ export default function ClinicSettings() {
         const watermarkFile = list?.find(f => f.name.startsWith('clinic-watermark'));
         if (watermarkFile) {
           const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(`${clinic.id}/${watermarkFile.name}`);
-          setWatermarkUrl(`${publicUrl}?t=${Date.now()}`);
+          const freshWmUrl = `${publicUrl}?t=${Date.now()}`;
+          const isPngWm = watermarkFile.name.toLowerCase().endsWith('.png');
+          const wmCheck = isPngWm
+            ? await validateExistingWatermarkUrl(freshWmUrl)
+            : { valid: false, reason: 'Existing watermark is not a PNG file.' };
+
+          if (!wmCheck.valid) {
+            await supabase.storage.from('avatars').remove([`${clinic.id}/${watermarkFile.name}`]);
+            localStorage.removeItem(`prescripto_clinic_watermark_${clinic.id}`);
+            setWatermarkUrl(null);
+            if (isClinicOwner) {
+              toast.error(`Existing watermark deleted: ${wmCheck.reason}`, { duration: 6000 });
+            }
+          } else {
+            setWatermarkUrl(freshWmUrl);
+          }
         }
       } catch (err) {
         console.warn('Storage check notice:', err);
@@ -271,7 +288,7 @@ export default function ClinicSettings() {
     }
   };
 
-  // Handle Watermark Upload
+  // Handle Watermark Upload (strictly 128px–1024px Transparent PNG)
   const handleWatermarkUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!isClinicOwner) {
       toast.error('Only the Clinic Owner can update watermark.');
@@ -282,12 +299,25 @@ export default function ClinicSettings() {
 
     setWatermarkUploading(true);
     try {
-      const ext = file.name.split('.').pop() || 'png';
-      const filePath = `${clinic.id}/clinic-watermark.${ext}`;
+      const validation = await validateWatermarkFile(file);
+      if (!validation.valid) {
+        toast.error(validation.reason || 'Invalid watermark file.', { duration: 6000 });
+        return;
+      }
+
+      const { data: existingList } = await supabase.storage.from('avatars').list(clinic.id);
+      const oldFiles = (existingList || [])
+        .filter((f) => f.name.startsWith('clinic-watermark') && f.name !== 'clinic-watermark.png')
+        .map((f) => `${clinic.id}/${f.name}`);
+      if (oldFiles.length > 0) {
+        await supabase.storage.from('avatars').remove(oldFiles);
+      }
+
+      const filePath = `${clinic.id}/clinic-watermark.png`;
 
       const { error: uploadError } = await supabase.storage
         .from('avatars')
-        .upload(filePath, file, { contentType: file.type, upsert: true });
+        .upload(filePath, file, { contentType: 'image/png', upsert: true });
 
       if (uploadError) throw uploadError;
 
@@ -295,7 +325,7 @@ export default function ClinicSettings() {
       const finalUrl = `${publicUrl}?t=${Date.now()}`;
       setWatermarkUrl(finalUrl);
       localStorage.setItem(`prescripto_clinic_watermark_${clinic.id}`, finalUrl);
-      toast.success('Watermark uploaded successfully!');
+      toast.success('Transparent PNG watermark uploaded!');
       refreshAuth().catch(() => {});
     } catch (err: any) {
       toast.error(err.message || 'Failed to upload watermark');
@@ -940,13 +970,18 @@ export default function ClinicSettings() {
                         <div className="text-center text-slate-400 text-xs">No Watermark Uploaded</div>
                       )}
                     </div>
+                    <div className="rounded-xl border border-blue-200/70 dark:border-blue-900/50 bg-blue-50/50 dark:bg-blue-950/20 p-2.5">
+                      <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 leading-snug">
+                        Best size: <strong>512 × 512 px</strong> (min 128px, max 1024px) · Upload a <strong>Transparent PNG</strong> (no white/solid background) so it renders cleanly behind prescriptions.
+                      </p>
+                    </div>
                   </div>
 
                   <div className="flex gap-2">
                     <input
                       ref={watermarkFileInputRef}
                       type="file"
-                      accept="image/*"
+                      accept="image/png"
                       onChange={handleWatermarkUpload}
                       disabled={!isClinicOwner || watermarkUploading}
                       className="hidden"

@@ -59,7 +59,14 @@ export interface LogoValidationResult {
   reason?: string;
 }
 
-function analyzeImageBlob(blob: Blob): Promise<LogoValidationResult> {
+function analyzeImageBlob(
+  blob: Blob,
+  opts: { minSize?: number; maxSize?: number; label?: string } = {}
+): Promise<LogoValidationResult> {
+  const minSize = opts.minSize ?? 64;
+  const maxSize = opts.maxSize ?? 512;
+  const label = opts.label ?? 'Logo';
+
   return new Promise((resolve) => {
     const objectUrl = URL.createObjectURL(blob);
     const img = new Image();
@@ -69,17 +76,17 @@ function analyzeImageBlob(blob: Blob): Promise<LogoValidationResult> {
         const h = img.naturalHeight;
         URL.revokeObjectURL(objectUrl);
 
-        if (w < 64 || h < 64) {
+        if (w < minSize || h < minSize) {
           resolve({
             valid: false,
-            reason: `Logo is too small (${w}×${h}px). Minimum 64×64px, recommended 512×512px transparent PNG.`,
+            reason: `${label} is too small (${w}×${h}px). Minimum ${minSize}×${minSize}px, recommended 512×512px transparent PNG.`,
           });
           return;
         }
-        if (w > 512 || h > 512) {
+        if (w > maxSize || h > maxSize) {
           resolve({
             valid: false,
-            reason: `Logo exceeds 512×512px (${w}×${h}px). Please resize to 512×512px or smaller.`,
+            reason: `${label} exceeds ${maxSize}×${maxSize}px (${w}×${h}px). Please resize to ${maxSize}×${maxSize}px or smaller.`,
           });
           return;
         }
@@ -96,7 +103,6 @@ function analyzeImageBlob(blob: Blob): Promise<LogoValidationResult> {
         const data = ctx.getImageData(0, 0, w, h).data;
 
         let transparentPixels = 0;
-        // Sample pixels across image (every pixel for <=512x512 is <=262k, very fast)
         for (let i = 3; i < data.length; i += 4) {
           if (data[i] < 245) {
             transparentPixels++;
@@ -107,7 +113,7 @@ function analyzeImageBlob(blob: Blob): Promise<LogoValidationResult> {
         if (transparentPixels < 10) {
           resolve({
             valid: false,
-            reason: 'Solid background detected (not transparent). Please upload a PNG with a transparent background.',
+            reason: `${label} has a solid background (not transparent). Please upload a PNG with a transparent background.`,
           });
           return;
         }
@@ -126,18 +132,24 @@ function analyzeImageBlob(blob: Blob): Promise<LogoValidationResult> {
   });
 }
 
-export async function validateLogoFile(file: File): Promise<LogoValidationResult> {
+async function validatePngFile(
+  file: File,
+  opts: { minSize: number; maxSize: number; label: string }
+): Promise<LogoValidationResult> {
   const isPng = file.type === 'image/png' || file.name.toLowerCase().endsWith('.png');
   if (!isPng) {
     return {
       valid: false,
-      reason: 'Only PNG (.png) files with a transparent background are accepted (JPG/WebP rejected).',
+      reason: `Only PNG (.png) files with a transparent background are accepted for ${opts.label} (JPG/WebP rejected).`,
     };
   }
-  return analyzeImageBlob(file);
+  return analyzeImageBlob(file, opts);
 }
 
-export async function validateExistingLogoUrl(url: string): Promise<LogoValidationResult> {
+async function validateExistingPngUrl(
+  url: string,
+  opts: { minSize: number; maxSize: number; label: string }
+): Promise<LogoValidationResult> {
   try {
     const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) return { valid: true };
@@ -145,11 +157,23 @@ export async function validateExistingLogoUrl(url: string): Promise<LogoValidati
     if (blob.type && blob.type !== 'image/png') {
       return {
         valid: false,
-        reason: 'Existing logo is not a PNG file. Please upload a 512×512px transparent PNG.',
+        reason: `Existing ${opts.label} is not a PNG file. Please upload a 512×512px transparent PNG.`,
       };
     }
-    return analyzeImageBlob(blob);
+    return analyzeImageBlob(blob, opts);
   } catch {
     return { valid: true };
   }
 }
+
+export const validateLogoFile = (file: File) =>
+  validatePngFile(file, { minSize: 64, maxSize: 512, label: 'Logo' });
+
+export const validateExistingLogoUrl = (url: string) =>
+  validateExistingPngUrl(url, { minSize: 64, maxSize: 512, label: 'Logo' });
+
+export const validateWatermarkFile = (file: File) =>
+  validatePngFile(file, { minSize: 128, maxSize: 1024, label: 'Watermark Crest' });
+
+export const validateExistingWatermarkUrl = (url: string) =>
+  validateExistingPngUrl(url, { minSize: 128, maxSize: 1024, label: 'Watermark Crest' });
