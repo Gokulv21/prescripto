@@ -172,7 +172,23 @@ export default function Billing() {
       <PageBanner
         title="Billing &amp; Shift Desk (Beta)"
         description="Owner-controlled OPD consultation, procedure, and medicine billing with instant receipt printing."
-      />
+      >
+        <div className="w-36 sm:w-48 shrink-0" aria-hidden="true">
+          <svg viewBox="0 0 190 130" className="w-full h-auto overflow-visible">
+            <circle cx="104" cy="64" r="56" fill="hsl(var(--primary) / 0.08)" />
+            <rect x="76" y="10" width="72" height="102" rx="13" fill="hsl(var(--card))" stroke="hsl(var(--border))" strokeWidth="2" />
+            <path d="M91 29h42" stroke="hsl(var(--primary))" strokeWidth="4" strokeLinecap="round" />
+            <path d="M91 44h30M91 55h38M91 66h25" stroke="hsl(var(--muted-foreground) / 0.45)" strokeWidth="4" strokeLinecap="round" />
+            <rect x="89" y="80" width="27" height="17" rx="5" fill="hsl(var(--primary) / 0.14)" />
+            <path d="m97 88 4 4 8-9" fill="none" stroke="hsl(var(--primary))" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+            <rect x="14" y="59" width="74" height="45" rx="11" fill="hsl(var(--secondary))" stroke="hsl(var(--border))" strokeWidth="2" />
+            <path d="M27 73h35M27 83h20" stroke="hsl(var(--muted-foreground) / 0.55)" strokeWidth="3" strokeLinecap="round" />
+            <circle cx="145" cy="83" r="24" fill="hsl(var(--primary))" />
+            <circle cx="145" cy="83" r="17" fill="none" stroke="white" strokeOpacity="0.8" strokeWidth="1.5" />
+            <text x="145" y="90" textAnchor="middle" fill="white" fontSize="22" fontWeight="800" fontFamily="sans-serif">₹</text>
+          </svg>
+        </div>
+      </PageBanner>
 
       {schemaMissing ? (
         <Card className="rounded-3xl border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20 p-6">

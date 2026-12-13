@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useRef, useDeferredValue } from 'react';
+import { useState, useEffect, useRef, useDeferredValue } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
 import { useParams, useOutletContext, useNavigate } from 'react-router-dom';
@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { 
   Building2, Camera, Trash2, Loader2, Sparkles, Sliders, Stamp, 
-  FileText, Check, Palette, Eye, ArrowRight, ShieldCheck, Lock, Info, LayoutTemplate,
+  FileText, Check, Palette, Pipette, Eye, ArrowRight, ShieldCheck, Lock, Info, LayoutTemplate,
   CheckCircle2, Stethoscope, ExternalLink, Settings, Shield, ChevronRight, Sun, Moon, Monitor, Wrench, Receipt
 } from 'lucide-react';
 import BillingSettingsTab from '@/components/billing/BillingSettingsTab';
@@ -33,7 +33,7 @@ import {
   DialogDescription, DialogFooter
 } from '@/components/ui/dialog';
 import settingsImg from '@/assets/Settings.png';
-import { useTheme, ACCENT_OPTIONS, AccentColor } from '@/components/ThemeProvider';
+import { useTheme, ACCENT_OPTIONS, AccentColor, hexToRgb, rgbToHex } from '@/components/ThemeProvider';
 
 const TEMPLATE_PRESETS = [
   {
@@ -79,6 +79,18 @@ export default function ClinicSettings() {
 
   // Device theme & appearance state
   const { theme, setTheme, accent, setAccent, customColor, setCustomColor } = useTheme();
+  const currentRgb = hexToRgb(customColor || '#2563eb');
+
+  const updateRgbChannel = (channel: 'r' | 'g' | 'b', rawValue: string) => {
+    const parsed = Number.parseInt(rawValue, 10);
+    const channelValue = Number.isFinite(parsed) ? Math.max(0, Math.min(255, parsed)) : 0;
+    setCustomColor(rgbToHex(
+      channel === 'r' ? channelValue : currentRgb.r,
+      channel === 'g' ? channelValue : currentRgb.g,
+      channel === 'b' ? channelValue : currentRgb.b,
+    ));
+    setAccent('custom');
+  };
 
   // Sub-Navigation Tabs: dedicated clinic, billing, & device settings sections
   const [activeTab, setActiveTab] = useState<'clinic_info' | 'clinic_branding' | 'prescriptions' | 'billing' | 'themes'>('clinic_info');
@@ -1234,11 +1246,12 @@ export default function ClinicSettings() {
                   {/* Custom Color Wheel & Hex Picker */}
                   <div className="pt-2">
                     <div className={cn(
-                      "p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4",
+                      "p-4 rounded-2xl border transition-all flex flex-col gap-4",
                       accent === 'custom'
                         ? "border-primary/50 bg-primary/5 dark:bg-primary/10 ring-2 ring-primary/20"
                         : "border-slate-200 dark:border-slate-800 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl"
                     )}>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="flex items-center gap-3.5">
                         <div 
                           className="relative w-12 h-12 rounded-2xl shadow-md border-2 border-white dark:border-slate-800 overflow-hidden cursor-pointer shrink-0 transition-transform hover:scale-105 active:scale-95 group" 
@@ -1302,6 +1315,36 @@ export default function ClinicSettings() {
                         >
                           {accent === 'custom' ? 'Applied' : 'Apply'}
                         </Button>
+                      </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2.5 border-t border-border/60 pt-3">
+                        <div className="flex items-center gap-1.5 mr-1">
+                          <Pipette className="w-4 h-4" style={{ color: customColor || '#2563eb' }} />
+                          <span className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">RGB</span>
+                        </div>
+                        {([
+                          { channel: 'r', label: 'R' },
+                          { channel: 'g', label: 'G' },
+                          { channel: 'b', label: 'B' },
+                        ] as const).map(({ channel, label }) => (
+                          <label key={channel} className="flex items-center gap-1.5 text-[10px] font-bold text-muted-foreground">
+                            {label}
+                            <input
+                              type="number"
+                              min={0}
+                              max={255}
+                              step={1}
+                              value={currentRgb[channel]}
+                              aria-label={`${label} color value`}
+                              onChange={(e) => updateRgbChannel(channel, e.target.value)}
+                              className="w-16 rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-mono font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                            />
+                          </label>
+                        ))}
+                        <span className="text-[10px] font-mono text-muted-foreground sm:ml-auto">
+                          rgb({currentRgb.r}, {currentRgb.g}, {currentRgb.b})
+                        </span>
                       </div>
                     </div>
                   </div>

@@ -28,6 +28,7 @@ import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
     PieChart as RePieChart, Pie, Cell, LineChart, Line, AreaChart, Area, Legend
 } from 'recharts';
+import { CustomTooltip } from '@/components/AnalyticsComponents';
 import SignaturePad from '@/components/SignaturePad';
 import { useTheme, ACCENT_OPTIONS, AccentColor, hexToRgb, rgbToHex } from '@/components/ThemeProvider';
 import {
@@ -1550,16 +1551,14 @@ export default function DoctorProfile() {
                                                 <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
                                             </linearGradient>
                                         </defs>
-                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
                                         <XAxis
                                             dataKey="date"
                                             axisLine={false}
                                             tickLine={false}
-                                            tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 800 }}
+                                            tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 10, fontWeight: 800 }}
                                         />
-                                        <Tooltip
-                                            contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 25px rgba(0,0,0,0.1)', fontWeight: 'bold' }}
-                                        />
+                                        <Tooltip content={<CustomTooltip />} />
                                         <Area type="monotone" dataKey="count" stroke="#10b981" strokeWidth={3.5} fillOpacity={1} fill="url(#colorCount)" />
                                     </AreaChart>
                                 </ResponsiveContainer>
@@ -1583,22 +1582,21 @@ export default function DoctorProfile() {
                             <div className="h-[300px] md:h-[400px] w-full">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart data={stats.weeklyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f8fafc" />
+                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
                                         <XAxis
                                             dataKey="date"
                                             axisLine={false}
                                             tickLine={false}
-                                            tick={{ fill: '#64748b', fontSize: 12, fontWeight: 700 }}
+                                            tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12, fontWeight: 700 }}
                                         />
                                         <YAxis
                                             axisLine={false}
                                             tickLine={false}
-                                            tick={{ fill: '#94a3b8', fontSize: 10 }}
+                                            tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 10 }}
                                         />
                                         <Tooltip
-                                            cursor={{ fill: '#f1f5f9', radius: 8 }}
-                                            contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 30px rgba(0,0,0,0.1)' }}
-                                            labelStyle={{ fontWeight: 800 }}
+                                            cursor={{ fill: 'hsl(var(--muted))', fillOpacity: 0.65, radius: 8 }}
+                                            content={<CustomTooltip />}
                                         />
                                         <Bar dataKey="count" fill="#10b981" radius={[6, 6, 0, 0]} barSize={40} />
                                     </BarChart>
@@ -1640,10 +1638,7 @@ export default function DoctorProfile() {
                                                                     <Cell key={`cell-${index}`} fill={entry.color} />
                                                                 ))}
                                                             </Pie>
-                                                            <Tooltip
-                                                                contentStyle={{ borderRadius: '1rem', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
-                                                                itemStyle={{ fontWeight: 'bold' }}
-                                                            />
+                                                            <Tooltip content={<CustomTooltip />} />
                                                         </RePieChart>
                                                     </ResponsiveContainer>
                                                     <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
