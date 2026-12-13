@@ -131,6 +131,7 @@ export function useConsultation(clinic: any) {
       prescriptionPaths,
       isWritingMode,
       lastInputWay,
+      userId: user?.id || null,
       timestamp: Date.now()
     };
 
@@ -212,12 +213,24 @@ export function useConsultation(clinic: any) {
       .limit(10);
     setHistory(historyRes || []);
 
-    // Load draft
+    // Load draft (with 24h TTL expiry & user ownership check)
     let restoredDraft = null;
     const savedDraft = localStorage.getItem(`draft_${visit.id}`);
-    let localDraft = null;
+    let localDraft: any = null;
     if (savedDraft) {
-      try { localDraft = JSON.parse(savedDraft); } catch {}
+      try {
+        const parsed = JSON.parse(savedDraft);
+        const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
+        const isExpired = !parsed?.timestamp || (Date.now() - parsed.timestamp > DRAFT_TTL_MS);
+        const isDifferentUser = Boolean(parsed?.userId && user?.id && parsed.userId !== user.id);
+        if (isExpired || isDifferentUser) {
+          localStorage.removeItem(`draft_${visit.id}`);
+        } else {
+          localDraft = parsed;
+        }
+      } catch {
+        localStorage.removeItem(`draft_${visit.id}`);
+      }
     }
 
     if (visit.draft_data) {

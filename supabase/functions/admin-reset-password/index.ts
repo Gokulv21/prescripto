@@ -118,10 +118,10 @@ serve(async (req) => {
       )
     }
     
-    // 4. Validate clinic authorization (target user and caller must belong to the same clinic, or caller is superadmin)
-    const { data: adminProfile } = await supabaseClient
+    // 4. Validate clinic & role authorization: caller MUST be superadmin, clinic owner, or admin in the same clinic
+    const { data: adminProfile } = await adminClient
       .from('profiles')
-      .select('clinic_id, is_superadmin')
+      .select('clinic_id, is_superadmin, role')
       .eq('user_id', user.id)
       .single()
 
@@ -138,14 +138,57 @@ serve(async (req) => {
       )
     }
 
-    const isSameClinic = adminProfile.clinic_id && adminProfile.clinic_id === targetProfile.clinic_id
     const isSuper = adminProfile.is_superadmin === true
+    const isSameClinic = Boolean(adminProfile.clinic_id && adminProfile.clinic_id === targetProfile.clinic_id)
 
-    if (!isSameClinic && !isSuper) {
+    let isAuthorizedRole = isSuper || ['owner', 'admin', 'superadmin'].includes(String(adminProfile.role || '').toLowerCase())
+
+    if (!isAuthorizedRole && targetProfile.clinic_id) {
+      const { data: clinicRow } = await adminClient
+        .from('clinics')
+        .select('owner_id')
+        .eq('id', targetProfile.clinic_id)
+        .maybeSingle()
+
+      if (clinicRow?.owner_id === user.id) {
+        isAuthorizedRole = true
+      }
+    }
+
+    if (!isAuthorizedRole) {
+      const { data: userRoleRow } = await adminClient
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', user.id)
+        .in('role', ['owner', 'admin', 'superadmin'])
+        .maybeSingle()
+
+      if (userRoleRow) {
+        isAuthorizedRole = true
+      }
+    }
+
+    if (!isAuthorizedRole || (!isSameClinic && !isSuper)) {
       return new Response(
-        JSON.stringify({ error: 'Forbidden: You do not have permission to reset passwords for this clinic account.' }),
+        JSON.stringify({ error: 'Forbidden: Only clinic owners or administrators may reset passwords for their clinic.' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
       )
+    }
+
+    // 4b. Validate requestId if provided (must belong to target user and not be rejected)
+    if (requestId) {
+      const { data: reqRow, error: reqErr } = await adminClient
+        .from('password_reset_requests')
+        .select('id, user_id, status')
+        .eq('id', requestId)
+        .maybeSingle()
+
+      if (reqErr || !reqRow || reqRow.user_id !== userId || reqRow.status === 'rejected') {
+        return new Response(
+          JSON.stringify({ error: 'Invalid or mismatched password reset request.' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+        )
+      }
     }
 
     // 5. Update password via Supabase Admin SDK
@@ -162,7 +205,7 @@ serve(async (req) => {
       )
     }
 
-    // 6. Mark request as approved if requestId was provided
+    // 6. Mark request as approved if requestId was provided & record audit trail
     if (requestId) {
       await adminClient
         .from('password_reset_requests')
@@ -171,6 +214,19 @@ serve(async (req) => {
           updated_at: new Date().toISOString()
         })
         .eq('id', requestId)
+    }
+
+    try {
+      await adminClient.from('clinic_audit_logs').insert({
+        clinic_id: targetProfile.clinic_id,
+        actor_id: user.id,
+        action: 'password_reset',
+        entity_type: 'user',
+        entity_id: userId,
+        metadata: { request_id: requestId || null }
+      })
+    } catch {
+      // Non-fatal if audit table not yet migrated
     }
 
     return new Response(

@@ -44,20 +44,16 @@ export default function PrintQueue() {
   const [activeTab, setActiveTab] = useState<'queue' | 'printed'>('queue');
   const isReprintRef = useRef(false);
 
-  // 1. Fetch Active Print Requests via React Query
+  // 1. Fetch ALL Active Pending Print Requests (spans dates so unprinted items never vanish at midnight)
   const { data: prescriptions = [], isLoading, isFetching, refetch: refetchPrescriptions } = useQuery({
     queryKey: ['prescriptionsToPrint', clinic?.id],
     enabled: !!clinic?.id,
     queryFn: async () => {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
       const { data, error } = await supabase
         .from('prescriptions')
         .select('*, patients(*), visits(*) ')
         .eq('clinic_id', clinic?.id)
-        .eq('is_printed', false) // FOCUS ONLY on unprinted for less server load
-        .gte('created_at', today.toISOString())
+        .eq('is_printed', false) // Pending queue across all dates
         .order('created_at', { ascending: true }); // Process oldest first
       
       if (error) throw error;
@@ -126,6 +122,7 @@ export default function PrintQueue() {
 
   const [printData, setPrintData] = useState<any>(null);
   const [isTemplateReady, setIsTemplateReady] = useState(false);
+  const [pendingConfirmRx, setPendingConfirmRx] = useState<any>(null);
   const printedJobRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -135,6 +132,7 @@ export default function PrintQueue() {
     }
 
     const activeId = printData.id;
+    const currentRx = printData;
     let cancelled = false;
 
     const executePrint = async () => {
@@ -144,9 +142,15 @@ export default function PrintQueue() {
       await renderAndPrintPrescription('#print-queue-container .print-container');
       if (!cancelled) {
         if (isReprintRef.current) {
-          toast.success('Reprinted prescription');
+          toast.success('Reprint dialog opened');
+          try {
+            await supabase.rpc('log_prescription_reprint', { p_prescription_id: activeId });
+          } catch {
+            // non-fatal if migration not yet applied
+          }
         } else {
-          markPrinted(activeId);
+          // Do NOT auto-clear from queue until staff confirms print succeeded
+          setPendingConfirmRx(currentRx);
         }
         setPrintData(null);
         setIsTemplateReady(false);
@@ -178,20 +182,40 @@ export default function PrintQueue() {
   }, [printData, isTemplateReady]);
 
   const markPrinted = async (id: string) => {
-    const { data, error } = await supabase
-      .from('prescriptions')
-      .update({ is_printed: true })
-      .eq('id', id)
-      .select('id');
+    let ok = false;
+    let errMsg = '';
 
-    if (error) {
-      toast.error(`Failed to update: ${error.message}`);
-    } else if (!data || data.length === 0) {
-      toast.error('Permission denied: Could not mark prescription as printed for this clinic.');
+    // Prefer narrow server-side RPC with audit logging
+    const { data: rpcOk, error: rpcErr } = await supabase.rpc('mark_prescription_printed', {
+      p_prescription_id: id,
+    });
+
+    if (!rpcErr && rpcOk === true) {
+      ok = true;
+    } else if (rpcErr && (rpcErr.code === '42883' || rpcErr.message?.includes('does not exist'))) {
+      // Fallback if migration hasn't been applied yet
+      const { data, error } = await supabase
+        .from('prescriptions')
+        .update({ is_printed: true })
+        .eq('id', id)
+        .select('id');
+      if (error) {
+        errMsg = error.message;
+      } else if (data && data.length > 0) {
+        ok = true;
+      } else {
+        errMsg = 'Permission denied: Could not mark prescription as printed for this clinic.';
+      }
+    } else {
+      errMsg = rpcErr?.message || 'Permission denied: Could not mark prescription as printed.';
+    }
+
+    if (!ok) {
+      toast.error(`Failed to update: ${errMsg}`);
       queryClient.invalidateQueries({ queryKey: ['prescriptionsToPrint', clinic?.id] });
     } else {
-      toast.success('Printed & Cleared');
-      // Optimistically remove from queue & refresh Printed Today list
+      toast.success('Print confirmed & cleared from queue');
+      setPendingConfirmRx(null);
       queryClient.setQueryData(['prescriptionsToPrint', clinic?.id], (old: any) => old?.filter((p: any) => p.id !== id));
       queryClient.invalidateQueries({ queryKey: ['prescriptionsToPrint', clinic?.id] });
       queryClient.invalidateQueries({ queryKey: ['printedPrescriptionsToday', clinic?.id] });
@@ -244,6 +268,11 @@ export default function PrintQueue() {
           <p className="text-xs sm:text-sm text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="inline-flex items-center gap-1.5 shrink-0">
               <Clock className="w-3.5 h-3.5" />
+              {new Date(rx.created_at).toDateString() !== new Date().toDateString() && (
+                <span className="font-semibold text-amber-600 dark:text-amber-400">
+                  {new Date(rx.created_at).toLocaleDateString([], { day: '2-digit', month: 'short' })} ·
+                </span>
+              )}
               {new Date(rx.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </span>
             {rx.diagnosis && <span className="text-muted-foreground/70 break-words">· {rx.diagnosis}</span>}
@@ -284,6 +313,57 @@ export default function PrintQueue() {
           className="h-24 sm:h-32 md:h-36 lg:h-40 w-auto object-contain select-none pointer-events-none drop-shadow-sm" 
         />
       </PageBanner>
+
+      {/* Print Confirmation Banner (prevents cancelled prints from disappearing) */}
+      <AnimatePresence>
+        {pendingConfirmRx && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="mb-6 rounded-2xl border-2 border-amber-500/40 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md"
+          >
+            <div className="space-y-0.5">
+              <p className="text-sm font-black text-foreground flex items-center gap-2">
+                <Printer className="w-4 h-4 text-amber-600" />
+                Did "{(pendingConfirmRx.patients?.title ? pendingConfirmRx.patients.title + ' ' : '') + pendingConfirmRx.patients?.name}" print successfully?
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Confirm to clear from pending queue, or keep/retry if you cancelled the print dialog or paper jammed.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setPendingConfirmRx(null)}
+                className="font-bold"
+              >
+                Keep in Queue
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const rx = pendingConfirmRx;
+                  setPendingConfirmRx(null);
+                  printPrescription(rx, false);
+                }}
+                className="font-bold gap-1.5"
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> Retry Print
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => markPrinted(pendingConfirmRx.id)}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-1.5"
+              >
+                <CheckCircle className="w-3.5 h-3.5" /> Confirm Printed
+              </Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Missed Updates Banner */}
       <AnimatePresence>

@@ -284,6 +284,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         sessionStorage.clear();
         localStorage.removeItem('supabase.auth.token');
+        // Clear clinical drafts & AI session data from shared workstations on sign-out
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && (k.startsWith('draft_') || k === 'active_consultation_id' || k.startsWith('prescripto_nova_'))) {
+            keysToRemove.push(k);
+          }
+        }
+        keysToRemove.forEach((k) => localStorage.removeItem(k));
       } catch {}
       setLoading(false);
     }

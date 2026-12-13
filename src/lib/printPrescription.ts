@@ -115,14 +115,15 @@ function waitForMetadataReady(container: Element, timeoutMs = 3500): Promise<voi
         // as long as #print-mount is not empty.
         window.print();
 
-        // ── 3. Delayed Cleanup ─────────────────────────────────────────
-        // Keep content in #print-mount for 30 minutes to support slow print dialog
-        // changes or re-printing directly from Chrome's print dialog.
+        // ── 3. Prompt PHI Cleanup ───────────────────────────────────────
+        // Purge cloned clinical content promptly after the print dialog closes
+        // so patient data never lingers in the DOM on shared workstations.
         const currentMount = printMount;
-        setTimeout(() => {
+        const purgeMount = () => {
             if (jobId === activePrintJobId && currentMount && currentMount.innerHTML !== '') {
-                console.log('[printPrescription] Purging stale print content.');
                 currentMount.innerHTML = '';
             }
-        }, 1800000); // 30 minutes
+        };
+        window.addEventListener('afterprint', purgeMount, { once: true });
+        setTimeout(purgeMount, 1500);
     }

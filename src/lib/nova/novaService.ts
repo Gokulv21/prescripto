@@ -38,11 +38,14 @@ export interface NovaContext {
 export type CopilotContext = NovaContext;
 
 /**
- * Gets the optional local-dev Gemini API key from build environment (never user-entered)
+ * Gets the optional local-dev Gemini API key from build environment (never used in production builds)
  */
 export function getGeminiApiKey(): string {
   if (typeof window !== 'undefined') {
     localStorage.removeItem('prescripto_gemini_api_key');
+  }
+  if (!import.meta.env.DEV) {
+    return '';
   }
   return (import.meta.env.VITE_GEMINI_API_KEY || '').trim();
 }
@@ -639,8 +642,8 @@ ${clinicContextText}`;
       geminiFailureReason = detail;
     }
   } catch (edgeCallErr: any) {
-    geminiFailureReason = edgeCallErr?.message || 'Unable to reach Nova AI service';
-    console.warn('Edge function nova fallback notice:', edgeCallErr);
+    geminiFailureReason = edgeCallErr?.message || 'Unable to reach ぴこ AI service';
+    console.warn('Edge function ぴこ AI fallback notice:', edgeCallErr);
   }
 
   // 5. Offline / API Outage Fallback (ONLY when Gemini did not respond)

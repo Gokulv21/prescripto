@@ -97,7 +97,7 @@ export const APP_MODULES: AppModuleInfo[] = [
 
 export const V14_FEATURES = [
   {
-    title: 'Nova Clinical AI Copilot',
+    title: 'ぴこ AI Clinical Copilot',
     description: 'Built-in clinical & operational assistant across the platform for quick records lookup, guidance, and analytics.',
   },
   {
