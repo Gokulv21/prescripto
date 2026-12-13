@@ -588,12 +588,7 @@ const hasHandwritingInThisComponent = images.length > 0;
 const effectiveBrandingOption = propBrandingOption || (targetClinicId ? (localStorage.getItem(`prescripto_clinic_branding_option_${targetClinicId}`) as any) : 'both') || 'both';
 const effectiveWatermark = (effectiveBrandingOption === 'both' || effectiveBrandingOption === 'watermark_only') ? watermarkUrl : null;
 const effectiveLogo = ((effectiveBrandingOption === 'both' || effectiveBrandingOption === 'logo_only') && getClinicLogoTargets(targetClinicId).prescription) ? clinicLogoUrl : null;
-const watermarkOpacity = (() => {
-  if (!targetClinicId || typeof window === 'undefined') return 0.12;
-  const raw = localStorage.getItem(`prescripto_clinic_watermark_opacity_${targetClinicId}`);
-  const parsed = raw ? parseFloat(raw) : NaN;
-  return Number.isFinite(parsed) ? Math.min(0.6, Math.max(0.03, parsed)) : 0.12;
-})();
+const watermarkOpacity = 0.07;
 const [patientQrUrl, setPatientQrUrl] = useState<string | null>(null);
 
 useEffect(() => {
@@ -732,14 +727,23 @@ return (
                         >
                             <img
                                 src={effectiveWatermark}
-                                alt="Prescription Watermark"
+                                alt=""
                                 draggable={false}
+                                onError={(e) => {
+                                    if (e.currentTarget.parentElement) {
+                                        e.currentTarget.parentElement.style.display = 'none';
+                                    }
+                                    setWatermarkUrl(null);
+                                    if (targetClinicId) {
+                                        localStorage.removeItem(`prescripto_clinic_watermark_${targetClinicId}`);
+                                    }
+                                }}
                                 style={{
                                     maxWidth: '65%',
                                     maxHeight: '65%',
                                     objectFit: 'contain',
                                     opacity: watermarkOpacity,
-                                    filter: 'grayscale(40%)',
+                                    filter: 'grayscale(50%)',
                                     pointerEvents: 'none',
                                     WebkitPrintColorAdjust: 'exact',
                                     printColorAdjust: 'exact',
