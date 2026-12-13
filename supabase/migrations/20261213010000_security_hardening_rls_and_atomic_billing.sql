@@ -169,6 +169,10 @@ $$;
 
 -- 4. Granular Billing RLS + Server-Side Validation
 DROP POLICY IF EXISTS "Clinic invoices isolation" ON public.clinic_invoices;
+DROP POLICY IF EXISTS "Clinic invoices read" ON public.clinic_invoices;
+DROP POLICY IF EXISTS "Clinic invoices insert" ON public.clinic_invoices;
+DROP POLICY IF EXISTS "Clinic invoices owner update" ON public.clinic_invoices;
+DROP POLICY IF EXISTS "Clinic invoices owner delete" ON public.clinic_invoices;
 
 CREATE POLICY "Clinic invoices read" ON public.clinic_invoices
   FOR SELECT TO authenticated
@@ -211,6 +215,10 @@ CREATE POLICY "Clinic invoices owner delete" ON public.clinic_invoices
   );
 
 DROP POLICY IF EXISTS "Clinic invoice items isolation" ON public.clinic_invoice_items;
+DROP POLICY IF EXISTS "Clinic invoice items read" ON public.clinic_invoice_items;
+DROP POLICY IF EXISTS "Clinic invoice items insert" ON public.clinic_invoice_items;
+DROP POLICY IF EXISTS "Clinic invoice items owner mutate" ON public.clinic_invoice_items;
+DROP POLICY IF EXISTS "Clinic invoice items owner delete" ON public.clinic_invoice_items;
 
 CREATE POLICY "Clinic invoice items read" ON public.clinic_invoice_items
   FOR SELECT TO authenticated

@@ -22,6 +22,7 @@ import {
 import { getStroke } from 'perfect-freehand';
 import { toast } from 'sonner';
 import { AlertTriangle } from 'lucide-react';
+import { validateSignatureFile } from '@/lib/clinicLogo';
 
 interface SignaturePadProps {
     onSave: (signature: string) => void;
@@ -33,13 +34,15 @@ export default function SignaturePad({ onSave, initialSignature, disabled = fals
     const [isDrawModalOpen, setIsDrawModalOpen] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         if (disabled) return;
         const file = e.target.files?.[0];
         if (!file) return;
 
-        if (!file.type.startsWith('image/')) {
-            toast.error('Please upload an image file');
+        const validation = await validateSignatureFile(file);
+        if (!validation.valid) {
+            toast.error(validation.reason || 'Invalid signature image.', { duration: 6000 });
+            if (fileInputRef.current) fileInputRef.current.value = '';
             return;
         }
 
@@ -47,9 +50,10 @@ export default function SignaturePad({ onSave, initialSignature, disabled = fals
         reader.onload = (event) => {
             const result = event.target?.result as string;
             onSave(result);
-            toast.success('Signature uploaded successfully');
+            toast.success('Transparent PNG signature uploaded!');
         };
         reader.readAsDataURL(file);
+        if (fileInputRef.current) fileInputRef.current.value = '';
     };
 
     return (
@@ -65,13 +69,14 @@ export default function SignaturePad({ onSave, initialSignature, disabled = fals
                     <div className="p-3 bg-slate-100 rounded-xl group-hover:bg-blue-100 transition-colors">
                         <Upload className="w-5 h-5 text-slate-500 group-hover:text-blue-600" />
                     </div>
-                    <span className="text-xs font-black uppercase tracking-widest text-slate-500 group-hover:text-blue-700">Upload Image</span>
+                    <span className="text-xs font-black uppercase tracking-widest text-slate-500 group-hover:text-blue-700">Upload PNG</span>
+                    <span className="text-[9px] font-semibold text-slate-400">Transparent · 64–800px</span>
                 </Button>
                 <input 
                     type="file" 
                     ref={fileInputRef} 
                     className="hidden" 
-                    accept="image/*" 
+                    accept="image/png" 
                     disabled={disabled}
                     onChange={handleFileUpload} 
                 />

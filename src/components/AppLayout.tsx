@@ -203,13 +203,20 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
   const DOCK_POS_KEY = 'prescripto_mobile_dock_pos';
 
+  const clampDockPos = (pos: { x: number; y: number }) => {
+    const maxUp = typeof window !== 'undefined' ? Math.max(180, window.innerHeight - 140) : 520;
+    const safeX = Number.isFinite(pos.x) ? Math.max(-80, Math.min(80, pos.x)) : 0;
+    const safeY = Number.isFinite(pos.y) ? Math.max(-maxUp, Math.min(0, pos.y)) : 0;
+    return { x: safeX, y: safeY };
+  };
+
   const [dockPos, setDockPos] = useState<{ x: number; y: number }>(() => {
     try {
       const saved = localStorage.getItem(DOCK_POS_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
-          return parsed;
+          return clampDockPos(parsed);
         }
       }
     } catch (e) {}
@@ -217,15 +224,6 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   });
 
   const [isDraggingDock, setIsDraggingDock] = useState(false);
-  const [isMobileScreen, setIsMobileScreen] = useState(() => typeof window !== 'undefined' ? window.innerWidth < 768 : false);
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobileScreen(window.innerWidth < 768);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
 
   const resetDockPosition = () => {
     setDockPos({ x: 0, y: 0 });
@@ -243,7 +241,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         transition={{ type: "spring", stiffness: 320, damping: 30 }}
         onMouseEnter={() => setIsSidebarExpanded(true)}
         onMouseLeave={() => setIsSidebarExpanded(false)}
-        className="hidden md:flex flex-col bg-white/60 dark:bg-slate-900/55 backdrop-blur-3xl saturate-200 sticky top-3 h-[calc(100vh-1.5rem)] my-3 ml-3 rounded-[28px] z-50 border border-white/70 dark:border-white/10 shadow-[0_12px_40px_-10px_rgba(15,23,42,0.12),inset_0_1px_0_0_rgba(255,255,255,0.85)] dark:shadow-[0_12px_40px_-10px_rgba(0,0,0,0.6),inset_0_1px_0_0_rgba(255,255,255,0.08)] select-none overflow-hidden"
+        className="hidden md:flex flex-col bg-white/70 dark:bg-slate-900/65 backdrop-blur-xl saturate-150 sticky top-3 h-[calc(100vh-1.5rem)] my-3 ml-3 rounded-[28px] z-50 border border-white/70 dark:border-white/10 shadow-[0_12px_40px_-10px_rgba(15,23,42,0.12),inset_0_1px_0_0_rgba(255,255,255,0.85)] dark:shadow-[0_12px_40px_-10px_rgba(0,0,0,0.6),inset_0_1px_0_0_rgba(255,255,255,0.08)] select-none overflow-hidden will-change-[width]"
       >
         <div
           className={cn(
@@ -412,7 +410,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       {/* ── Main Viewport (Clean & Compact) ── */}
       <main ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden relative h-screen">
         {/* ── Floating Liquid Glass Header ── */}
-        <header className="flex items-center justify-between gap-2 px-4 sm:px-6 py-2.5 mx-3 sm:mx-5 mt-3 rounded-2xl bg-white/65 dark:bg-slate-900/55 backdrop-blur-3xl saturate-200 border border-white/70 dark:border-white/10 shadow-[0_8px_30px_-8px_rgba(15,23,42,0.08),inset_0_1px_0_0_rgba(255,255,255,0.8)] dark:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.08)] sticky top-3 z-40">
+        <header className="flex items-center justify-between gap-2 px-4 sm:px-6 py-2.5 mx-3 sm:mx-5 mt-3 rounded-2xl bg-white/75 dark:bg-slate-900/65 backdrop-blur-xl saturate-150 border border-white/70 dark:border-white/10 shadow-[0_8px_30px_-8px_rgba(15,23,42,0.08),inset_0_1px_0_0_rgba(255,255,255,0.8)] dark:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.08)] sticky top-3 z-40">
           <div className="flex items-center gap-2 min-w-0">
             <div className="md:hidden w-8 h-8 rounded-xl bg-white dark:bg-slate-900 shadow-xs border border-slate-200/60 dark:border-slate-800 flex items-center justify-center overflow-hidden shrink-0">
               <img src={logo} className="w-6 h-6 object-contain" alt="Logo" />
@@ -504,12 +502,42 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </div>
       </main>
 
-      {/* ── Apple Liquid Glass Floating Dock (Mobile Only — Safe-Area Pinned for All Android/iOS) ── */}
-      <nav
+      {/* ── Apple Liquid Glass Draggable Floating Dock (Mobile Only — Safe-Area Pinned for All Android/iOS) ── */}
+      <motion.nav
         aria-label="Mobile Navigation"
-        style={{ transform: 'translate3d(-50%, 0, 0)' }}
-        className="md:hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-1/2 z-[60] grid grid-cols-5 items-center w-[94vw] max-w-[400px] min-h-[62px] h-auto py-1.5 px-1.5 rounded-[2.25rem] bg-white/90 dark:bg-slate-950/90 backdrop-blur-2xl border border-white/70 dark:border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.18)] select-none"
+        drag
+        dragMomentum={false}
+        dragElastic={0.06}
+        dragConstraints={{
+          left: -80,
+          right: 80,
+          top: typeof window !== 'undefined' ? -Math.max(180, window.innerHeight - 140) : -520,
+          bottom: 0
+        }}
+        initial={false}
+        animate={{ x: dockPos.x, y: dockPos.y }}
+        whileDrag={{ scale: 1.04, cursor: "grabbing" }}
+        onDragStart={() => setIsDraggingDock(true)}
+        onDragEnd={(_e, info) => {
+          setTimeout(() => setIsDraggingDock(false), 80);
+          const newPos = clampDockPos({
+            x: dockPos.x + info.offset.x,
+            y: dockPos.y + info.offset.y
+          });
+          setDockPos(newPos);
+          try {
+            localStorage.setItem(DOCK_POS_KEY, JSON.stringify(newPos));
+          } catch (e) {}
+        }}
+        className="md:!hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-0 right-0 mx-auto z-[60] grid grid-cols-5 items-center w-[94vw] max-w-[400px] min-h-[62px] h-auto py-1.5 px-1.5 rounded-[2.25rem] bg-white/90 dark:bg-slate-950/90 backdrop-blur-2xl border border-white/70 dark:border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.18)] select-none touch-none cursor-grab"
       >
+        {/* Drag Indicator Pill (Double-tap to reset center) */}
+        <div
+          onDoubleClick={resetDockPosition}
+          className="absolute -top-1 left-1/2 -translate-x-1/2 w-7 h-1 rounded-full bg-slate-300 dark:bg-slate-700 opacity-60 hover:opacity-100 transition-opacity"
+          title="Drag dock anywhere • Double-tap to reset position"
+        />
+
           {mobileCoreTabs.map((item) => {
             const fullPath = getFullPath(item.path);
             const isActive = location.pathname === fullPath || (item.path === '/' && location.pathname.endsWith('/dashboard'));
@@ -517,7 +545,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               <button
                 key={item.path}
                 type="button"
-                onClick={() => navigateTab(item.path)}
+                onClick={() => {
+                  if (!isDraggingDock) navigateTab(item.path);
+                }}
                 className="w-full min-w-0 flex flex-col items-center justify-center py-1 px-0.5 select-none active:scale-90 transition-transform relative"
               >
                 <div className={cn(
@@ -542,7 +572,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           {/* 5th Tab: Hamburger / All Modules Launcher (No Box, Instant) */}
           <button
             type="button"
-            onClick={() => setIsMobileMenuOpen(true)}
+            onClick={() => {
+              if (!isDraggingDock) setIsMobileMenuOpen(true);
+            }}
             className="w-full min-w-0 flex flex-col items-center justify-center py-1 px-0.5 select-none active:scale-90 transition-transform relative"
           >
             <div className={cn(
@@ -561,7 +593,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               <span className="w-1.5 h-1.5 rounded-full bg-primary mt-1 shadow-[0_0_6px_var(--accent-glow)] shrink-0" />
             )}
           </button>
-      </nav>
+      </motion.nav>
 
       {/* ── Apple-Inspired Modernized "All Modules" Launcher Sheet (Zero-Scroll Compact) ── */}
       <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>

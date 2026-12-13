@@ -177,3 +177,6 @@ export const validateWatermarkFile = (file: File) =>
 
 export const validateExistingWatermarkUrl = (url: string) =>
   validateExistingPngUrl(url, { minSize: 128, maxSize: 1024, label: 'Watermark Crest' });
+
+export const validateSignatureFile = (file: File) =>
+  validatePngFile(file, { minSize: 64, maxSize: 800, label: 'Signature' });

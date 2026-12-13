@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
@@ -225,7 +225,7 @@ export default function DoctorProfile() {
 
     async function fetchData() {
         if (!user?.id) return;
-        setLoading(true);
+        if (!profile) setLoading(true);
         try {
             // 1. Fetch Profile (use maybeSingle so new accounts without a stub never fail .single())
             const { data: profData } = await supabase

@@ -1,4 +1,4 @@
-﻿import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { useNavigate, useOutletContext } from "react-router-dom";
 import { useAuth } from '@/lib/auth';
 
@@ -542,9 +542,9 @@ export default function NurseEntry() {
         {step === 'patient' && (
             <div className="space-y-8">
                 {/* Search Header Interface */}
-                <div className="relative group" ref={searchContainerRef}>
+                <div className="relative group z-40" ref={searchContainerRef}>
                     <div className="absolute -inset-1 bg-gradient-to-r from-primary/20 to-sky-400/20 rounded-2xl blur opacity-25 group-hover:opacity-100 transition duration-1000 group-hover:duration-200 hidden sm:block"></div>
-                    <Card className="relative border-primary/10 shadow-xl overflow-visible">
+                    <Card className="relative z-40 border-primary/10 shadow-xl overflow-visible">
                         <CardContent className="p-3 sm:p-6">
                             <div className="flex flex-col md:flex-row gap-3 sm:gap-4 items-stretch md:items-center">
                                 <Button
@@ -585,7 +585,7 @@ export default function NurseEntry() {
                                         }}
                                     />
                                     {showSearch && searchQuery.trim().length >= 2 && (
-                                        <div className="absolute z-50 top-full left-0 right-0 mt-3 bg-card border border-border rounded-2xl shadow-2xl overflow-hidden max-h-[420px] overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
+                                        <div className="absolute z-[100] top-full left-0 right-0 mt-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-border rounded-2xl shadow-2xl overflow-hidden max-h-[420px] overflow-y-auto">
                                             {isSearching && searchResults.length === 0 ? (
                                                 <div className="p-8 text-center space-y-3">
                                                     <Loader2 className="w-6 h-6 text-primary animate-spin mx-auto" />
