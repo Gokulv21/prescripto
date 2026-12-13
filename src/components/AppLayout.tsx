@@ -235,7 +235,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen flex skynex-mesh-bg font-jakarta-sans relative overflow-x-hidden">
+    <div className="min-h-screen flex skynex-mesh-bg font-jakarta-sans relative overflow-x-clip">
       {/* ── Desktop Floating Liquid Glass Sidebar ── */}
       <motion.aside
         initial={false}
@@ -504,51 +504,20 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </div>
       </main>
 
-      {/* ── Apple VisionOS / iOS 18 Draggable Floating Glass Dock (Mobile Only) ── */}
-      {isMobileScreen && (
-        <motion.nav
-          drag
-          dragMomentum={false}
-          dragElastic={0.06}
-          dragConstraints={{
-            left: -140,
-            right: 140,
-            top: -window.innerHeight + 120,
-            bottom: 10
-          }}
-          initial={false}
-          animate={{ x: dockPos.x, y: dockPos.y }}
-          whileDrag={{ scale: 1.05, cursor: "grabbing" }}
-          onDragStart={() => setIsDraggingDock(true)}
-          onDragEnd={(_e, info) => {
-            setTimeout(() => setIsDraggingDock(false), 80);
-            const newPos = {
-              x: dockPos.x + info.offset.x,
-              y: dockPos.y + info.offset.y
-            };
-            setDockPos(newPos);
-            try {
-              localStorage.setItem(DOCK_POS_KEY, JSON.stringify(newPos));
-            } catch (e) {}
-          }}
-          className="md:!hidden fixed bottom-4 inset-x-0 mx-auto z-50 grid grid-cols-5 items-center w-[94vw] max-w-[390px] min-h-[62px] h-auto py-1 px-1 rounded-[2.25rem] bg-white/90 dark:bg-slate-950/90 backdrop-blur-2xl border border-white/70 dark:border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.18)] select-none touch-none cursor-grab"
-        >
-          {/* Drag Indicator Pill (Double-tap to reset center) */}
-          <div
-            onDoubleClick={resetDockPosition}
-            className="absolute -top-1 left-1/2 -translate-x-1/2 w-7 h-1 rounded-full bg-slate-300 dark:bg-slate-700 opacity-60 hover:opacity-100 transition-opacity"
-            title="Drag dock anywhere • Double-tap to reset position"
-          />
-
+      {/* ── Apple Liquid Glass Floating Dock (Mobile Only — Safe-Area Pinned for All Android/iOS) ── */}
+      <nav
+        aria-label="Mobile Navigation"
+        style={{ transform: 'translate3d(-50%, 0, 0)' }}
+        className="md:hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-1/2 z-[60] grid grid-cols-5 items-center w-[94vw] max-w-[400px] min-h-[62px] h-auto py-1.5 px-1.5 rounded-[2.25rem] bg-white/90 dark:bg-slate-950/90 backdrop-blur-2xl border border-white/70 dark:border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.18)] select-none"
+      >
           {mobileCoreTabs.map((item) => {
             const fullPath = getFullPath(item.path);
             const isActive = location.pathname === fullPath || (item.path === '/' && location.pathname.endsWith('/dashboard'));
             return (
               <button
                 key={item.path}
-                onClick={() => {
-                  if (!isDraggingDock) navigateTab(item.path);
-                }}
+                type="button"
+                onClick={() => navigateTab(item.path)}
                 className="w-full min-w-0 flex flex-col items-center justify-center py-1 px-0.5 select-none active:scale-90 transition-transform relative"
               >
                 <div className={cn(
@@ -572,9 +541,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
           {/* 5th Tab: Hamburger / All Modules Launcher (No Box, Instant) */}
           <button
-            onClick={() => {
-              if (!isDraggingDock) setIsMobileMenuOpen(true);
-            }}
+            type="button"
+            onClick={() => setIsMobileMenuOpen(true)}
             className="w-full min-w-0 flex flex-col items-center justify-center py-1 px-0.5 select-none active:scale-90 transition-transform relative"
           >
             <div className={cn(
@@ -593,8 +561,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               <span className="w-1.5 h-1.5 rounded-full bg-primary mt-1 shadow-[0_0_6px_var(--accent-glow)] shrink-0" />
             )}
           </button>
-        </motion.nav>
-      )}
+      </nav>
 
       {/* ── Apple-Inspired Modernized "All Modules" Launcher Sheet (Zero-Scroll Compact) ── */}
       <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
