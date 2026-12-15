@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
 import { Button } from '@/components/ui/button';
@@ -8,14 +8,22 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Stethoscope, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import LegalModal, { type LegalDocType } from '@/components/LegalModal';
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [website, setWebsite] = useState(''); // Honeypot field
+  const [legalOpen, setLegalOpen] = useState(false);
+  const [legalDoc, setLegalDoc] = useState<LegalDocType>('privacy');
   const { signIn } = useAuth();
   const navigate = useNavigate();
+
+  const openLegal = (doc: LegalDocType) => {
+    setLegalDoc(doc);
+    setLegalOpen(true);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,18 +175,26 @@ export default function Login() {
               Sign In
             </Button>
 
+            <Link to="/pricing" className="block">
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full h-11 rounded-xl font-bold text-sm border-primary/25 text-primary hover:bg-primary/5"
+              >
+                Register Clinic &amp; View Plans (Basic · Growth · Pro)
+              </Button>
+            </Link>
+
             <div className="text-center pt-2 space-y-2 border-t border-border/40">
                <p className="text-xs text-muted-foreground font-medium">
-                 Administrative locked system. Request access if needed.
+                 New clinic? Choose Basic, Growth, or Pro plan to get started.
                </p>
-               <div className="flex items-center justify-center gap-3 text-xs font-bold text-primary">
-                 <button
-                   type="button"
-                   onClick={() => window.location.href = 'mailto:contact.zevox@gmail.com'}
-                   className="hover:underline flex items-center gap-1"
-                 >
-                   Contact Zevox Support
-                 </button>
+               <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] font-bold text-primary">
+                 <Link to="/pricing" className="hover:underline">Pricing</Link>
+                 <button type="button" onClick={() => openLegal('privacy')} className="hover:underline">Privacy</button>
+                 <button type="button" onClick={() => openLegal('terms')} className="hover:underline">Terms</button>
+                 <button type="button" onClick={() => openLegal('refunds')} className="hover:underline">Refunds</button>
+                 <button type="button" onClick={() => openLegal('support')} className="hover:underline">Support</button>
                </div>
                <p className="text-[10px] text-muted-foreground font-semibold">
                  © 2026 Zevox Enterprise Systems. All rights reserved.
@@ -187,6 +203,13 @@ export default function Login() {
           </form>
         </CardContent>
       </Card>
+
+      <LegalModal
+        open={legalOpen}
+        onOpenChange={setLegalOpen}
+        activeDoc={legalDoc}
+        onChangeDoc={setLegalDoc}
+      />
     </div>
   );
 }

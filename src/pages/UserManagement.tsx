@@ -1,6 +1,7 @@
-﻿import { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth, AppRole } from '@/lib/auth';
+import { getPlanLimits, SUBSCRIPTION_PLANS } from '@/lib/subscriptionService';
 import { useOutletContext } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -11,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from 'sonner';
 import { 
   Users, UserPlus, Trash2, Eye, EyeOff, Loader2, Shield, RefreshCw, 
-  Stethoscope, ClipboardList, Crown, CheckCircle2, Sparkles, ShieldCheck, HeartHandshake, Check
+  Stethoscope, ClipboardList, Crown, CheckCircle2, Sparkles, ShieldCheck, HeartHandshake, Check, AlertTriangle
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
@@ -106,6 +107,29 @@ export default function UserManagement() {
       return;
     }
 
+    const plan = String(clinic?.subscription_plan || 'pro');
+    const limits = getPlanLimits(plan);
+    const ownerCount = users.filter((u) => u.role === 'owner').length;
+    const doctorCount = users.filter((u) => u.role === 'doctor').length;
+    const staffCount = users.filter((u) => u.role === 'staff' || u.role === 'nurse').length;
+
+    if (role === 'owner') {
+      if (plan !== 'pro' && plan !== 'trial') {
+        toast.error('Adding a Co-Owner is only available on the Pro Hospital plan.');
+        return;
+      }
+      if (ownerCount >= limits.maxOwners) {
+        toast.error(`Owner limit reached (${limits.maxOwners} max on ${plan.toUpperCase()} plan).`);
+        return;
+      }
+    } else if (role === 'doctor' && doctorCount >= limits.maxDoctors) {
+      toast.error(`Doctor limit reached (${limits.maxDoctors} max on ${plan.toUpperCase()} plan). Upgrade to add more.`);
+      return;
+    } else if (role === 'staff' && staffCount >= limits.maxStaff) {
+      toast.error(`Staff limit reached (${limits.maxStaff} max on ${plan.toUpperCase()} plan). Upgrade to add more.`);
+      return;
+    }
+
     setCreating(true);
     try {
       const { data, error } = await supabase.auth.signUp({
@@ -188,7 +212,17 @@ export default function UserManagement() {
 
   const ownerCount = users.filter(u => u.role === 'owner').length;
   const doctorCount = users.filter(u => u.role === 'doctor').length;
-  const staffCount = users.filter(u => u.role === 'staff').length;
+  const staffCount = users.filter(u => u.role === 'staff' || u.role === 'nurse').length;
+
+  const currentPlan = String(clinic?.subscription_plan || 'pro').toLowerCase();
+  const planLimits = getPlanLimits(currentPlan);
+  const currentPlanDef = SUBSCRIPTION_PLANS.find((p) => p.id === currentPlan);
+  const planLabel = currentPlanDef?.name || (currentPlan === 'trial' ? 'Free Trial' : 'Pro Hospital');
+
+  const isSelectedRoleAtLimit =
+    (role === 'owner' && ((currentPlan !== 'pro' && currentPlan !== 'trial') || ownerCount >= planLimits.maxOwners)) ||
+    (role === 'doctor' && doctorCount >= planLimits.maxDoctors) ||
+    (role === 'staff' && staffCount >= planLimits.maxStaff);
 
   return (
     <div className="w-full space-y-6 sm:space-y-8 font-jakarta-sans">
@@ -238,14 +272,19 @@ export default function UserManagement() {
             <div className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600" />
             
             <div className="p-6 sm:p-7 space-y-5">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600">
-                  <UserPlus className="w-4 h-4" />
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600">
+                    <UserPlus className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className="font-black text-base text-slate-900 dark:text-white">Register Staff Account</h2>
+                    <p className="text-xs text-slate-400 font-medium">New member receives immediate credentials to access this clinic</p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="font-black text-base text-slate-900 dark:text-white">Register Staff Account</h2>
-                  <p className="text-xs text-slate-400 font-medium">New member receives immediate credentials to access this clinic</p>
-                </div>
+                <Badge className="bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-[10px] font-black uppercase tracking-wider px-2.5 py-1">
+                  {planLabel} · {planLimits.maxOwners} Owner{planLimits.maxOwners > 1 ? 's' : ''} · {planLimits.maxDoctors} Doctors · {planLimits.maxStaff} Staff
+                </Badge>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -303,22 +342,24 @@ export default function UserManagement() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="rounded-xl border-border shadow-xl">
-                      <SelectItem value="owner" className="rounded-lg">
-                        <div className="flex items-center gap-2">
-                          <Crown className="w-3.5 h-3.5 text-amber-500" />
-                          <span>Clinic Owner <span className="text-muted-foreground font-normal text-xs">(Full Admin & Presets)</span></span>
-                        </div>
-                      </SelectItem>
+                      {(clinic?.subscription_plan === 'pro' || clinic?.subscription_plan === 'trial') && (
+                        <SelectItem value="owner" className="rounded-lg">
+                          <div className="flex items-center gap-2">
+                            <Crown className="w-3.5 h-3.5 text-amber-500" />
+                            <span>Co-Owner <span className="text-muted-foreground font-normal text-xs">({ownerCount}/{planLimits.maxOwners} used · Pro Plan)</span></span>
+                          </div>
+                        </SelectItem>
+                      )}
                       <SelectItem value="doctor" className="rounded-lg">
                         <div className="flex items-center gap-2">
                           <Stethoscope className="w-3.5 h-3.5 text-blue-500" />
-                          <span>Doctor <span className="text-muted-foreground font-normal text-xs">(Prescriptions & Consultation Pad)</span></span>
+                          <span>Doctor <span className="text-muted-foreground font-normal text-xs">({doctorCount}/{planLimits.maxDoctors} used · {planLabel})</span></span>
                         </div>
                       </SelectItem>
                       <SelectItem value="staff" className="rounded-lg">
                         <div className="flex items-center gap-2">
                           <ClipboardList className="w-3.5 h-3.5 text-emerald-500" />
-                          <span>Clinic Staff <span className="text-muted-foreground font-normal text-xs">(Patient Entry, Vitals & Print Queue)</span></span>
+                          <span>Clinic Staff <span className="text-muted-foreground font-normal text-xs">({staffCount}/{planLimits.maxStaff} used · {planLabel})</span></span>
                         </div>
                       </SelectItem>
                     </SelectContent>
@@ -326,13 +367,26 @@ export default function UserManagement() {
                 </div>
               </div>
 
+              {isSelectedRoleAtLimit && (
+                <div className="flex items-center gap-2.5 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs font-semibold">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+                  <span>
+                    {role === 'doctor'
+                      ? `Doctor quota reached (${doctorCount}/${planLimits.maxDoctors} on ${planLabel}). Upgrade your plan in Settings → Subscription to add more doctors.`
+                      : role === 'staff'
+                        ? `Staff quota reached (${staffCount}/${planLimits.maxStaff} on ${planLabel}). Upgrade your plan in Settings → Subscription to add more staff.`
+                        : `Owner quota reached (${ownerCount}/${planLimits.maxOwners} on ${planLabel}). Upgrade to Pro Hospital to add a Co-Owner.`}
+                  </span>
+                </div>
+              )}
+
               <Button
                 onClick={createUser}
-                disabled={creating}
-                className="w-full h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs uppercase tracking-wider shadow-sm transition-all"
+                disabled={creating || isSelectedRoleAtLimit}
+                className="w-full h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs uppercase tracking-wider shadow-sm transition-all disabled:opacity-60"
               >
                 {creating ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <UserPlus className="w-4 h-4 mr-2" />}
-                Register Team Member
+                {isSelectedRoleAtLimit ? 'Plan Limit Reached — Upgrade to Add More' : 'Register Team Member'}
               </Button>
             </div>
           </motion.div>
@@ -540,19 +594,35 @@ export default function UserManagement() {
                 </div>
               </div>
 
-              {/* Quick Count Stats Bar */}
-              <div className="pt-2 grid grid-cols-3 gap-2 text-center border-t border-slate-100 dark:border-slate-800">
-                <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase">Owners</p>
-                  <p className="text-base font-black text-slate-900 dark:text-white">{ownerCount}</p>
+              {/* Quick Count Stats Bar with Plan Quotas */}
+              <div className="pt-3 space-y-2 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    {planLabel} Quota
+                  </span>
+                  <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400">
+                    {currentPlan === 'pro' ? 'Max 2 Owners' : '1 Owner Max'}
+                  </span>
                 </div>
-                <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase">Doctors</p>
-                  <p className="text-base font-black text-slate-900 dark:text-white">{doctorCount}</p>
-                </div>
-                <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase">Staff</p>
-                  <p className="text-base font-black text-slate-900 dark:text-white">{staffCount}</p>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase">Owners</p>
+                    <p className="text-base font-black text-slate-900 dark:text-white">
+                      {ownerCount}<span className="text-xs font-bold text-slate-400">/{planLimits.maxOwners}</span>
+                    </p>
+                  </div>
+                  <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase">Doctors</p>
+                    <p className="text-base font-black text-slate-900 dark:text-white">
+                      {doctorCount}<span className="text-xs font-bold text-slate-400">/{planLimits.maxDoctors}</span>
+                    </p>
+                  </div>
+                  <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase">Staff</p>
+                    <p className="text-base font-black text-slate-900 dark:text-white">
+                      {staffCount}<span className="text-xs font-bold text-slate-400">/{planLimits.maxStaff}</span>
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>

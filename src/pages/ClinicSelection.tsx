@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,8 +7,11 @@ import { registerClient } from "@/lib/supabase-auth-admin";
 import {
   Building2, Plus, LogOut, ArrowRight, Loader2,
   ShieldCheck, User, Mail, Lock, Globe, Sparkles, Trash2,
-  ShieldX, History, AlertCircle, Bot, Search, RefreshCw, Clock, MessageSquare, Filter
+  ShieldX, History, AlertCircle, Bot, Search, RefreshCw, Clock, MessageSquare, Filter, Crown
 } from "lucide-react";
+import { getSubscriptionSnapshot, SUBSCRIPTION_PLANS, type PaidPlanId } from "@/lib/subscriptionService";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -42,8 +45,56 @@ export default function ClinicSelection() {
     clinicName: "",
     ownerName: "",
     ownerEmail: "",
-    password: ""
+    password: "",
+    plan: "pro" as PaidPlanId,
+    durationDays: "0", // 0 = Lifetime (No Expiry)
   });
+
+  // Superadmin Plan Manager Dialog State
+  const [planDialog, setPlanDialog] = useState<{
+    open: boolean;
+    clinic: any | null;
+    plan: PaidPlanId;
+    durationDays: string;
+    saving: boolean;
+  }>({
+    open: false,
+    clinic: null,
+    plan: "pro",
+    durationDays: "0",
+    saving: false,
+  });
+
+  const handleSaveClinicPlan = async (action: 'apply' | 'remove') => {
+    if (!planDialog.clinic) return;
+    setPlanDialog(p => ({ ...p, saving: true }));
+    const targetPlan = planDialog.plan;
+    const targetStatus = action === 'remove' ? 'cancelled' : 'active';
+    const targetDays = action === 'remove' ? 0 : parseInt(planDialog.durationDays || '0', 10);
+
+    try {
+      const { error: rpcErr } = await supabase.rpc('admin_update_clinic_subscription', {
+        p_clinic_id: planDialog.clinic.id,
+        p_plan: targetPlan,
+        p_status: targetStatus,
+        p_days: targetDays,
+      });
+
+      if (rpcErr) throw rpcErr;
+
+      toast.success(
+        action === 'remove'
+          ? `Subscription removed/suspended for ${planDialog.clinic.name}`
+          : `${planDialog.clinic.name} updated to ${targetPlan.toUpperCase()} (${targetDays === 0 ? 'Lifetime' : `${targetDays} days`})`
+      );
+      queryClient.invalidateQueries({ queryKey: ['clinics'] });
+      queryClient.invalidateQueries({ queryKey: ['clinic'] });
+      setPlanDialog(p => ({ ...p, open: false, saving: false }));
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to update clinic subscription');
+      setPlanDialog(p => ({ ...p, saving: false }));
+    }
+  };
 
   const isSuperAdmin = Boolean(
     roles.includes('superadmin') ||
@@ -258,13 +309,21 @@ export default function ClinicSelection() {
       if (authError) throw authError;
       if (!authData.user) throw new Error("Failed to create owner account.");
 
-      // 3. Create Clinic
+      // 3. Create Clinic with chosen subscription plan & duration
+      const durationNum = parseInt(formData.durationDays || '0', 10);
+      const expiresAt = durationNum > 0
+        ? new Date(Date.now() + durationNum * 86_400_000).toISOString()
+        : null;
+
       const { data: newClinic, error: clinicError } = await supabase
         .from('clinics')
         .insert({
           name: formData.clinicName,
           slug: slug,
-          owner_id: authData.user.id
+          owner_id: authData.user.id,
+          subscription_plan: formData.plan,
+          subscription_status: 'active',
+          subscription_expires_at: expiresAt,
         })
         .select()
         .single();
@@ -529,6 +588,42 @@ export default function ClinicSelection() {
                         />
                       </div>
                     </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-2">
+                        <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Subscription Plan</Label>
+                        <Select
+                          value={formData.plan}
+                          onValueChange={(v) => setFormData({ ...formData, plan: v as PaidPlanId })}
+                        >
+                          <SelectTrigger className="h-12 rounded-xl border-slate-200 font-bold text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {SUBSCRIPTION_PLANS.map((p) => (
+                              <SelectItem key={p.id} value={p.id} className="text-xs font-semibold">
+                                {p.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Plan Validity</Label>
+                        <Select
+                          value={formData.durationDays}
+                          onValueChange={(v) => setFormData({ ...formData, durationDays: v })}
+                        >
+                          <SelectTrigger className="h-12 rounded-xl border-slate-200 font-bold text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="0" className="text-xs font-semibold">Lifetime (No Expiry)</SelectItem>
+                            <SelectItem value="30" className="text-xs font-semibold">30 Days (1 Month)</SelectItem>
+                            <SelectItem value="365" className="text-xs font-semibold">365 Days (1 Year)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
                   </div>
                   <Button
                     type="submit"
@@ -623,10 +718,31 @@ export default function ClinicSelection() {
                         <Building2 className="w-8 h-8" />
                       </div>
 
-                      <div className="space-y-1">
+                      <div className="space-y-2">
                         <h3 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">{clinic.name}</h3>
-                        <div className="flex items-center gap-1.5 text-slate-400 font-bold text-xs uppercase tracking-widest">
-                          <Globe className="w-3 h-3" /> prescripto/{clinic.slug}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex items-center gap-1.5 text-slate-400 font-bold text-xs uppercase tracking-widest">
+                            <Globe className="w-3 h-3" /> prescripto/{clinic.slug}
+                          </div>
+                          {(() => {
+                            const snap = getSubscriptionSnapshot(clinic);
+                            return (
+                              <Badge
+                                className={cn(
+                                  "text-[9px] font-black uppercase tracking-wider px-2 py-0.5 border-none",
+                                  snap.isExpired
+                                    ? "bg-red-500/15 text-red-600"
+                                    : snap.plan === 'pro'
+                                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                      : snap.plan === 'growth'
+                                        ? "bg-blue-500/15 text-blue-700 dark:text-blue-300"
+                                        : "bg-slate-500/15 text-slate-600 dark:text-slate-300"
+                                )}
+                              >
+                                {snap.plan.toUpperCase()} · {snap.isExpired ? 'EXPIRED' : snap.daysLeft === null ? 'LIFETIME' : `${snap.daysLeft}D LEFT`}
+                              </Badge>
+                            );
+                          })()}
                         </div>
                       </div>
                       <div className="pt-4 flex items-center justify-between border-t border-slate-50 dark:border-slate-800">
@@ -642,7 +758,28 @@ export default function ClinicSelection() {
                           </div>
 
                           {isSuperAdmin && (
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                title={`Manage Subscription Plan for ${clinic.name}`}
+                                className="h-8 w-8 text-amber-600 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition-all z-20"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const rawPlan = String(clinic.subscription_plan || 'pro');
+                                  const normalizedPlan: PaidPlanId =
+                                    rawPlan === 'basic' || rawPlan === 'growth' || rawPlan === 'pro' ? rawPlan : 'pro';
+                                  setPlanDialog({
+                                    open: true,
+                                    clinic,
+                                    plan: normalizedPlan,
+                                    durationDays: clinic.subscription_expires_at ? '30' : '0',
+                                    saving: false,
+                                  });
+                                }}
+                              >
+                                <Crown className="w-4 h-4" />
+                              </Button>
                               <Button
                                 variant="ghost"
                                 size="icon"
@@ -1040,6 +1177,85 @@ export default function ClinicSelection() {
               Close
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* SuperAdmin Manage Clinic Subscription Plan Dialog */}
+      <Dialog open={planDialog.open} onOpenChange={(open) => setPlanDialog(p => ({ ...p, open }))}>
+        <DialogContent className="max-w-md rounded-[2rem] p-7">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-black tracking-tight flex items-center gap-2">
+              <Crown className="w-5 h-5 text-amber-500" />
+              Manage Clinic Plan
+            </DialogTitle>
+            <DialogDescription>
+              Change, extend, or remove the active subscription for <strong>{planDialog.clinic?.name}</strong>.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 pt-2">
+            <div className="space-y-1.5">
+              <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                Select Tier
+              </Label>
+              <Select
+                value={planDialog.plan}
+                onValueChange={(v) => setPlanDialog(p => ({ ...p, plan: v as PaidPlanId }))}
+              >
+                <SelectTrigger className="h-11 rounded-xl font-bold">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SUBSCRIPTION_PLANS.map((p) => (
+                    <SelectItem key={p.id} value={p.id} className="font-semibold">
+                      {p.name} ({p.limits.maxOwners} Owner{p.limits.maxOwners > 1 ? 's' : ''}, {p.limits.maxDoctors} Doctors, {p.limits.maxStaff} Staff)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                Validity Duration
+              </Label>
+              <Select
+                value={planDialog.durationDays}
+                onValueChange={(v) => setPlanDialog(p => ({ ...p, durationDays: v }))}
+              >
+                <SelectTrigger className="h-11 rounded-xl font-bold">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0" className="font-semibold">Lifetime (No Expiry · VIP)</SelectItem>
+                  <SelectItem value="30" className="font-semibold">30 Days (Monthly)</SelectItem>
+                  <SelectItem value="90" className="font-semibold">90 Days (Quarterly)</SelectItem>
+                  <SelectItem value="365" className="font-semibold">365 Days (Yearly)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <DialogFooter className="flex flex-col sm:flex-row gap-2 pt-4">
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={planDialog.saving}
+              onClick={() => handleSaveClinicPlan('remove')}
+              className="rounded-xl font-bold text-xs sm:mr-auto"
+            >
+              Remove / Suspend Plan
+            </Button>
+            <Button
+              type="button"
+              disabled={planDialog.saving}
+              onClick={() => handleSaveClinicPlan('apply')}
+              className="rounded-xl font-bold text-xs gap-1.5"
+            >
+              {planDialog.saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              Save Plan
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

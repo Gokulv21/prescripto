@@ -30,6 +30,9 @@ import PageBanner from '@/components/PageBanner';
 import analyticsImg from '@/assets/Analytics.png';
 import { ChartContainer, CustomTooltip, MetricCard } from '@/components/AnalyticsComponents';
 import ClinicAuditReportCard from '@/components/ClinicAuditReportCard';
+import ProUpgradeGate from '@/components/ProUpgradeGate';
+import { isProFeatureUnlocked } from '@/lib/subscriptionService';
+import { useAuth } from '@/lib/auth';
 
 type FlowTimeRange = 'today' | '7d' | '30d' | '90d' | '1y' | 'custom';
 type FlowScale = 'daily' | 'weekly' | 'monthly';
@@ -57,6 +60,7 @@ import type { Clinic } from '@/types/clinic';
 
 export default function Analytics() {
   const { clinic } = useOutletContext<{ clinic: Clinic }>();
+  const { roles } = useAuth();
   const [stats, setStats] = useState({
     todayPatients: 0,
     monthPatients: 0,
@@ -1067,6 +1071,16 @@ export default function Analytics() {
   const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4', '#ec4899', '#f97316'];
 
   if (!clinic?.id) return null;
+
+  if (!isProFeatureUnlocked(clinic, roles)) {
+    return (
+      <ProUpgradeGate
+        clinic={clinic}
+        featureName="Predictive Analytics & Audit Trail"
+        description="Upgrade to the Pro Hospital plan to unlock clinical seasonality trends, retention charts, and the Hospital Audit Trail."
+      />
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 font-jakarta-sans pb-20">

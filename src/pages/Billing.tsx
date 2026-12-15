@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useOutletContext, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
@@ -33,6 +33,8 @@ import {
 } from '@/lib/billingService';
 import type { Clinic } from '@/types/clinic';
 import type { ClinicInvoice } from '@/types/billing';
+import ProUpgradeGate from '@/components/ProUpgradeGate';
+import { isGrowthOrProFeatureUnlocked } from '@/lib/subscriptionService';
 
 export default function Billing() {
   const { clinic } = useOutletContext<{ clinic: Clinic }>();
@@ -157,6 +159,16 @@ export default function Billing() {
       toast.error(err?.message || 'Could not update payment status');
     }
   };
+
+  if (!isGrowthOrProFeatureUnlocked(clinic, roles)) {
+    return (
+      <ProUpgradeGate
+        clinic={clinic}
+        featureName="OPD Billing & Owner Approvals"
+        description="Upgrade to Growth Clinic or Pro Hospital to unlock OPD invoicing, owner edit approvals, and A4/Thermal receipt printing."
+      />
+    );
+  }
 
   if (loadingSettings) {
     return (

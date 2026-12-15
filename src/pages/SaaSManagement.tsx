@@ -1,4 +1,4 @@
-﻿import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreditCard, Activity, ShieldAlert, Wrench, Shield, Clock, User, Fingerprint, Bot, Search, MessageSquare } from "lucide-react";
 import PageBanner from "@/components/PageBanner";
@@ -13,12 +13,29 @@ import {
   TableRow 
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { format } from "date-fns";
 import { useState } from "react";
+import { toast } from "sonner";
+import { adminOverrideSubscription, getSubscriptionSnapshot } from "@/lib/subscriptionService";
+import SubscriptionCheckoutModal from "@/components/SubscriptionCheckoutModal";
 
 export default function SaaSManagement() {
   const [novaSearchTerm, setNovaSearchTerm] = useState("");
+  const [checkoutClinic, setCheckoutClinic] = useState<any | null>(null);
+
+  const { data: clinicsList = [], refetch: refetchClinics } = useQuery({
+    queryKey: ['saas_clinics_subscriptions'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('clinics')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+  });
 
   const { data: logs, isLoading } = useQuery({
     queryKey: ['security_logs'],
@@ -96,8 +113,105 @@ export default function SaaSManagement() {
                </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="subscription" className="space-y-6">
-                <DevelopmentPlaceholder title="Billing & Stripe Integration" />
+            <TabsContent value="subscription" className="space-y-4">
+              <Card className="rounded-[2rem] overflow-hidden">
+                <CardHeader className="border-b border-border/60">
+                  <CardTitle className="text-lg font-black flex items-center gap-2">
+                    <CreditCard className="w-5 h-5 text-primary" />
+                    Clinic Subscriptions &amp; Automated Gateway (Test &amp; Live Ready)
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Manage clinic plans, extend trials, or test automated checkout &amp; webhook renewals.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="p-4 sm:p-6 space-y-3">
+                  {clinicsList.map((c: any) => {
+                    const snap = getSubscriptionSnapshot(c);
+                    return (
+                      <div
+                        key={c.id}
+                        className="flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl border border-border/70 bg-muted/20 p-4"
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-black text-sm text-foreground">{c.name}</span>
+                            <Badge variant="secondary" className="text-[10px] font-black uppercase">
+                              {snap.plan}
+                            </Badge>
+                            <Badge
+                              variant="secondary"
+                              className={
+                                snap.isExpired
+                                  ? 'bg-rose-500/15 text-rose-600 text-[10px] font-black uppercase'
+                                  : 'bg-emerald-500/15 text-emerald-600 text-[10px] font-black uppercase'
+                              }
+                            >
+                              {snap.isExpired ? 'Expired' : snap.status}
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {snap.expiresAt
+                              ? `Expires: ${snap.expiresAt.toLocaleDateString()} (${snap.daysLeft}d left)`
+                              : 'Active (No expiry set)'}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setCheckoutClinic(c)}
+                            className="h-8 rounded-xl text-xs font-bold"
+                          >
+                            Test Checkout
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={async () => {
+                              try {
+                                await adminOverrideSubscription(c.id, 'pro', 'active', 30);
+                                toast.success(`${c.name} extended +30d Pro`);
+                                refetchClinics();
+                              } catch (e: any) {
+                                toast.error(e?.message || 'Run subscription SQL migration first');
+                              }
+                            }}
+                            className="h-8 rounded-xl text-xs font-bold text-emerald-600"
+                          >
+                            +30d Pro
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={async () => {
+                              try {
+                                await adminOverrideSubscription(c.id, snap.plan, 'expired', 0);
+                                toast.info(`${c.name} marked Expired (test)`);
+                                refetchClinics();
+                              } catch (e: any) {
+                                toast.error(e?.message || 'Run subscription SQL migration first');
+                              }
+                            }}
+                            className="h-8 rounded-xl text-xs font-bold text-rose-600"
+                          >
+                            Expire
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+
+              <SubscriptionCheckoutModal
+                open={!!checkoutClinic}
+                onOpenChange={(o) => !o && setCheckoutClinic(null)}
+                clinicId={checkoutClinic?.id}
+                clinicName={checkoutClinic?.name}
+                currentPlan={checkoutClinic?.subscription_plan}
+                onActivated={() => refetchClinics()}
+              />
             </TabsContent>
 
             <TabsContent value="usage" className="space-y-6">

@@ -12,9 +12,11 @@ import { toast } from 'sonner';
 import { 
   Building2, Camera, Trash2, Loader2, Sparkles, Sliders, Stamp, 
   FileText, Check, Palette, Pipette, Eye, ArrowRight, ShieldCheck, Lock, Info, LayoutTemplate,
-  CheckCircle2, Stethoscope, ExternalLink, Settings, Shield, ChevronRight, Sun, Moon, Monitor, Wrench, Receipt
+  CheckCircle2, Stethoscope, ExternalLink, Settings, Shield, ChevronRight, Sun, Moon, Monitor, Wrench, Receipt, CreditCard
 } from 'lucide-react';
 import BillingSettingsTab from '@/components/billing/BillingSettingsTab';
+import SubscriptionCheckoutModal from '@/components/SubscriptionCheckoutModal';
+import { getSubscriptionSnapshot, SUBSCRIPTION_PLANS, LIVE_PAYMENTS_ENABLED } from '@/lib/subscriptionService';
 import { cn, isDigitalSignatureEnabled } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Clinic } from '@/types/clinic';
@@ -93,7 +95,9 @@ export default function ClinicSettings() {
   };
 
   // Sub-Navigation Tabs: dedicated clinic, billing, & device settings sections
-  const [activeTab, setActiveTab] = useState<'clinic_info' | 'clinic_branding' | 'prescriptions' | 'billing' | 'themes'>('clinic_info');
+  const [activeTab, setActiveTab] = useState<'clinic_info' | 'clinic_branding' | 'prescriptions' | 'billing' | 'subscription' | 'themes'>('clinic_info');
+  const [subModalOpen, setSubModalOpen] = useState(false);
+  const subSnapshot = getSubscriptionSnapshot(clinic);
 
   // Clinic Form States — read localStorage as final fallback so values survive refresh
   // even before the new owner-update RLS policy is applied in Supabase.
@@ -108,6 +112,10 @@ export default function ClinicSettings() {
   const [clinicPhone, setClinicPhone] = useState(
     clinic?.phone || profile?.clinic_phone ||
     (clinic?.id ? localStorage.getItem(`prescripto_clinic_phone_${clinic.id}`) : null) || ''
+  );
+  const [contactEmail, setContactEmail] = useState<string>(clinic?.contact_email || '');
+  const [monthlyUpdatesOptIn, setMonthlyUpdatesOptIn] = useState<boolean>(
+    clinic?.monthly_updates_opt_in ?? true
   );
   const [clinicCaption, setClinicCaption] = useState('24/7 Emergency · ECG · Lab');
   const [headerMode, setHeaderMode] = useState<'name' | 'logo' | 'both'>('both');
@@ -366,6 +374,11 @@ export default function ClinicSettings() {
       toast.error('Clinic Contact Phone is mandatory.');
       return;
     }
+    const cleanContactEmail = contactEmail.trim().toLowerCase();
+    if (cleanContactEmail && !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(cleanContactEmail)) {
+      toast.error('Please enter a valid Official Clinic / Owner Email address (or leave it blank).');
+      return;
+    }
     if (!clinicCaption.trim()) {
       toast.error('Emergency / Specialty Caption is mandatory.');
       return;
@@ -397,12 +410,15 @@ export default function ClinicSettings() {
         .update({
           name: trimmedName,
           address: trimmedAddress,
-          phone: trimmedPhone
+          phone: trimmedPhone,
+          contact_email: cleanContactEmail || null,
+          monthly_updates_opt_in: monthlyUpdatesOptIn,
         })
         .eq('id', clinic.id);
 
       if (clinicErr) {
         console.warn('[ClinicSettings] Direct clinics update notice:', clinicErr);
+        toast.error(`Could not save clinic email: ${clinicErr.message}`);
       }
 
       // 3. Persist template & clinic identity preferences in LocalStorage as permanent cache
@@ -425,7 +441,9 @@ export default function ClinicSettings() {
             ...prev,
             name: trimmedName,
             address: trimmedAddress,
-            phone: trimmedPhone
+            phone: trimmedPhone,
+            contact_email: cleanContactEmail || null,
+            monthly_updates_opt_in: monthlyUpdatesOptIn,
           };
         });
         // Also invalidate so ClinicWrapper re-fetches and applies the profile fallback correctly
@@ -599,6 +617,14 @@ export default function ClinicSettings() {
             ownerOnly: true
           },
           { 
+            id: 'subscription', 
+            label: 'Subscription', 
+            shortLabel: 'Plan',
+            desc: 'Basic · Growth · Pro plans', 
+            icon: CreditCard,
+            ownerOnly: true
+          },
+          { 
             id: 'themes', 
             label: 'Themes & Appearance', 
             shortLabel: 'Themes',
@@ -653,7 +679,7 @@ export default function ClinicSettings() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
         {/* ── ACTIVE FORM / CONFIGURATION COLUMN ── */}
-        <div className={(activeTab === 'themes' || activeTab === 'billing') ? "lg:col-span-12 space-y-6" : "lg:col-span-7 space-y-6"}>
+        <div className={(activeTab === 'themes' || activeTab === 'billing' || activeTab === 'subscription') ? "lg:col-span-12 space-y-6" : "lg:col-span-7 space-y-6"}>
           
           {/* ── SUBSECTION 1: CLINIC INFORMATION (Owner Only) ── */}
           {activeTab === 'clinic_info' && (
@@ -716,8 +742,29 @@ export default function ClinicSettings() {
                     <span className="text-red-500 font-black">*</span>
                   </Label>
                   <Input
+                    type="tel"
+                    inputMode="tel"
+                    pattern="[+0-9\s]{7,20}"
+                    maxLength={20}
                     value={clinicPhone}
-                    onChange={e => setClinicPhone(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (
+                        e.ctrlKey || e.metaKey || e.altKey ||
+                        ['Backspace', 'Delete', 'Tab', 'Escape', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)
+                      ) {
+                        return;
+                      }
+                      if (!/^[0-9+\s]$/.test(e.key)) {
+                        e.preventDefault();
+                      }
+                    }}
+                    onBeforeInput={(e) => {
+                      const data = (e as unknown as InputEvent).data;
+                      if (data && /[^0-9+\s]/.test(data)) {
+                        e.preventDefault();
+                      }
+                    }}
+                    onChange={e => setClinicPhone(e.target.value.replace(/[^0-9+\s]/g, ''))}
                     disabled={!isClinicOwner}
                     required
                     placeholder="e.g. +91 98765 43210"
@@ -738,6 +785,40 @@ export default function ClinicSettings() {
                     placeholder="e.g. 24/7 Emergency · ECG · Lab"
                     className={cn("h-11 rounded-xl font-medium", !isClinicOwner && "bg-slate-50 dark:bg-slate-800/40 cursor-not-allowed")}
                   />
+                </div>
+
+                <div className="sm:col-span-2 space-y-2">
+                  <Label className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <span>Official Clinic / Owner Email (Optional)</span>
+                  </Label>
+                  <Input
+                    type="email"
+                    value={contactEmail}
+                    onChange={e => setContactEmail(e.target.value)}
+                    disabled={!isClinicOwner}
+                    placeholder="e.g. director@citycareclinic.com"
+                    className={cn(
+                      "h-11 rounded-xl font-medium",
+                      !isClinicOwner && "bg-slate-50 dark:bg-slate-800/40 cursor-not-allowed"
+                    )}
+                  />
+                  <p className="text-[11px] text-muted-foreground font-medium">
+                    Optional — use clinic or owner&apos;s official email ID alone for future notices.
+                  </p>
+
+                  <label className="flex items-start gap-2.5 cursor-pointer text-xs text-muted-foreground leading-relaxed rounded-2xl bg-sky-50/60 dark:bg-sky-950/20 border border-sky-200/70 dark:border-sky-800/40 p-3 mt-2">
+                    <input
+                      type="checkbox"
+                      disabled={!isClinicOwner}
+                      checked={monthlyUpdatesOptIn}
+                      onChange={(e) => setMonthlyUpdatesOptIn(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+                    />
+                    <span>
+                      <strong className="text-foreground">Monthly Clinic Updates &amp; Release Digest:</strong>{' '}
+                      Receive monthly emails covering new PreScripto features, workflow improvements, and subscription renewal summaries.
+                    </span>
+                  </label>
                 </div>
               </div>
 
@@ -1158,6 +1239,127 @@ export default function ClinicSettings() {
             />
           )}
 
+          {/* ── SUBSECTION 3B: SUBSCRIPTION & PLAN ── */}
+          {activeTab === 'subscription' && (
+            <div className="space-y-6 max-w-4xl">
+              <Card className="rounded-[2rem] p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/60 pb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
+                      <CreditCard className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-black text-foreground">Clinic Subscription &amp; Plan</h3>
+                      <p className="text-xs text-muted-foreground">
+                        Current plan: <strong className="uppercase text-foreground">{subSnapshot.plan}</strong>
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    disabled={!isClinicOwner || !LIVE_PAYMENTS_ENABLED}
+                    onClick={() => setSubModalOpen(true)}
+                    className="rounded-xl font-bold gap-2"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    {LIVE_PAYMENTS_ENABLED ? 'Upgrade / Renew Plan' : 'Upgrades Activating Soon'}
+                  </Button>
+                </div>
+
+                {/* Prominent Remaining Days Banner */}
+                <div
+                  className={cn(
+                    'rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-4',
+                    subSnapshot.isExpired
+                      ? 'bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-300'
+                      : subSnapshot.daysLeft !== null && subSnapshot.daysLeft <= 7
+                        ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
+                        : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                  )}
+                >
+                  <div className="space-y-0.5">
+                    <p className="text-[10px] font-black uppercase tracking-widest opacity-80">
+                      Subscription Validity
+                    </p>
+                    <p className="text-xl sm:text-2xl font-black tracking-tight">
+                      {subSnapshot.isExpired
+                        ? 'Plan Expired'
+                        : subSnapshot.daysLeft === null
+                          ? 'Lifetime Access (No Expiry)'
+                          : `${subSnapshot.daysLeft} ${subSnapshot.daysLeft === 1 ? 'Day' : 'Days'} Remaining`}
+                    </p>
+                    <p className="text-xs font-medium opacity-85">
+                      {subSnapshot.expiresAt
+                        ? subSnapshot.isExpired
+                          ? `Expired on ${subSnapshot.expiresAt.toLocaleDateString()}`
+                          : `Valid until ${subSnapshot.expiresAt.toLocaleDateString()}`
+                        : 'Permanent VIP Pro activation'}
+                    </p>
+                  </div>
+                  <Badge
+                    className={cn(
+                      'text-xs font-black uppercase tracking-wider px-3 py-1.5 border-none',
+                      subSnapshot.isExpired
+                        ? 'bg-red-600 text-white'
+                        : subSnapshot.daysLeft !== null && subSnapshot.daysLeft <= 7
+                          ? 'bg-amber-500 text-white'
+                          : 'bg-emerald-600 text-white'
+                    )}
+                  >
+                    {subSnapshot.plan.toUpperCase()} · {subSnapshot.isExpired ? 'EXPIRED' : subSnapshot.daysLeft === null ? 'VIP' : `${subSnapshot.daysLeft}D LEFT`}
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {SUBSCRIPTION_PLANS.map((p) => {
+                    const isCurrent = subSnapshot.plan === p.id;
+                    return (
+                      <div
+                        key={p.id}
+                        className={cn(
+                          'rounded-2xl border p-4 space-y-2.5',
+                          isCurrent ? 'border-primary bg-primary/5' : 'border-border bg-muted/20'
+                        )}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-black text-sm text-foreground">{p.name}</span>
+                          {isCurrent && (
+                            <Badge className="bg-emerald-500/15 text-emerald-600 border-none text-[10px] font-black uppercase">
+                              Active Plan
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-xl font-black text-foreground">
+                          ₹{p.monthlyInr}<span className="text-xs font-medium text-muted-foreground">/mo</span>
+                        </p>
+                        <ul className="space-y-1 text-xs text-muted-foreground">
+                          {p.features.map((f) => (
+                            <li key={f} className="flex items-center gap-1.5">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                              <span>{f}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+
+              <SubscriptionCheckoutModal
+                open={subModalOpen}
+                onOpenChange={setSubModalOpen}
+                clinicId={clinic?.id}
+                clinicName={clinic?.name}
+                currentPlan={subSnapshot.plan}
+                onActivated={() => {
+                  queryClient.invalidateQueries({ queryKey: ['clinic'] });
+                  refreshAuth().catch(() => {});
+                }}
+              />
+            </div>
+          )}
+
           {/* ── SUBSECTION 4: THEMES & APP APPEARANCE (Accessible to EVERYONE) ── */}
           {activeTab === 'themes' && (
             <div className="space-y-6 max-w-4xl">
@@ -1365,7 +1567,7 @@ export default function ClinicSettings() {
         </div>
 
         {/* ── RIGHT COLUMN: DYNAMIC LIVE PRESCRIPTION PREVIEW ── */}
-        {activeTab !== 'themes' && activeTab !== 'billing' && (
+        {activeTab !== 'themes' && activeTab !== 'billing' && activeTab !== 'subscription' && (
           <div className="lg:col-span-5 sticky top-24 space-y-4">
           <div className="flex items-center justify-between px-2">
             <h3 className="font-black text-sm text-slate-900 dark:text-white flex items-center gap-2">

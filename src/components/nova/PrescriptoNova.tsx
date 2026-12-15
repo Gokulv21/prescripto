@@ -1,14 +1,20 @@
-﻿import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   Bot, 
   X, 
   Send, 
   Trash2, 
-  ArrowRight
+  ArrowRight,
+  Lock,
+  Sparkles,
+  CheckCircle2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
+import SubscriptionCheckoutModal from '@/components/SubscriptionCheckoutModal';
+import { Button } from '@/components/ui/button';
 import { 
   NovaMessage, 
   sendNovaMessage, 
@@ -20,6 +26,8 @@ import { RichMarkdownContent } from './RichMarkdownContent';
 
 interface PrescriptoNovaProps {
   clinicId?: string;
+  clinic?: any;
+  isUnlocked?: boolean;
 }
 
 const QUICK_PROMPTS = [
@@ -59,10 +67,12 @@ const PAGE_INSTANCE_ID = (typeof window !== 'undefined' && (window as any).__pre
   } catch {}
 })();
 
-export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId }) => {
+export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId, clinic, isUnlocked = true }) => {
   const { user, profile, roles } = useAuth();
   const { slug } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
 
   const doctorName = profile?.full_name ? profile.full_name : 'Doctor';
   const initialGreeting: NovaMessage = {
@@ -218,6 +228,9 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId }) => {
           <span className="text-xs font-bold tracking-tight">
             ぴこ AI
           </span>
+          {!isUnlocked && (
+            <Lock className="w-3 h-3 text-amber-400 shrink-0" />
+          )}
         </motion.button>
       </div>
 
@@ -253,14 +266,15 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId }) => {
               </div>
 
               <div className="flex items-center gap-1">
-
-                <button
-                  onClick={handleClearChat}
-                  title="Clear Chat History"
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {isUnlocked && (
+                  <button
+                    onClick={handleClearChat}
+                    title="Clear Chat History"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
 
                 <button
                   onClick={() => setIsOpen(false)}
@@ -272,6 +286,49 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId }) => {
               </div>
             </div>
 
+            {!isUnlocked ? (
+              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-5 bg-gradient-to-b from-amber-50/40 via-white to-sky-50/40 dark:from-amber-950/15 dark:via-slate-950 dark:to-slate-900">
+                <div className="w-14 h-14 rounded-2xl bg-amber-500/15 text-amber-600 flex items-center justify-center shadow-sm border border-amber-500/20">
+                  <Lock className="w-7 h-7" />
+                </div>
+                <div className="space-y-1.5">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-black uppercase tracking-wider">
+                    <Sparkles className="w-3 h-3" /> Pro Hospital Feature
+                  </span>
+                  <h4 className="text-lg font-black text-slate-900 dark:text-white">
+                    Unlock ぴこ AI Copilot
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-[270px] mx-auto leading-relaxed">
+                    Upgrade to the <strong>Pro Hospital</strong> plan to chat with ぴこ AI for instant clinical &amp; clinic-ops intelligence.
+                  </p>
+                </div>
+
+                <div className="w-full space-y-2 text-left bg-white/80 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3.5 text-xs">
+                  <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200 font-semibold">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <span>Instant patient &amp; visit history lookup</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200 font-semibold">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <span>Pediatric dosing &amp; drug query support</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200 font-semibold">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <span>Plus Predictive Analytics &amp; Audit Trail</span>
+                  </div>
+                </div>
+
+                <Button
+                  type="button"
+                  onClick={() => setUpgradeOpen(true)}
+                  className="w-full h-11 rounded-xl font-black text-xs uppercase tracking-wider gap-2 shadow-md"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  Upgrade to Pro Hospital Plan
+                </Button>
+              </div>
+            ) : (
+            <>
             {/* Quick Prompt Suggestions - Scrollbar fully hidden */}
             <div className="px-3 py-2 border-b border-slate-200/50 dark:border-slate-800/50 bg-slate-50/50 dark:bg-slate-950/40 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] flex items-center gap-1.5 shrink-0">
               {QUICK_PROMPTS.map((qp, idx) => (
@@ -399,9 +456,22 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId }) => {
                 <Send className="w-3.5 h-3.5" />
               </button>
             </form>
+            </>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
+
+      {clinic?.id && (
+        <SubscriptionCheckoutModal
+          open={upgradeOpen}
+          onOpenChange={setUpgradeOpen}
+          clinicId={clinic.id}
+          clinicName={clinic.name}
+          currentPlan={clinic.subscription_plan}
+          onActivated={() => queryClient.invalidateQueries({ queryKey: ['clinic'] })}
+        />
+      )}
     </>
   );
 };

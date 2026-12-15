@@ -14,6 +14,7 @@ import NotificationCenter from './NotificationCenter';
 import { PrescriptoNova } from './nova/PrescriptoNova';
 import ReleaseVideoModal, { RELEASE_VIDEO_STORAGE_KEY } from './ReleaseVideoModal';
 import { useModalBackHandler, wasHandledByModalBack } from '@/lib/backNavigation';
+import { isProFeatureUnlocked } from '@/lib/subscriptionService';
 
 interface NavItem {
   label: string;
@@ -38,7 +39,7 @@ const navItems: NavItem[] = [
   { label: 'Help', path: '/help', icon: <HelpCircle className="w-5 h-5" />, roles: ['staff', 'doctor', 'superadmin', 'owner'] },
 ];
 
-export default function AppLayout({ children }: { children: ReactNode }) {
+export default function AppLayout({ children, clinic }: { children: ReactNode; clinic?: any }) {
   const { user, profile, roles, signOut } = useAuth();
   const [showReleaseVideo, setShowReleaseVideo] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -733,8 +734,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </SheetContent>
       </Sheet>
 
-      {/* ぴこ AI by Zevox for Hospital Staff & Doctors */}
-      <PrescriptoNova />
+      {/* ぴこ AI by Zevox — Visible to all plans; interactive AI unlocked on Pro Hospital */}
+      <PrescriptoNova
+        clinicId={clinic?.id}
+        clinic={clinic}
+        isUnlocked={isProFeatureUnlocked(clinic, roles)}
+      />
 
       {/* First-Time v1.6.0 Release Tour Video */}
       <ReleaseVideoModal open={showReleaseVideo} onOpenChange={setShowReleaseVideo} />

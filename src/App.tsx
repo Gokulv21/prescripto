@@ -12,6 +12,10 @@ import AppLayout from "@/components/AppLayout";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { logSecurityEvent } from "@/lib/security";
+import { PrivacyPolicyPage, TermsPage, RefundPolicyPage } from "@/pages/LegalPages";
+import PricingOnboarding from "@/pages/PricingOnboarding";
+import SubscriptionCheckoutModal from "@/components/SubscriptionCheckoutModal";
+import { getSubscriptionSnapshot } from "@/lib/subscriptionService";
 
 // Resilient lazy loader: retries transient dev/network import hiccups and performs one safe reload if chunk hashes rotated
 function lazyWithRetry<T extends React.ComponentType<any>>(
@@ -174,6 +178,8 @@ function ClinicWrapper() {
     };
   }, [slug, refetch]);
 
+  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+
   if (isLoading) {
     return (
       <div className="flex flex-col justify-center items-center h-screen space-y-4 bg-slate-50 dark:bg-slate-950 font-jakarta-sans">
@@ -245,8 +251,51 @@ function ClinicWrapper() {
     );
   }
 
+  const subSnapshot = getSubscriptionSnapshot(clinic);
+
+  if (subSnapshot.isExpired && !roles.includes('superadmin')) {
+    return (
+      <div className="flex flex-col justify-center items-center min-h-screen space-y-6 p-8 text-center skynex-mesh-bg font-jakarta-sans">
+        <div className="max-w-md w-full rounded-3xl border border-white/70 dark:border-white/10 bg-white/75 dark:bg-slate-900/75 backdrop-blur-xl p-8 shadow-2xl space-y-5">
+          <div className="w-16 h-16 rounded-2xl bg-amber-500/15 text-amber-600 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-8 h-8" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-black text-foreground">Subscription Expired</h1>
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              Your clinic&apos;s <strong>{subSnapshot.plan.toUpperCase()}</strong> plan expired. All patient &amp; billing records are safely preserved — renew to resume operations.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2.5">
+            <Button
+              onClick={() => setUpgradeModalOpen(true)}
+              className="w-full h-11 rounded-xl font-bold"
+            >
+              Renew / Upgrade Subscription
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => navigate('/')}
+              className="w-full h-10 rounded-xl font-bold text-xs"
+            >
+              Back to Clinics
+            </Button>
+          </div>
+        </div>
+        <SubscriptionCheckoutModal
+          open={upgradeModalOpen}
+          onOpenChange={setUpgradeModalOpen}
+          clinicId={clinic.id}
+          clinicName={clinic.name}
+          currentPlan={subSnapshot.plan}
+          onActivated={() => refetch()}
+        />
+      </div>
+    );
+  }
+
   return (
-    <AppLayout>
+    <AppLayout clinic={clinic}>
        <Outlet context={{ clinic }} />
     </AppLayout>
   );
@@ -403,6 +452,10 @@ const App = () => (
                 <Routes>
                   {/* 1. Public Routes */}
                   <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
+                  <Route path="/pricing" element={<PricingOnboarding />} />
+                  <Route path="/privacy" element={<PrivacyPolicyPage />} />
+                  <Route path="/terms" element={<TermsPage />} />
+                  <Route path="/refunds" element={<RefundPolicyPage />} />
                   <Route path="/rx/:visitId" element={<PublicPrescription />} />
                   <Route path="/:slug/display" element={<TVDisplay />} />
 
