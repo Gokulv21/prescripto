@@ -17,6 +17,10 @@ import {
 import BillingSettingsTab from '@/components/billing/BillingSettingsTab';
 import SubscriptionCheckoutModal from '@/components/SubscriptionCheckoutModal';
 import { getSubscriptionSnapshot, SUBSCRIPTION_PLANS, LIVE_PAYMENTS_ENABLED } from '@/lib/subscriptionService';
+import {
+  sendClinicWelcomeEmail,
+  isEmailJsConfigured,
+} from '@/lib/emailjsService';
 import { cn, isDigitalSignatureEnabled } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Clinic } from '@/types/clinic';
@@ -68,7 +72,7 @@ const PRESET_COLORS = [
 ];
 
 export default function ClinicSettings() {
-  const { user, profile, refresh: refreshAuth } = useAuth();
+  const { user, profile, roles, refresh: refreshAuth } = useAuth();
   const { slug } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -433,6 +437,8 @@ export default function ClinicSettings() {
       localStorage.setItem(`prescripto_clinic_vitals_${clinic.id}`, String(showVitalsSidebar));
       localStorage.setItem(`prescripto_onboarded_tour_${clinic.id}`, 'true');
 
+      const previousContactEmail = String(clinic?.contact_email || '').trim().toLowerCase();
+
       // 4. Update in-memory React Query cache immediately so all tabs & print templates refresh
       if (clinic.slug) {
         queryClient.setQueryData(['clinic', clinic.slug], (prev: any) => {
@@ -448,6 +454,28 @@ export default function ClinicSettings() {
         });
         // Also invalidate so ClinicWrapper re-fetches and applies the profile fallback correctly
         queryClient.invalidateQueries({ queryKey: ['clinic', clinic.slug] });
+      }
+
+      // 5. Send EmailJS Welcome confirmation only when email is newly added or changed
+      if (!clinicErr && cleanContactEmail && cleanContactEmail !== previousContactEmail && isEmailJsConfigured()) {
+        const validityLabel = subSnapshot.isExpired
+          ? 'Expired'
+          : subSnapshot.expiresAt
+            ? `Valid until ${subSnapshot.expiresAt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
+            : 'Lifetime VIP';
+        sendClinicWelcomeEmail({
+          toEmail: cleanContactEmail,
+          clinicName: trimmedName,
+          ownerName: profile?.full_name || 'Clinic Owner',
+          planName: subSnapshot.plan,
+          validityLabel,
+          slug: clinic.slug,
+        })
+          .then((res) => {
+            if (res.ok) toast.success(`Welcome email sent to ${cleanContactEmail}`);
+            else if (res.error) toast.warning(`Saved, but EmailJS failed: ${res.error}`);
+          })
+          .catch(() => {});
       }
 
       toast.success('Clinic settings and prescription template saved successfully!');
@@ -803,9 +831,8 @@ export default function ClinicSettings() {
                     )}
                   />
                   <p className="text-[11px] text-muted-foreground font-medium">
-                    Optional — use clinic or owner&apos;s official email ID alone for future notices.
+                    Optional — use clinic or owner&apos;s official email ID alone for welcome &amp; renewal notices via EmailJS.
                   </p>
-
                   <label className="flex items-start gap-2.5 cursor-pointer text-xs text-muted-foreground leading-relaxed rounded-2xl bg-sky-50/60 dark:bg-sky-950/20 border border-sky-200/70 dark:border-sky-800/40 p-3 mt-2">
                     <input
                       type="checkbox"
@@ -816,7 +843,7 @@ export default function ClinicSettings() {
                     />
                     <span>
                       <strong className="text-foreground">Monthly Clinic Updates &amp; Release Digest:</strong>{' '}
-                      Receive monthly emails covering new PreScripto features, workflow improvements, and subscription renewal summaries.
+                      Opt in to receive monthly PreScripto updates &amp; plan summaries.
                     </span>
                   </label>
                 </div>

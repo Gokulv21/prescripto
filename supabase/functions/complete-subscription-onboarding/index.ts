@@ -84,20 +84,10 @@ serve(async (req) => {
       clinicPhone,
       ownerName,
       ownerRegId,
-      contactEmail,
-      monthlyUpdatesOptIn = true,
       username,
       email,
       password,
     } = body
-
-    const cleanContactEmail = String(contactEmail || '').trim().toLowerCase()
-    if (cleanContactEmail && !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(cleanContactEmail)) {
-      return new Response(JSON.stringify({ error: 'Please provide a valid clinic or owner email address.' }), {
-        status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      })
-    }
 
     if (!['basic', 'growth', 'pro'].includes(plan)) {
       return new Response(JSON.stringify({ error: 'Invalid subscription plan' }), {
@@ -280,114 +270,6 @@ serve(async (req) => {
         status: provisionErr?.code === '23505' ? 409 : 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
-    }
-
-    if (cleanContactEmail) {
-      await adminClient
-        .from('clinics')
-        .update({
-          contact_email: cleanContactEmail,
-          monthly_updates_opt_in: Boolean(monthlyUpdatesOptIn),
-        })
-        .eq('id', provisioned.clinicId)
-
-      // Send Welcome & Payment Confirmation email via Brevo, Gmail Apps Script, or Resend (non-fatal)
-      const brevoKey = (Deno.env.get('BREVO_API_KEY') || '').trim()
-      const brevoSender = (Deno.env.get('BREVO_SENDER_EMAIL') || 'contact.zevox@gmail.com').trim()
-      const brevoTplRaw = (Deno.env.get('BREVO_WELCOME_TEMPLATE_ID') || '').trim()
-      const brevoTplId = brevoTplRaw ? parseInt(brevoTplRaw, 10) : undefined
-      const gmailWebhookUrl = (Deno.env.get('GMAIL_WEBHOOK_URL') || '').trim()
-      const gmailWebhookSecret = (Deno.env.get('GMAIL_WEBHOOK_SECRET') || '').trim()
-      const resendKey = (Deno.env.get('RESEND_API_KEY') || '').trim()
-      const fromEmail = (Deno.env.get('RESEND_FROM_EMAIL') || 'PreScripto by Zevox <onboarding@resend.dev>').trim()
-      if (brevoKey || gmailWebhookUrl || resendKey) {
-        try {
-          const expiryLabel = provisioned.expiresAt
-            ? new Date(provisioned.expiresAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
-            : 'Active'
-          const subject = `Welcome to PreScripto by Zevox — ${clinicName.trim()} (${plan.toUpperCase()})`
-          const html = `
-            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 580px; margin: 0 auto; color: #0f172a;">
-              <div style="background: #0f172a; color: #fff; padding: 22px 26px; border-radius: 14px 14px 0 0;">
-                <p style="margin: 0; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #93c5fd; font-weight: 700;">PreScripto by Zevox</p>
-                <h2 style="margin: 6px 0 0; font-size: 20px;">Your Clinic Workspace is Ready!</h2>
-              </div>
-              <div style="border: 1px solid #e2e8f0; border-top: none; padding: 22px 26px; border-radius: 0 0 14px 14px;">
-                <p>Hi <strong>${ownerName.trim()}</strong>,</p>
-                <p>Thank you for subscribing to <strong>PreScripto ${plan.toUpperCase()}</strong> for <strong>${clinicName.trim()}</strong>.</p>
-                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; font-size: 13px;">
-                  <p style="margin: 4px 0;"><strong>App Login Username:</strong> ${rawLogin}</p>
-                  <p style="margin: 4px 0;"><strong>Plan &amp; Billing:</strong> ${plan.toUpperCase()} (${billingCycle}) · ₹${expectedAmountInr}</p>
-                  <p style="margin: 4px 0;"><strong>Payment ID:</strong> ${paymentId || 'Verified'}</p>
-                  <p style="margin: 4px 0;"><strong>Valid Until:</strong> ${expiryLabel}</p>
-                </div>
-                <p style="font-size: 12px; color: #64748b; margin-top: 18px;">
-                  Support &amp; Billing Inquiries: <strong>contact.zevox@gmail.com</strong>
-                </p>
-              </div>
-            </div>
-          `
-          if (brevoKey) {
-            const brevoPayload: Record<string, unknown> = {
-              sender: { name: 'PreScripto by Zevox', email: brevoSender },
-              to: [{ email: cleanContactEmail, name: ownerName.trim() }],
-              replyTo: { email: 'contact.zevox@gmail.com', name: 'Zevox Support' },
-            }
-            if (brevoTplId && Number.isFinite(brevoTplId)) {
-              brevoPayload.templateId = brevoTplId
-              brevoPayload.params = {
-                CLINIC_NAME: clinicName.trim(),
-                OWNER_NAME: ownerName.trim(),
-                LOGIN_USERNAME: rawLogin,
-                PLAN_NAME: plan.toUpperCase(),
-                BILLING_CYCLE: billingCycle,
-                AMOUNT_INR: String(expectedAmountInr),
-                PAYMENT_ID: paymentId || 'Verified',
-                VALIDITY_LABEL: expiryLabel,
-                DASHBOARD_URL: 'https://gokulv21.github.io/prescripto/',
-              }
-            } else {
-              brevoPayload.subject = subject
-              brevoPayload.htmlContent = html
-            }
-            await fetch('https://api.brevo.com/v3/smtp/email', {
-              method: 'POST',
-              headers: { 'api-key': brevoKey, 'Content-Type': 'application/json' },
-              body: JSON.stringify(brevoPayload),
-            })
-          } else if (gmailWebhookUrl) {
-            await fetch(gmailWebhookUrl, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                secret: gmailWebhookSecret,
-                to: cleanContactEmail,
-                subject,
-                html,
-                fromName: 'PreScripto by Zevox',
-                replyTo: 'contact.zevox@gmail.com',
-              }),
-            })
-          } else if (resendKey) {
-            await fetch('https://api.resend.com/emails', {
-              method: 'POST',
-              headers: {
-                Authorization: `Bearer ${resendKey}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({
-                from: fromEmail,
-                to: [cleanContactEmail],
-                reply_to: 'contact.zevox@gmail.com',
-                subject,
-                html,
-              }),
-            })
-          }
-        } catch (mailErr) {
-          console.warn('[complete-subscription-onboarding] Email send skipped:', mailErr)
-        }
-      }
     }
 
     return new Response(

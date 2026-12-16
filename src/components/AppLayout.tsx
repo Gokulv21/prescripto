@@ -55,6 +55,15 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
   const scrollRef = useRef<HTMLDivElement>(null);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
+  const [emailBannerDismissed, setEmailBannerDismissed] = useState(false);
+
+  const shouldPromptClinicEmail = Boolean(
+    clinic?.id &&
+    !clinic?.contact_email &&
+    roles.includes('owner') &&
+    !location.pathname.endsWith('/settings') &&
+    !emailBannerDismissed
+  );
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -499,6 +508,41 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
 
         {/* Page Content Container - Globally Uniform & Mobile-Optimized */}
         <div className="w-full max-w-7xl mx-auto px-3.5 sm:px-6 md:px-8 py-4 sm:py-6 pb-36 md:pb-16 min-h-full">
+          {shouldPromptClinicEmail && (
+            <div className="mb-4 rounded-2xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50/90 dark:bg-amber-950/40 backdrop-blur-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                  <Mail className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-black text-amber-950 dark:text-amber-100">
+                    Add your Official Clinic Email
+                  </p>
+                  <p className="text-[11px] text-amber-800/90 dark:text-amber-200/80 font-medium">
+                    Please add your clinic or owner&apos;s official email ID to receive welcome confirmation, renewal alerts &amp; monthly updates.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => navigate(getFullPath('/settings'))}
+                  className="h-8 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-3.5"
+                >
+                  Add Email →
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => setEmailBannerDismissed(true)}
+                  aria-label="Dismiss email reminder"
+                  className="p-1.5 rounded-lg text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
           {children}
         </div>
       </main>

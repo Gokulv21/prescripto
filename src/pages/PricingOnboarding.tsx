@@ -67,9 +67,7 @@ export default function PricingOnboarding() {
   const [clinicPhone, setClinicPhone] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [ownerRegId, setOwnerRegId] = useState('');
-  const [contactEmail, setContactEmail] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [monthlyUpdatesOptIn, setMonthlyUpdatesOptIn] = useState(true);
   const [legalOpen, setLegalOpen] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDocType>('privacy');
   const [username, setUsername] = useState('');
@@ -78,9 +76,6 @@ export default function PricingOnboarding() {
     setLegalDoc(doc);
     setLegalOpen(true);
   };
-
-  const trimmedEmail = contactEmail.trim().toLowerCase();
-  const isValidEmail = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(trimmedEmail);
   const [usernameStatus, setUsernameStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
   const [usernameMsg, setUsernameMsg] = useState('');
   const [password, setPassword] = useState('');
@@ -226,10 +221,6 @@ export default function PricingOnboarding() {
   const handleCompleteOnboarding = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!paymentReceipt) return;
-    if (trimmedEmail && !isValidEmail) {
-      toast.error('Please enter a valid official Clinic or Owner email address (or leave it blank).');
-      return;
-    }
     if (!acceptedTerms) {
       toast.error('Please accept the Terms & Conditions and Privacy Policy to continue.');
       return;
@@ -261,8 +252,6 @@ export default function PricingOnboarding() {
           clinicPhone,
           ownerName,
           ownerRegId,
-          contactEmail: trimmedEmail,
-          monthlyUpdatesOptIn,
           username: username.trim().toLowerCase(),
           password,
         },
@@ -505,31 +494,6 @@ export default function PricingOnboarding() {
                         />
                       </div>
 
-                      <div className="space-y-1.5 sm:col-span-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <Label className="text-xs font-bold flex items-center gap-1.5">
-                            <Mail className="w-3.5 h-3.5 text-primary" />
-                            Official Clinic / Owner Email (Optional)
-                          </Label>
-                          {contactEmail.length > 0 && (
-                            <span className={cn('text-[11px] font-bold', isValidEmail ? 'text-emerald-600' : 'text-rose-600')}>
-                              {isValidEmail ? '✓ Valid email format' : '✗ Enter a valid email (e.g. owner@clinic.com)'}
-                            </span>
-                          )}
-                        </div>
-                        <Input
-                          type="email"
-                          value={contactEmail}
-                          onChange={(e) => setContactEmail(e.target.value)}
-                          placeholder="e.g. director@citycareclinic.com"
-                          className="rounded-xl"
-                        />
-                        <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 pt-0.5">
-                          <Info className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                          <span>Optional — use clinic or owner&apos;s email ID alone.</span>
-                        </p>
-                      </div>
-
                       {/* App Username with Live Availability */}
                       <div className="space-y-1.5 sm:col-span-2">
                         <div className="flex items-center justify-between">
@@ -639,25 +603,12 @@ export default function PricingOnboarding() {
                             . *
                           </span>
                         </label>
-
-                        <label className="flex items-start gap-2.5 cursor-pointer text-xs text-muted-foreground leading-relaxed rounded-2xl bg-sky-50/60 dark:bg-sky-950/20 border border-sky-200/70 dark:border-sky-800/40 p-3">
-                          <input
-                            type="checkbox"
-                            checked={monthlyUpdatesOptIn}
-                            onChange={(e) => setMonthlyUpdatesOptIn(e.target.checked)}
-                            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
-                          />
-                          <span>
-                            <strong className="text-foreground">Monthly Clinic Updates &amp; Release Digest:</strong>{' '}
-                            Send me monthly emails covering new PreScripto features, clinical workflow improvements, and subscription renewal summaries.
-                          </span>
-                        </label>
                       </div>
                     </div>
 
                     <Button
                       type="submit"
-                      disabled={submittingOnboard || usernameStatus === 'taken' || !passwordsMatch || (trimmedEmail.length > 0 && !isValidEmail) || !acceptedTerms}
+                      disabled={submittingOnboard || usernameStatus === 'taken' || !passwordsMatch || !acceptedTerms}
                       className="w-full h-12 rounded-xl font-black text-sm gap-2 mt-2"
                     >
                       {submittingOnboard ? (

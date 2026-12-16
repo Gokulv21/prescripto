@@ -6,4 +6,3 @@ ALTER TABLE public.clinics
 CREATE INDEX IF NOT EXISTS idx_clinics_monthly_updates_opt_in
   ON public.clinics(monthly_updates_opt_in)
   WHERE monthly_updates_opt_in = true AND contact_email IS NOT NULL;
-  

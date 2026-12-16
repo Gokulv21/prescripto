@@ -78,10 +78,9 @@ export const LEGAL_DOCUMENTS: Record<Exclude<LegalDocType, 'support'>, LegalDocu
         ],
       },
       {
-        heading: '7. Email Communications & Monthly Digests',
+        heading: '7. Support & Official Communications',
         body: [
-          'Your official clinic or owner email address is used for essential transactional communications: onboarding confirmation, payment receipts, subscription expiry/renewal alerts, and critical security notices.',
-          'If you opt in to Monthly Clinic Updates during onboarding, Zevox sends a monthly digest (via Resend) summarizing new PreScripto releases, clinical workflow enhancements, and subscription status. You may opt out at any time by writing to contact.zevox@gmail.com.',
+          'Official support, billing inquiries, and legal notices are handled through Zevox Support at contact.zevox@gmail.com.',
         ],
       },
       {
@@ -101,7 +100,7 @@ export const LEGAL_DOCUMENTS: Record<Exclude<LegalDocType, 'support'>, LegalDocu
       {
         heading: '10. Contact & Privacy Officer',
         body: [
-          'For privacy inquiries, data correction/deletion requests, or security disclosures, contact Zevox Support at contact.zevox@gmail.com or visit https://zevox-website.vercel.app/.',
+          'For privacy inquiries, data correction/deletion requests, or security disclosures, contact Zevox Support at contact.zevox@gmail.com or visit https://zevox.pages.dev/.',
         ],
       },
     ],
@@ -360,12 +359,12 @@ export default function LegalModal({
                     <Globe className="w-3.5 h-3.5 text-primary" /> Official Company Portal
                   </p>
                   <a
-                    href="https://zevox-website.vercel.app/"
+                    href="https://zevox.pages.dev/"
                     target="_blank"
                     rel="noreferrer"
                     className="font-bold text-primary hover:underline text-xs sm:text-sm inline-flex items-center gap-1 break-all"
                   >
-                    https://zevox-website.vercel.app/
+                    https://zevox.pages.dev/
                     <ExternalLink className="w-3 h-3 shrink-0" />
                   </a>
                   <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 pt-1">
