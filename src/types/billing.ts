@@ -16,6 +16,8 @@ export interface ClinicBillingSettings {
   invoice_prefix: string;
   gstin?: string | null;
   footer_note?: string | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface BillingCatalogItem {

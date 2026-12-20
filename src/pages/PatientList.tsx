@@ -60,6 +60,10 @@ export default function PatientList() {
     queryFn: () => fetchClinicBillingSettings(clinic?.id),
   });
   const billingEnabled = Boolean(billingSettingsRes?.settings?.is_enabled && !billingSettingsRes?.schemaMissing);
+  const billingActiveSinceMs = useMemo(() => {
+    const raw = billingSettingsRes?.settings?.created_at;
+    return raw ? new Date(raw).getTime() : null;
+  }, [billingSettingsRes?.settings?.created_at]);
 
   const { data: billingCatalog = [] } = useQuery({
     queryKey: ['clinicBillingCatalog', clinic?.id],
@@ -751,6 +755,12 @@ export default function PatientList() {
                   const visitInv = billingEnabled
                     ? patientInvoices.find(inv => inv.visit_id === v.id) || null
                     : null;
+                  const isPostBillingVisit = Boolean(
+                    billingEnabled &&
+                    billingActiveSinceMs !== null &&
+                    new Date(v.created_at).getTime() >= billingActiveSinceMs
+                  );
+                  const canShowVisitBill = Boolean(visitInv || isPostBillingVisit);
 
                   return (
                     <Card key={v.id}>
@@ -766,7 +776,7 @@ export default function PatientList() {
                             )}
                           </div>
                           <div className="flex items-center gap-1">
-                            {billingEnabled && (
+                            {canShowVisitBill && (
                               <Button
                                 size="sm"
                                 variant="ghost"
