@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from "@/integrations/supabase/client";
 import { useOutletContext } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import PageBanner from "@/components/PageBanner";
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -15,8 +15,14 @@ import { toast } from 'sonner';
 import PrescriptionTemplate from '@/components/PrescriptionTemplate';
 import { printPrescription } from '@/lib/printPrescription';
 import BillingModal from '@/components/billing/BillingModal';
-import { fetchClinicBillingSettings, fetchBillingCatalog, isBillingSchemaMissing } from '@/lib/billingService';
-import type { ClinicInvoice } from '@/types/billing';
+import {
+  fetchClinicBillingSettings,
+  fetchBillingCatalog,
+  isBillingSchemaMissing,
+  resolveConsultationFeeForVisit,
+  createClinicInvoice,
+} from '@/lib/billingService';
+import type { ClinicInvoice, InvoiceLineItem } from '@/types/billing';
 import { cn, formatAge, getPatientCurrentAge, calculateDobFromAge } from '@/lib/utils';
 import { buildPatientSearchFilter } from '@/lib/patientSearch';
 import { validateNumericRange } from '@/lib/security-sanitize';
@@ -61,10 +67,12 @@ export default function PatientList() {
     queryFn: () => fetchBillingCatalog(clinic?.id),
   });
 
+  const queryClient = useQueryClient();
   const [patientInvoices, setPatientInvoices] = useState<ClinicInvoice[]>([]);
   const [billModalOpen, setBillModalOpen] = useState(false);
   const [billVisit, setBillVisit] = useState<any>(null);
   const [billInvoice, setBillInvoice] = useState<ClinicInvoice | null>(null);
+  const [openingBillVisitId, setOpeningBillVisitId] = useState<string | null>(null);
   const [patients, setPatients] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [selectedPatient, setSelectedPatient] = useState<any>(null);
@@ -153,7 +161,8 @@ export default function PatientList() {
   const { data: doctors } = useQuery({
     queryKey: ['doctors_v2', clinic?.id],
     queryFn: async () => {
-      const { data } = await supabase
+      setPatientInvoices([]);
+    const { data } = await supabase
         .from('profiles')
         .select('id, user_id, full_name, role, email')
         .in('role', ['doctor', 'owner'])
@@ -274,6 +283,7 @@ export default function PatientList() {
       phone: p.phone, 
       address: p.address || '' 
     });
+    setPatientInvoices([]);
     const { data } = await supabase
       .from('visits')
       .select('*, prescriptions(*)')
@@ -295,6 +305,87 @@ export default function PatientList() {
       }
     } else {
       setPatientInvoices([]);
+    }
+  };
+
+  const handleOpenVisitBill = async (v: any, existingInv: ClinicInvoice | null) => {
+    if (existingInv) {
+      setBillVisit(v);
+      setBillInvoice(existingInv);
+      setBillModalOpen(true);
+      return;
+    }
+    if (!clinic?.id || !billingSettingsRes?.settings || !selectedPatient?.id) return;
+
+    setOpeningBillVisitId(v.id);
+    try {
+      // Double-check DB in case an invoice was created from another screen
+      const { data: latestInv } = await (supabase as any)
+        .from('clinic_invoices')
+        .select('*, clinic_invoice_items(*)')
+        .eq('clinic_id', clinic.id)
+        .eq('visit_id', v.id)
+        .maybeSingle();
+
+      if (latestInv) {
+        setPatientInvoices(prev => [latestInv, ...prev.filter(i => i.id !== latestInv.id)]);
+        setBillVisit(v);
+        setBillInvoice(latestInv);
+        setBillModalOpen(true);
+        return;
+      }
+
+      const settings = billingSettingsRes.settings;
+      const effectiveDocId = v?.assigned_doctor_id || null;
+      const { amount, isFollowup } = await resolveConsultationFeeForVisit({
+        clinicId: clinic.id,
+        patientId: selectedPatient.id,
+        visitId: v.id,
+        doctorId: effectiveDocId,
+        settings,
+        catalog: billingCatalog,
+      });
+
+      const items: InvoiceLineItem[] = [
+        {
+          item_name: isFollowup ? 'Follow-up Consultation Fee' : 'Consultation Fee',
+          category: 'consultation',
+          quantity: 1,
+          unit_price: amount,
+          line_total: amount,
+        },
+      ];
+
+      const created = await createClinicInvoice({
+        clinicId: clinic.id,
+        visitId: v.id,
+        patientId: selectedPatient.id,
+        doctorId: effectiveDocId,
+        items,
+        discountAmount: 0,
+        taxPercent: settings.tax_percent,
+        paymentStatus: 'paid',
+        paymentMode: 'cash',
+        createdBy: user?.id || null,
+        prefix: settings.invoice_prefix,
+      });
+
+      const hydratedInv: ClinicInvoice = {
+        ...created,
+        clinic_invoice_items: items,
+      };
+
+      setPatientInvoices(prev => [hydratedInv, ...prev]);
+      queryClient.invalidateQueries({ queryKey: ['clinicInvoicesToday', clinic.id] });
+      queryClient.invalidateQueries({ queryKey: ['clinicBillingAnalytics', clinic.id] });
+
+      setBillVisit(v);
+      setBillInvoice(hydratedInv);
+      setBillModalOpen(true);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not load consultation bill');
+    } finally {
+      setOpeningBillVisitId(null);
     }
   };
 
@@ -679,14 +770,15 @@ export default function PatientList() {
                               <Button
                                 size="sm"
                                 variant="ghost"
+                                disabled={openingBillVisitId === v.id}
                                 className="h-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10"
-                                onClick={() => {
-                                  setBillVisit(v);
-                                  setBillInvoice(visitInv);
-                                  setBillModalOpen(true);
-                                }}
+                                onClick={() => handleOpenVisitBill(v, visitInv)}
                               >
-                                <Receipt className="w-3.5 h-3.5 mr-1.5" />
+                                {openingBillVisitId === v.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                                ) : (
+                                  <Receipt className="w-3.5 h-3.5 mr-1.5" />
+                                )}
                                 {visitInv ? 'Receipt' : 'Bill'}
                               </Button>
                             )}
@@ -959,6 +1051,7 @@ export default function PatientList() {
           userId={user?.id}
           isOwnerOrAdmin={isOwnerOrAdmin}
           existingInvoice={billInvoice}
+          initialEditMode={false}
           patient={selectedPatient}
           visit={billVisit}
           doctorId={billVisit?.assigned_doctor_id || null}
