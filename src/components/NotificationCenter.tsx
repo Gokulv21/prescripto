@@ -201,16 +201,29 @@ export default function NotificationCenter() {
   useEffect(() => {
     if (!user?.id) return;
     const osNotifiedKey = `prescripto_billing_live_os_notified_v2_${user.id}`;
+    const pikoNotifiedKey = `prescripto_piko_ai_clinician_os_notified_v1_${user.id}`;
     const sendLiveReleaseOsNotif = async () => {
-      if (localStorage.getItem(osNotifiedKey) === 'true') return;
-      const sent = await triggerNativePwaNotification({
-        title: 'PreScripto Billing is Now Live + Analytics!',
-        body: 'Billing graduated from Beta to Live with Billing Dashboard & Business Analytics, CSV Export, unified Checkout Desk & 100% edit approvals.',
-        tag: 'billing-live-release-v2',
-        userId: user.id,
-      });
-      if (sent) {
-        localStorage.setItem(osNotifiedKey, 'true');
+      if (localStorage.getItem(osNotifiedKey) !== 'true') {
+        const sent = await triggerNativePwaNotification({
+          title: 'PreScripto Billing is Now Live + Analytics!',
+          body: 'Billing graduated from Beta to Live with Billing Dashboard & Business Analytics, CSV Export, unified Checkout Desk & 100% edit approvals.',
+          tag: 'billing-live-release-v2',
+          userId: user.id,
+        });
+        if (sent) {
+          localStorage.setItem(osNotifiedKey, 'true');
+        }
+      }
+      if (localStorage.getItem(pikoNotifiedKey) !== 'true') {
+        const sentPiko = await triggerNativePwaNotification({
+          title: 'ぴこ AI: Instant Clinical Dictionary for Doctors',
+          body: 'Clarify drug doses, interactions & clinical doubts right inside PreScripto — no need to search textbooks or external sites.',
+          tag: 'piko-ai-clinical-ref-v1',
+          userId: user.id,
+        });
+        if (sentPiko) {
+          localStorage.setItem(pikoNotifiedKey, 'true');
+        }
       }
     };
 

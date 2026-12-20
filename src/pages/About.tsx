@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { 
   Sparkles, HeartPulse, Star, GripVertical, Activity, Info, Printer, 
   Droplet, Stethoscope, ArrowLeft, CheckCircle2, Clock, Move, Zap, 
-  LayoutGrid, Smartphone, Volume2, ShieldCheck, Mail, Palette, FileSignature, BrainCircuit, PlayCircle
+  LayoutGrid, Smartphone, Volume2, ShieldCheck, Mail, Palette, FileSignature, BrainCircuit, PlayCircle, BookOpen, Pill
 } from 'lucide-react';
 import ReleaseVideoModal from '@/components/ReleaseVideoModal';
 import { Button } from '@/components/ui/button';
@@ -295,6 +295,110 @@ export default function About() {
             <span className="text-xs font-semibold text-muted-foreground">Production Stable</span>
           </div>
         </motion.div>
+
+        {/* Dedicated ぴこ AI (Piko AI) Clinical Dictionary & Intelligence Section */}
+        <motion.section
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.08 }}
+          className="rounded-[2rem] border border-indigo-200/80 dark:border-indigo-800/60 bg-gradient-to-br from-indigo-50/90 via-white/95 to-sky-50/80 dark:from-indigo-950/40 dark:via-slate-900/90 dark:to-sky-950/30 p-5 sm:p-7 shadow-lg shadow-indigo-500/5 space-y-5"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-600 to-sky-500 text-white flex items-center justify-center shadow-md shrink-0">
+                <BrainCircuit className="w-6 h-6" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
+                    ぴこ AI (Piko AI) — Clinical Dictionary &amp; Hospital Intelligence
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider">
+                    Pro Hospital
+                  </span>
+                </div>
+                <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                  Instant Point-of-Care Answers for Doctors — Zero Textbook Flipping
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed font-medium">
+            When you have a clinical doubt mid-OPD, you shouldn&apos;t have to pause your consultation to flip through heavy MBBS/MD reference books (like <strong className="text-slate-900 dark:text-white">Harrison&apos;s</strong>, <strong className="text-slate-900 dark:text-white">KD Tripathi</strong>, or <strong className="text-slate-900 dark:text-white">Nelson</strong>), search scattered medical websites, or switch to external AI tabs. <strong className="text-slate-900 dark:text-white">ぴこ AI</strong> lives right inside PreScripto as your <strong className="text-slate-900 dark:text-white">always-ready medical dictionary, dosing &amp; interaction reference, and live clinic assistant</strong> — delivering exact, structured answers in seconds.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="rounded-2xl border border-indigo-200/60 dark:border-indigo-800/40 bg-white/80 dark:bg-slate-900/70 p-4 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                <BookOpen className="w-4 h-4" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-xs font-black text-slate-900 dark:text-white">Instant Medical Dictionary</h3>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  Clarify mechanisms, differential diagnoses, red-flag signs, and evidence-based guidelines immediately at the point of care.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-sky-200/60 dark:border-sky-800/40 bg-white/80 dark:bg-slate-900/70 p-4 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                <Pill className="w-4 h-4" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-xs font-black text-slate-900 dark:text-white">Dosing, Safety &amp; Interactions</h3>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  Verify pediatric weight-based doses, renal adjustments, pregnancy/lactation safety, and drug–drug interactions in seconds.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-emerald-200/60 dark:border-emerald-800/40 bg-white/80 dark:bg-slate-900/70 p-4 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <Activity className="w-4 h-4" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-xs font-black text-slate-900 dark:text-white">Live Patient &amp; Clinic Context</h3>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  Pull patient visit histories, vitals, active queue counts, and clinic volume insights without leaving your consultation screen.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-violet-200/60 dark:border-violet-800/40 bg-white/80 dark:bg-slate-900/70 p-4 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+                <Zap className="w-4 h-4" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-xs font-black text-slate-900 dark:text-white">English, Tamil &amp; Tanglish</h3>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  Ask naturally in English, Tamil, or Tanglish — get precise, distraction-free clinical answers built for real OPD speed.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-indigo-500/10 dark:bg-indigo-950/50 border border-indigo-200/60 dark:border-indigo-800/40 px-4 py-3">
+            <p className="text-[10px] font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-300 mb-1.5">
+              Try asking ぴこ AI:
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                '"Amoxicillin-Clavulanate pediatric dose per kg?"',
+                '"Safe antihypertensives in pregnancy?"',
+                '"Differentiate dengue vs enteric fever on Day 3"',
+                '"Show patient Ram\'s last visit & vitals"',
+              ].map((ex) => (
+                <span
+                  key={ex}
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white/90 dark:bg-slate-900/80 border border-indigo-200/60 dark:border-indigo-800/50 text-slate-700 dark:text-slate-200"
+                >
+                  {ex}
+                </span>
+              ))}
+            </div>
+          </div>
+        </motion.section>
 
         {/* Expandable Version Timeline */}
         <div className="space-y-3">

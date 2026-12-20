@@ -98,6 +98,16 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
         });
         if (sent) localStorage.setItem(osNotifiedKey, 'true');
       }
+      const pikoNotifiedKey = `prescripto_piko_ai_clinician_os_notified_v1_${user.id}`;
+      if (localStorage.getItem(pikoNotifiedKey) !== 'true') {
+        const sentPiko = await triggerNativePwaNotification({
+          title: 'ぴこ AI: Instant Clinical Dictionary for Doctors',
+          body: 'Clarify drug doses, interactions & clinical doubts right inside PreScripto — no need to search textbooks or external sites.',
+          tag: 'piko-ai-clinical-ref-v1',
+          userId: user.id,
+        });
+        if (sentPiko) localStorage.setItem(pikoNotifiedKey, 'true');
+      }
     }
   };
 
@@ -568,7 +578,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                     </p>
                   </div>
                   <p className="text-[11px] text-emerald-800/90 dark:text-emerald-200/80 font-medium mt-0.5">
-                    Graduated from Beta: New Billing Dashboard &amp; Growth Analytics, CSV Export, unified Checkout Desk &amp; 100% bill edit approvals are now live.
+                    Graduated from Beta: New Billing Dashboard &amp; Growth Analytics, CSV Export, unified Checkout Desk, 100% bill edit approvals &amp; ぴこ AI Clinical Dictionary for doctors&apos; doubts are now live.
                   </p>
                 </div>
               </div>
