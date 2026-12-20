@@ -3,7 +3,7 @@ import { useAuth, AppRole } from '@/lib/auth';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import {
-  Stethoscope, ClipboardPlus, Printer, BarChart3, Users, LogOut, Home, Menu, HelpCircle, Sun, Moon, Monitor, ChevronDown, Info, Tv, User, LayoutGrid, Building2, Mail, Settings, X, Receipt, BellRing, Sparkles
+  Stethoscope, ClipboardPlus, Printer, BarChart3, Users, LogOut, Home, Menu, HelpCircle, Sun, Moon, Monitor, ChevronDown, Info, Tv, User, LayoutGrid, Building2, Mail, Settings, X, Receipt
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
@@ -15,11 +15,6 @@ import { PrescriptoNova } from './nova/PrescriptoNova';
 import ReleaseVideoModal, { RELEASE_VIDEO_STORAGE_KEY } from './ReleaseVideoModal';
 import { useModalBackHandler, wasHandledByModalBack } from '@/lib/backNavigation';
 import { isProFeatureUnlocked } from '@/lib/subscriptionService';
-import {
-  getNotificationPermissionState,
-  requestPwaNotificationPermission,
-  triggerNativePwaNotification,
-} from '@/lib/pwaNotifications';
 
 interface NavItem {
   label: string;
@@ -61,55 +56,6 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
   const [emailBannerDismissed, setEmailBannerDismissed] = useState(false);
-  const [notifPermState, setNotifPermState] = useState<NotificationPermission | 'unsupported'>(() =>
-    getNotificationPermissionState()
-  );
-  const [billingLiveBannerDismissed, setBillingLiveBannerDismissed] = useState(() => {
-    if (typeof window === 'undefined' || !user?.id) return false;
-    return localStorage.getItem(`prescripto_billing_live_banner_dismissed_v2_${user.id}`) === 'true';
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !user?.id) return;
-    setBillingLiveBannerDismissed(
-      localStorage.getItem(`prescripto_billing_live_banner_dismissed_v2_${user.id}`) === 'true'
-    );
-    setNotifPermState(getNotificationPermissionState());
-  }, [user?.id]);
-
-  const dismissBillingLiveBanner = () => {
-    setBillingLiveBannerDismissed(true);
-    if (user?.id) {
-      localStorage.setItem(`prescripto_billing_live_banner_dismissed_v2_${user.id}`, 'true');
-    }
-  };
-
-  const handleEnableOsAlertsFromBanner = async () => {
-    const perm = await requestPwaNotificationPermission();
-    setNotifPermState(perm);
-    if (perm === 'granted' && user?.id) {
-      const osNotifiedKey = `prescripto_billing_live_os_notified_v2_${user.id}`;
-      if (localStorage.getItem(osNotifiedKey) !== 'true') {
-        const sent = await triggerNativePwaNotification({
-          title: 'PreScripto Billing is Now Live + Analytics!',
-          body: 'Billing graduated from Beta to Live with Billing Dashboard & Business Analytics, CSV Export, unified Checkout Desk & 100% edit approvals.',
-          tag: 'billing-live-release-v2',
-          userId: user.id,
-        });
-        if (sent) localStorage.setItem(osNotifiedKey, 'true');
-      }
-      const pikoNotifiedKey = `prescripto_piko_ai_clinician_os_notified_v1_${user.id}`;
-      if (localStorage.getItem(pikoNotifiedKey) !== 'true') {
-        const sentPiko = await triggerNativePwaNotification({
-          title: 'ぴこ AI: Instant Clinical Dictionary for Doctors',
-          body: 'Clarify drug doses, interactions & clinical doubts right inside PreScripto — no need to search textbooks or external sites.',
-          tag: 'piko-ai-clinical-ref-v1',
-          userId: user.id,
-        });
-        if (sentPiko) localStorage.setItem(pikoNotifiedKey, 'true');
-      }
-    }
-  };
 
   const shouldPromptClinicEmail = Boolean(
     clinic?.id &&
@@ -562,57 +508,6 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
 
         {/* Page Content Container - Globally Uniform & Mobile-Optimized */}
         <div className="w-full max-w-7xl mx-auto px-3.5 sm:px-6 md:px-8 py-4 sm:py-6 pb-36 md:pb-16 min-h-full">
-          {clinic?.id && !billingLiveBannerDismissed && (
-            <div className="mb-4 rounded-2xl border border-emerald-300/80 dark:border-emerald-700/60 bg-gradient-to-r from-emerald-50/95 via-teal-50/90 to-white/90 dark:from-emerald-950/50 dark:via-teal-950/40 dark:to-slate-900/70 backdrop-blur-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                  <Sparkles className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[9px] font-black uppercase tracking-wider">
-                      Live Update
-                    </span>
-                    <p className="text-xs sm:text-sm font-black text-emerald-950 dark:text-emerald-100">
-                      Billing is now Live! + Business Analytics
-                    </p>
-                  </div>
-                  <p className="text-[11px] text-emerald-800/90 dark:text-emerald-200/80 font-medium mt-0.5">
-                    Graduated from Beta: New Billing Dashboard &amp; Growth Analytics, CSV Export, unified Checkout Desk, 100% bill edit approvals &amp; ぴこ AI Clinical Dictionary for doctors&apos; doubts are now live.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {notifPermState === 'default' && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={handleEnableOsAlertsFromBanner}
-                    className="h-8 rounded-xl border-emerald-400/60 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/15 font-bold text-xs px-3 gap-1.5"
-                  >
-                    <BellRing className="w-3.5 h-3.5" /> Enable OS Alerts
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => navigate(getFullPath('/billing'))}
-                  className="h-8 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5"
-                >
-                  Open Billing →
-                </Button>
-                <button
-                  type="button"
-                  onClick={dismissBillingLiveBanner}
-                  aria-label="Dismiss billing live announcement"
-                  className="p-1.5 rounded-lg text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          )}
           {shouldPromptClinicEmail && (
             <div className="mb-4 rounded-2xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50/90 dark:bg-amber-950/40 backdrop-blur-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
               <div className="flex items-center gap-3 min-w-0">

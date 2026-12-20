@@ -197,46 +197,11 @@ export default function NotificationCenter() {
     }
   };
 
-  // Auto-ask Notification permission on load/refresh & send one-time Billing Live OS notification
+  // Auto-ask Notification permission on installed PWA launch (no promotional notifications on login)
   useEffect(() => {
     if (!user?.id) return;
-    const osNotifiedKey = `prescripto_billing_live_os_notified_v2_${user.id}`;
-    const pikoNotifiedKey = `prescripto_piko_ai_clinician_os_notified_v1_${user.id}`;
-    const sendLiveReleaseOsNotif = async () => {
-      if (localStorage.getItem(osNotifiedKey) !== 'true') {
-        const sent = await triggerNativePwaNotification({
-          title: 'PreScripto Billing is Now Live + Analytics!',
-          body: 'Billing graduated from Beta to Live with Billing Dashboard & Business Analytics, CSV Export, unified Checkout Desk & 100% edit approvals.',
-          tag: 'billing-live-release-v2',
-          userId: user.id,
-        });
-        if (sent) {
-          localStorage.setItem(osNotifiedKey, 'true');
-        }
-      }
-      if (localStorage.getItem(pikoNotifiedKey) !== 'true') {
-        const sentPiko = await triggerNativePwaNotification({
-          title: 'ぴこ AI: Instant Clinical Dictionary for Doctors',
-          body: 'Clarify drug doses, interactions & clinical doubts right inside PreScripto — no need to search textbooks or external sites.',
-          tag: 'piko-ai-clinical-ref-v1',
-          userId: user.id,
-        });
-        if (sentPiko) {
-          localStorage.setItem(pikoNotifiedKey, 'true');
-        }
-      }
-    };
-
-    const currentPerm = getNotificationPermissionState();
-    if (currentPerm === 'default') {
-      requestPwaNotificationPermission().then((perm) => {
-        setNotifPerm(perm);
-        if (perm === 'granted') {
-          void sendLiveReleaseOsNotif();
-        }
-      });
-    } else if (currentPerm === 'granted') {
-      void sendLiveReleaseOsNotif();
+    if (isRunningAsInstalledPwa() && getNotificationPermissionState() === 'default') {
+      requestPwaNotificationPermission().then((perm) => setNotifPerm(perm));
     }
   }, [user?.id]);
 
@@ -266,11 +231,13 @@ export default function NotificationCenter() {
       }, (payload: any) => {
         if (payload.eventType === 'INSERT') {
           if (isSoundEnabledForUser(user?.id)) playChime();
+          const base = import.meta.env.BASE_URL || '/';
           triggerNativePwaNotification({
             title: 'Password Reset Request',
             body: `${payload.new?.email || 'A staff member'} requested a password reset.`,
             tag: `reset-${payload.new?.id || Date.now()}`,
             userId: user?.id,
+            url: `${base}${slug ? `${slug}/users` : 'users'}`,
           });
         }
         fetchRequests();
@@ -298,11 +265,13 @@ export default function NotificationCenter() {
                   onClick: () => navigate(slug ? `/${slug}/billing?tab=approvals` : '/billing?tab=approvals'),
                 },
               });
+              const base = import.meta.env.BASE_URL || '/';
               triggerNativePwaNotification({
                 title: `Bill Approval Needed`,
                 body: `Staff submitted a bill revision (₹${amt}). Open Billing Approvals to review.`,
                 tag: `rev-${payload.new?.id || Date.now()}`,
                 userId: user?.id,
+                url: `${base}${slug ? `${slug}/billing?tab=approvals` : 'billing?tab=approvals'}`,
               });
             }
             fetchPendingRevisions();
@@ -331,11 +300,17 @@ export default function NotificationCenter() {
               onClick: () => setMenuOpen(true),
             },
           });
+          const base = import.meta.env.BASE_URL || '/';
+          const nType = payload.new?.type;
+          const targetRoute = nType === 'billing_approval'
+            ? (slug ? `${slug}/billing?tab=approvals` : 'billing?tab=approvals')
+            : (slug ? `${slug}/dashboard` : 'dashboard');
           triggerNativePwaNotification({
             title: nTitle,
             body: nMsg,
             tag: `notif-${payload.new?.id || Date.now()}`,
             userId: user?.id,
+            url: `${base}${targetRoute}`,
           });
         }
         fetchSystemNotifications();

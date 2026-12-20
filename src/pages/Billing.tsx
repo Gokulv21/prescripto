@@ -101,13 +101,16 @@ export default function Billing() {
   const [activeSubTab, setActiveSubTab] = useState<'desk' | 'analytics' | 'approvals'>(() => {
     const t = searchParams.get('tab');
     if (t === 'approvals') return 'approvals';
-    if (t === 'analytics' && isOwnerOrAdmin) return 'analytics';
+    if (t === 'desk') return 'desk';
+    if (isOwnerOrAdmin) return 'analytics';
     return 'desk';
   });
   useEffect(() => {
     const t = searchParams.get('tab');
     if (t === 'approvals') {
       setActiveSubTab('approvals');
+    } else if (t === 'desk') {
+      setActiveSubTab('desk');
     } else if (t === 'analytics' && isOwnerOrAdmin) {
       setActiveSubTab('analytics');
     }
@@ -252,11 +255,25 @@ export default function Billing() {
         </Card>
       ) : (
         <>
-          {/* Today's Shift Summary Cards */}
+          {/* Today's Shift Summary Cards + Quick Walk-In Bill */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <Card className="rounded-2xl border-border bg-card shadow-2xs">
               <CardContent className="p-4 space-y-1">
-                <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Today Collected</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Today Collected</p>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setSelectedInvoice(null);
+                      setSelectedVisitForBill(null);
+                      setOpenInEditMode(false);
+                      setModalOpen(true);
+                    }}
+                    className="h-7 px-2.5 rounded-lg gap-1 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Walk-In Bill
+                  </Button>
+                </div>
                 <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
                   ₹{shiftStats.totalCollected.toFixed(0)}
                 </p>
@@ -294,20 +311,8 @@ export default function Billing() {
             </Card>
           </div>
 
-          {/* Sub-Tab Switcher: Billing Desk vs Dashboard & Analytics vs Approvals */}
+          {/* Sub-Tab Switcher: Dashboard & Analytics -> Bill Edit Approvals -> Billing Desk */}
           <div className="flex flex-wrap items-center gap-2 border-b border-border/70 pb-3">
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('desk')}
-              className={cn(
-                "px-4 py-2 rounded-xl text-xs font-bold transition-all",
-                activeSubTab === 'desk'
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "bg-muted/60 text-muted-foreground hover:text-foreground"
-              )}
-            >
-              Billing Desk
-            </button>
             {isOwnerOrAdmin && (
               <button
                 type="button"
@@ -340,6 +345,18 @@ export default function Billing() {
                   {pendingRevisionsCount}
                 </Badge>
               )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('desk')}
+              className={cn(
+                "px-4 py-2 rounded-xl text-xs font-bold transition-all",
+                activeSubTab === 'desk'
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "bg-muted/60 text-muted-foreground hover:text-foreground"
+              )}
+            >
+              Billing Desk
             </button>
           </div>
 
@@ -478,17 +495,6 @@ export default function Billing() {
                 className="rounded-xl gap-1.5 h-9 font-bold"
               >
                 Unbilled Tokens ({unbilledVisits.length})
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => {
-                  setSelectedInvoice(null);
-                  setSelectedVisitForBill(null);
-                  setModalOpen(true);
-                }}
-                className="rounded-xl gap-1.5 h-9 font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
-              >
-                <Plus className="w-4 h-4" /> Walk-In Bill
               </Button>
             </div>
           </div>

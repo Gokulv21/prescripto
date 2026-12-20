@@ -58,6 +58,7 @@ export async function triggerNativePwaNotification(opts: {
   body: string;
   tag?: string;
   userId?: string;
+  url?: string;
 }): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   if (!isPushEnabledForUser(opts.userId)) return false;
@@ -75,7 +76,7 @@ export async function triggerNativePwaNotification(opts: {
   const baseUrl = import.meta.env.BASE_URL || '/';
   const iconUrl = `${baseUrl}logo.png`;
   const badgeUrl = `${baseUrl}badge-icon.png`;
-  const options: NotificationOptions & { vibrate?: number[]; renotify?: boolean; silent?: boolean } = {
+  const options: NotificationOptions & { vibrate?: number[]; renotify?: boolean; silent?: boolean; data?: any } = {
     body: opts.body,
     icon: iconUrl,
     badge: badgeUrl,
@@ -83,6 +84,7 @@ export async function triggerNativePwaNotification(opts: {
     renotify: true,
     silent: false, // Use phone's default OS notification sound
     vibrate: [200, 100, 200],
+    data: opts.url ? { url: opts.url } : undefined,
   };
 
   try {
@@ -96,7 +98,14 @@ export async function triggerNativePwaNotification(opts: {
   } catch {}
 
   try {
-    new Notification(opts.title, options);
+    const notif = new Notification(opts.title, options);
+    notif.onclick = () => {
+      try { window.focus(); } catch {}
+      if (opts.url) {
+        window.location.assign(opts.url);
+      }
+      notif.close();
+    };
     return true;
   } catch {
     return false;
