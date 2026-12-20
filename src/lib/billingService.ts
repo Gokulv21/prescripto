@@ -469,3 +469,58 @@ export async function rejectInvoiceRevision(requestId: string): Promise<void> {
     .eq('id', requestId);
   if (error) throw error;
 }
+
+export interface BillingAnalyticsDoctor {
+  id: string;
+  full_name: string;
+}
+
+export async function fetchClinicBillingAnalytics(
+  clinicId?: string,
+  daysBack: number = 30
+): Promise<{ invoices: ClinicInvoice[]; doctors: Record<string, string> }> {
+  if (!clinicId) return { invoices: [], doctors: {} };
+
+  let query = (supabase as any)
+    .from('clinic_invoices')
+    .select('*, patients(id, title, name, registration_id, phone), visits(id, token_number, created_at), clinic_invoice_items(*)')
+    .eq('clinic_id', clinicId)
+    .order('created_at', { ascending: false })
+    .limit(2000);
+
+  if (daysBack > 0) {
+    const start = new Date();
+    if (daysBack === 1) {
+      start.setHours(0, 0, 0, 0);
+    } else {
+      // Fetch 2x window so we can compute period-over-period growth %
+      start.setDate(start.getDate() - daysBack * 2);
+      start.setHours(0, 0, 0, 0);
+    }
+    query = query.gte('created_at', start.toISOString());
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    if (isBillingSchemaMissing(error)) return { invoices: [], doctors: {} };
+    throw error;
+  }
+
+  const invoices: ClinicInvoice[] = data || [];
+  const doctorIds = Array.from(
+    new Set(invoices.map((inv) => inv.doctor_id).filter(Boolean) as string[])
+  );
+
+  const doctors: Record<string, string> = {};
+  if (doctorIds.length > 0) {
+    const { data: profs } = await supabase
+      .from('profiles')
+      .select('id, full_name')
+      .in('id', doctorIds);
+    (profs || []).forEach((p: any) => {
+      if (p?.id) doctors[p.id] = p.full_name || 'Doctor';
+    });
+  }
+
+  return { invoices, doctors };
+}

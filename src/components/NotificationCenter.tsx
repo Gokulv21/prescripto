@@ -200,13 +200,13 @@ export default function NotificationCenter() {
   // Auto-ask Notification permission on load/refresh & send one-time Billing Live OS notification
   useEffect(() => {
     if (!user?.id) return;
-    const osNotifiedKey = `prescripto_billing_live_os_notified_v1_${user.id}`;
+    const osNotifiedKey = `prescripto_billing_live_os_notified_v2_${user.id}`;
     const sendLiveReleaseOsNotif = async () => {
       if (localStorage.getItem(osNotifiedKey) === 'true') return;
       const sent = await triggerNativePwaNotification({
-        title: 'PreScripto Billing is Now Live!',
-        body: 'Billing has graduated from Beta to Live with Checkout Desk, 100% edit approvals & instant receipts.',
-        tag: 'billing-live-release-v1',
+        title: 'PreScripto Billing is Now Live + Analytics!',
+        body: 'Billing graduated from Beta to Live with Billing Dashboard & Business Analytics, CSV Export, unified Checkout Desk & 100% edit approvals.',
+        tag: 'billing-live-release-v2',
         userId: user.id,
       });
       if (sent) {

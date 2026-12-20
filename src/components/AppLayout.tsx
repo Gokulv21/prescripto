@@ -66,13 +66,13 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
   );
   const [billingLiveBannerDismissed, setBillingLiveBannerDismissed] = useState(() => {
     if (typeof window === 'undefined' || !user?.id) return false;
-    return localStorage.getItem(`prescripto_billing_live_banner_dismissed_v1_${user.id}`) === 'true';
+    return localStorage.getItem(`prescripto_billing_live_banner_dismissed_v2_${user.id}`) === 'true';
   });
 
   useEffect(() => {
     if (typeof window === 'undefined' || !user?.id) return;
     setBillingLiveBannerDismissed(
-      localStorage.getItem(`prescripto_billing_live_banner_dismissed_v1_${user.id}`) === 'true'
+      localStorage.getItem(`prescripto_billing_live_banner_dismissed_v2_${user.id}`) === 'true'
     );
     setNotifPermState(getNotificationPermissionState());
   }, [user?.id]);
@@ -80,7 +80,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
   const dismissBillingLiveBanner = () => {
     setBillingLiveBannerDismissed(true);
     if (user?.id) {
-      localStorage.setItem(`prescripto_billing_live_banner_dismissed_v1_${user.id}`, 'true');
+      localStorage.setItem(`prescripto_billing_live_banner_dismissed_v2_${user.id}`, 'true');
     }
   };
 
@@ -88,12 +88,12 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
     const perm = await requestPwaNotificationPermission();
     setNotifPermState(perm);
     if (perm === 'granted' && user?.id) {
-      const osNotifiedKey = `prescripto_billing_live_os_notified_v1_${user.id}`;
+      const osNotifiedKey = `prescripto_billing_live_os_notified_v2_${user.id}`;
       if (localStorage.getItem(osNotifiedKey) !== 'true') {
         const sent = await triggerNativePwaNotification({
-          title: 'PreScripto Billing is Now Live!',
-          body: 'Billing has graduated from Beta to Live with Checkout Desk, 100% edit approvals & instant receipts.',
-          tag: 'billing-live-release-v1',
+          title: 'PreScripto Billing is Now Live + Analytics!',
+          body: 'Billing graduated from Beta to Live with Billing Dashboard & Business Analytics, CSV Export, unified Checkout Desk & 100% edit approvals.',
+          tag: 'billing-live-release-v2',
           userId: user.id,
         });
         if (sent) localStorage.setItem(osNotifiedKey, 'true');
@@ -564,11 +564,11 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                       Live Update
                     </span>
                     <p className="text-xs sm:text-sm font-black text-emerald-950 dark:text-emerald-100">
-                      Billing is now Live! (Graduated from Beta)
+                      Billing is now Live! + Business Analytics
                     </p>
                   </div>
                   <p className="text-[11px] text-emerald-800/90 dark:text-emerald-200/80 font-medium mt-0.5">
-                    Full OPD Billing, unified Checkout Desk &amp; owner edit approvals are now live for your clinic.
+                    Graduated from Beta: New Billing Dashboard &amp; Growth Analytics, CSV Export, unified Checkout Desk &amp; 100% bill edit approvals are now live.
                   </p>
                 </div>
               </div>

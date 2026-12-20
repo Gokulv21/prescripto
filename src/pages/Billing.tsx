@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import {
   Receipt, Plus, Printer, Search, RefreshCw, Loader2,
-  Banknote, Smartphone, Clock, CheckCircle2, Settings, AlertTriangle, Eye, ShieldCheck, X, Pencil
+  Banknote, Smartphone, Clock, CheckCircle2, Settings, AlertTriangle, Eye, ShieldCheck, X, Pencil, BarChart3
 } from 'lucide-react';
 import {
   Dialog,
@@ -22,6 +22,7 @@ import {
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import BillingModal from '@/components/billing/BillingModal';
+import BillingAnalyticsTab from '@/components/billing/BillingAnalyticsTab';
 import {
   fetchClinicBillingSettings,
   fetchBillingCatalog,
@@ -97,14 +98,20 @@ export default function Billing() {
   const [selectedVisitForBill, setSelectedVisitForBill] = useState<any>(null);
   const [showVisitPicker, setShowVisitPicker] = useState(false);
   const [searchParams] = useSearchParams();
-  const [activeSubTab, setActiveSubTab] = useState<'desk' | 'approvals'>(() =>
-    searchParams.get('tab') === 'approvals' ? 'approvals' : 'desk'
-  );
+  const [activeSubTab, setActiveSubTab] = useState<'desk' | 'analytics' | 'approvals'>(() => {
+    const t = searchParams.get('tab');
+    if (t === 'approvals') return 'approvals';
+    if (t === 'analytics' && isOwnerOrAdmin) return 'analytics';
+    return 'desk';
+  });
   useEffect(() => {
-    if (searchParams.get('tab') === 'approvals') {
+    const t = searchParams.get('tab');
+    if (t === 'approvals') {
       setActiveSubTab('approvals');
+    } else if (t === 'analytics' && isOwnerOrAdmin) {
+      setActiveSubTab('analytics');
     }
-  }, [searchParams]);
+  }, [searchParams, isOwnerOrAdmin]);
   const [previewRevision, setPreviewRevision] = useState<any>(null);
   const [actionRevisionId, setActionRevisionId] = useState<string | null>(null);
 
@@ -287,8 +294,8 @@ export default function Billing() {
             </Card>
           </div>
 
-          {/* Sub-Tab Switcher: Billing Desk vs Approvals */}
-          <div className="flex items-center gap-2 border-b border-border/70 pb-3">
+          {/* Sub-Tab Switcher: Billing Desk vs Dashboard & Analytics vs Approvals */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-border/70 pb-3">
             <button
               type="button"
               onClick={() => setActiveSubTab('desk')}
@@ -301,6 +308,21 @@ export default function Billing() {
             >
               Billing Desk
             </button>
+            {isOwnerOrAdmin && (
+              <button
+                type="button"
+                onClick={() => setActiveSubTab('analytics')}
+                className={cn(
+                  "px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2",
+                  activeSubTab === 'analytics'
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "bg-muted/60 text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                Dashboard &amp; Analytics
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setActiveSubTab('approvals')}
@@ -321,7 +343,9 @@ export default function Billing() {
             </button>
           </div>
 
-          {activeSubTab === 'approvals' ? (
+          {activeSubTab === 'analytics' && isOwnerOrAdmin ? (
+            <BillingAnalyticsTab clinicId={clinic?.id} clinicName={clinic?.name} />
+          ) : activeSubTab === 'approvals' ? (
             <div className="space-y-3">
               {revisionRequests.length === 0 ? (
                 <Card className="p-8 text-center text-muted-foreground text-sm">
