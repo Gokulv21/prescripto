@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { getClinicLogoTargets, resolveClinicLogoUrl } from '@/lib/clinicLogo';
 import {
   Dialog,
@@ -90,7 +90,13 @@ export default function BillingModal({
   const [notes, setNotes] = useState('');
   const [customName, setCustomName] = useState('');
   const [customPrice, setCustomPrice] = useState('');
-  const [customCategory, setCustomCategory] = useState<BillingCategory>('medicine');
+  const customNameRef = useRef<HTMLInputElement>(null);
+  const customPriceRef = useRef<HTMLInputElement>(null);
+  const discountRef = useRef<HTMLInputElement>(null);
+  const statusRef = useRef<HTMLSelectElement>(null);
+  const notesRef = useRef<HTMLInputElement>(null);
+  const submitBtnRef = useRef<HTMLButtonElement>(null);
+  const itemPriceRefs = useRef<(HTMLInputElement | null)[]>([]);
   const { user, roles, profile } = useAuth();
   const isClinicOwner = roles.includes('owner') || clinic?.owner_id === user?.id;
   const [saving, setSaving] = useState(false);
@@ -260,14 +266,15 @@ export default function BillingModal({
       ...prev,
       {
         item_name: name,
-        category: customCategory,
+        category: 'procedure',
         quantity: 1,
         unit_price: price,
-        line_total: price,
+        line_total: Math.round(price * 100) / 100,
       },
     ]);
     setCustomName('');
     setCustomPrice('');
+    requestAnimationFrame(() => customNameRef.current?.focus());
   };
 
   const updateItemQty = (index: number, qty: number) => {
@@ -681,34 +688,34 @@ export default function BillingModal({
 
             {/* Line Items Table */}
             <div className="space-y-2">
-              <Label className="text-[11px] font-black uppercase tracking-wider text-muted-foreground">Bill Line Items</Label>
+              <div className="flex items-center justify-between">
+                <Label className="text-[11px] font-black uppercase tracking-wider text-muted-foreground">Bill Line Items</Label>
+                <span className="text-[10px] font-semibold text-muted-foreground">Tip: Use Tab or Enter to move fields</span>
+              </div>
               <div className="rounded-2xl border border-border overflow-hidden divide-y divide-border/60">
                 {items.map((it, idx) => (
                   <div key={idx} className="p-3 flex flex-col sm:flex-row sm:items-center gap-2.5 bg-card">
                     <div className="flex-1 min-w-0">
                       <p className="font-bold text-sm text-foreground truncate">{it.item_name}</p>
-                      <p className="text-[10px] uppercase font-bold text-muted-foreground">{it.category}</p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <div className="w-16">
+                      <div className="w-28 relative">
                         <Input
-                          type="number"
-                          min="1"
-                          value={it.quantity}
-                          onChange={(e) => updateItemQty(idx, Number(e.target.value))}
-                          className="h-8 text-xs font-bold text-center rounded-lg"
-                          title="Quantity"
-                        />
-                      </div>
-                      <span className="text-xs text-muted-foreground">×</span>
-                      <div className="w-24 relative">
-                        <Input
+                          ref={(el) => { itemPriceRefs.current[idx] = el; }}
                           type="number"
                           min="0"
                           value={it.unit_price}
                           onChange={(e) => updateItemPrice(idx, Number(e.target.value))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              const nextRate = itemPriceRefs.current[idx + 1];
+                              if (nextRate) nextRate.focus();
+                              else customNameRef.current?.focus();
+                            }
+                          }}
                           className="h-8 text-xs font-bold pl-5 rounded-lg"
-                          title="Unit Price"
+                          title="Rate (₹)"
                         />
                         <IndianRupee className="w-3 h-3 text-muted-foreground absolute left-2 top-2.5" />
                       </div>
@@ -719,6 +726,7 @@ export default function BillingModal({
                         type="button"
                         variant="ghost"
                         size="icon"
+                        tabIndex={-1}
                         onClick={() => removeItem(idx)}
                         className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive rounded-lg"
                       >
@@ -730,37 +738,46 @@ export default function BillingModal({
               </div>
             </div>
 
-            {/* Add Custom Charge / Medicine Total */}
+            {/* Add Service / Charge (Name + Rate + Add — Tab/Enter friendly) */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end bg-muted/40 p-3 rounded-2xl border border-border/60">
-              <div className="sm:col-span-3 space-y-1">
-                <Label className="text-[10px] font-bold">Category</Label>
-                <select
-                  value={customCategory}
-                  onChange={(e) => setCustomCategory(e.target.value as BillingCategory)}
-                  className="w-full h-9 rounded-xl border border-input bg-background px-2.5 text-xs font-bold"
-                >
-                  <option value="medicine">Medicine</option>
-                  <option value="procedure">Procedure</option>
-                  <option value="lab">Lab</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
-              <div className="sm:col-span-5 space-y-1">
-                <Label className="text-[10px] font-bold">Custom Item (e.g. Medicines Total)</Label>
+              <div className="sm:col-span-7 space-y-1">
+                <Label className="text-[10px] font-bold">Service / Charge / Medicine</Label>
                 <Input
+                  ref={customNameRef}
                   value={customName}
                   onChange={(e) => setCustomName(e.target.value)}
-                  placeholder="Medicines / Injection / Dressing..."
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (customName.trim()) {
+                        customPriceRef.current?.focus();
+                      } else {
+                        discountRef.current?.focus();
+                      }
+                    }
+                  }}
+                  placeholder="Dressing, ECG, Injection, Medicines..."
                   className="h-9 text-xs rounded-xl bg-background"
                 />
               </div>
-              <div className="sm:col-span-2 space-y-1">
-                <Label className="text-[10px] font-bold">Amount (₹)</Label>
+              <div className="sm:col-span-3 space-y-1">
+                <Label className="text-[10px] font-bold">Rate (₹)</Label>
                 <Input
+                  ref={customPriceRef}
                   type="number"
                   min="0"
                   value={customPrice}
                   onChange={(e) => setCustomPrice(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (customName.trim() && customPrice.trim() !== '') {
+                        addCustomLine();
+                      } else {
+                        discountRef.current?.focus();
+                      }
+                    }
+                  }}
                   placeholder="250"
                   className="h-9 text-xs font-bold rounded-xl bg-background"
                 />
@@ -781,19 +798,33 @@ export default function BillingModal({
                       Discount % (Max {maxAllowedDiscount}%)
                     </Label>
                     <Input
+                      ref={discountRef}
                       type="number"
                       min="0"
                       max={maxAllowedDiscount}
                       value={discountPercent}
                       onChange={(e) => setDiscountPercent(Number(e.target.value))}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          statusRef.current?.focus();
+                        }
+                      }}
                       className="h-9 rounded-xl font-bold"
                     />
                   </div>
                   <div className="space-y-1">
                     <Label className="text-[11px] font-bold">Status</Label>
                     <select
+                      ref={statusRef}
                       value={paymentStatus}
                       onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          notesRef.current?.focus();
+                        }
+                      }}
                       className="w-full h-9 rounded-xl border border-input bg-background px-2.5 text-xs font-bold"
                     >
                       <option value="paid">Paid</option>
@@ -840,8 +871,15 @@ export default function BillingModal({
                 <div className="space-y-1">
                   <Label className="text-[11px] font-bold">Notes (Optional)</Label>
                   <Input
+                    ref={notesRef}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        submitBtnRef.current?.focus();
+                      }
+                    }}
                     placeholder="Remarks..."
                     className="h-9 text-xs rounded-xl"
                   />
@@ -884,6 +922,7 @@ export default function BillingModal({
                       Cancel Edit
                     </Button>
                     <Button
+                      ref={submitBtnRef}
                       type="button"
                       disabled={saving || items.length === 0}
                       onClick={handleSubmitRevision}
@@ -911,6 +950,7 @@ export default function BillingModal({
                       Save Only
                     </Button>
                     <Button
+                      ref={submitBtnRef}
                       type="button"
                       disabled={saving || items.length === 0}
                       onClick={() => handleSaveAndPrint(true)}
