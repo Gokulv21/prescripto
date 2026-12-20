@@ -63,19 +63,19 @@ export default function ClinicAuditReportCard({ clinicId }: ClinicAuditReportCar
 
   return (
     <Card className="mt-8 w-full rounded-[2rem] border border-white/70 dark:border-white/10 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl saturate-150">
-      <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-        <div className="flex items-center gap-2">
-          <div className="p-2 rounded-xl bg-primary/10 text-primary">
+      <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3">
+        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+          <div className="p-2 rounded-xl bg-primary/10 text-primary shrink-0">
             <ShieldCheck className="w-4 h-4" />
           </div>
-          <div>
+          <div className="min-w-0">
             <CardTitle className="text-base font-bold">Hospital Audit Trail</CardTitle>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground leading-relaxed">
               Tracks sensitive clinic events: bill revisions, owner approvals, and password resets
             </p>
           </div>
         </div>
-        <Button variant="outline" size="sm" onClick={loadLogs} disabled={loading} className="gap-1.5">
+        <Button variant="outline" size="sm" onClick={loadLogs} disabled={loading} className="gap-1.5 self-start sm:self-auto shrink-0">
           {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
           Refresh
         </Button>

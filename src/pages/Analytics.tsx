@@ -1959,12 +1959,12 @@ export default function Analytics() {
             footer={
               <div className="space-y-3 mt-4 pt-4 border-t border-border/40">
                 <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[11px] font-black uppercase tracking-wider text-muted-foreground">
-                      Time Period Flow & Averages
+                      Time Period Flow &amp; Averages
                     </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                      {appointmentLoadRange === 'today' ? 'Hourly Pace' : 'Daily Pace'}
+                    <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                      · {appointmentLoadRange === 'today' ? 'Hourly Pace' : 'Daily Pace'}
                     </span>
                   </div>
                   <div className="text-[11px] font-bold text-muted-foreground">
@@ -1973,125 +1973,46 @@ export default function Analytics() {
                 </div>
 
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                  {/* Morning Card */}
-                  <div className={cn(
-                    "p-3 rounded-2xl border transition-all relative overflow-hidden",
-                    loadPeriodStats.peakPeriodName.includes('Morning') 
-                      ? "bg-amber-500/10 border-amber-500/30 ring-1 ring-amber-500/20" 
-                      : "bg-slate-50 dark:bg-slate-900/50 border-border/40"
-                  )}>
-                    <div className="flex items-center justify-between mb-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm">🌅</span>
-                        <span className="text-xs font-bold text-foreground">Morning</span>
-                      </div>
-                      <span className="text-[10px] font-bold text-muted-foreground">06:00 - 12:00</span>
-                    </div>
-                    <div className="flex items-baseline gap-1.5 mt-2">
-                      <span className="text-xl font-black text-foreground">{loadPeriodStats.morning.count}</span>
-                      <span className="text-[11px] font-bold text-muted-foreground">patients</span>
-                      <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground ml-auto">
-                        {loadPeriodStats.morning.percent}%
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-muted-foreground font-medium mt-1">
-                      {appointmentLoadRange === 'today' ? (
-                        <span>Avg: <strong className="text-foreground font-black">{loadPeriodStats.morning.avgPerHour}</strong> pts/hr</span>
-                      ) : (
-                        <span>Avg: <strong className="text-foreground font-black">{loadPeriodStats.morning.avgPerDay}</strong> pts/day</span>
+                  {[
+                    { key: 'Morning', icon: '🌅', range: '06:00 - 12:00', stat: loadPeriodStats.morning },
+                    { key: 'Afternoon', icon: '☀️', range: '12:00 - 17:00', stat: loadPeriodStats.afternoon },
+                    { key: 'Evening', icon: '🌇', range: '17:00 - 21:00', stat: loadPeriodStats.evening },
+                    { key: 'Night', icon: '🌙', range: '21:00 - 06:00', stat: loadPeriodStats.night },
+                  ].map((period) => (
+                    <div
+                      key={period.key}
+                      className={cn(
+                        "p-3 rounded-2xl border transition-all relative overflow-hidden",
+                        loadPeriodStats.peakPeriodName.includes(period.key)
+                          ? "bg-amber-500/10 border-amber-500/30 ring-1 ring-amber-500/20"
+                          : "bg-slate-50 dark:bg-slate-900/50 border-border/40"
                       )}
-                    </div>
-                  </div>
-
-                  {/* Afternoon Card */}
-                  <div className={cn(
-                    "p-3 rounded-2xl border transition-all relative overflow-hidden",
-                    loadPeriodStats.peakPeriodName.includes('Afternoon') 
-                      ? "bg-amber-500/10 border-amber-500/30 ring-1 ring-amber-500/20" 
-                      : "bg-slate-50 dark:bg-slate-900/50 border-border/40"
-                  )}>
-                    <div className="flex items-center justify-between mb-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm">☀️</span>
-                        <span className="text-xs font-bold text-foreground">Afternoon</span>
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 mb-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-sm shrink-0">{period.icon}</span>
+                          <span className="text-xs font-bold text-foreground truncate">{period.key}</span>
+                        </div>
+                        <span className="text-[10px] font-bold text-muted-foreground whitespace-nowrap">{period.range}</span>
                       </div>
-                      <span className="text-[10px] font-bold text-muted-foreground">12:00 - 17:00</span>
-                    </div>
-                    <div className="flex items-baseline gap-1.5 mt-2">
-                      <span className="text-xl font-black text-foreground">{loadPeriodStats.afternoon.count}</span>
-                      <span className="text-[11px] font-bold text-muted-foreground">patients</span>
-                      <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground ml-auto">
-                        {loadPeriodStats.afternoon.percent}%
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-muted-foreground font-medium mt-1">
-                      {appointmentLoadRange === 'today' ? (
-                        <span>Avg: <strong className="text-foreground font-black">{loadPeriodStats.afternoon.avgPerHour}</strong> pts/hr</span>
-                      ) : (
-                        <span>Avg: <strong className="text-foreground font-black">{loadPeriodStats.afternoon.avgPerDay}</strong> pts/day</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Evening Card */}
-                  <div className={cn(
-                    "p-3 rounded-2xl border transition-all relative overflow-hidden",
-                    loadPeriodStats.peakPeriodName.includes('Evening') 
-                      ? "bg-amber-500/10 border-amber-500/30 ring-1 ring-amber-500/20" 
-                      : "bg-slate-50 dark:bg-slate-900/50 border-border/40"
-                  )}>
-                    <div className="flex items-center justify-between mb-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm">🌇</span>
-                        <span className="text-xs font-bold text-foreground">Evening</span>
+                      <div className="flex flex-wrap items-baseline justify-between gap-1 mt-2">
+                        <div className="flex items-baseline gap-1">
+                          <span className="text-lg sm:text-xl font-black text-foreground">{period.stat.count}</span>
+                          <span className="text-[11px] font-bold text-muted-foreground">pts</span>
+                        </div>
+                        <span className="text-[10px] font-black text-muted-foreground">
+                          {period.stat.percent}%
+                        </span>
                       </div>
-                      <span className="text-[10px] font-bold text-muted-foreground">17:00 - 21:00</span>
-                    </div>
-                    <div className="flex items-baseline gap-1.5 mt-2">
-                      <span className="text-xl font-black text-foreground">{loadPeriodStats.evening.count}</span>
-                      <span className="text-[11px] font-bold text-muted-foreground">patients</span>
-                      <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground ml-auto">
-                        {loadPeriodStats.evening.percent}%
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-muted-foreground font-medium mt-1">
-                      {appointmentLoadRange === 'today' ? (
-                        <span>Avg: <strong className="text-foreground font-black">{loadPeriodStats.evening.avgPerHour}</strong> pts/hr</span>
-                      ) : (
-                        <span>Avg: <strong className="text-foreground font-black">{loadPeriodStats.evening.avgPerDay}</strong> pts/day</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Night Card */}
-                  <div className={cn(
-                    "p-3 rounded-2xl border transition-all relative overflow-hidden",
-                    loadPeriodStats.peakPeriodName.includes('Night') 
-                      ? "bg-amber-500/10 border-amber-500/30 ring-1 ring-amber-500/20" 
-                      : "bg-slate-50 dark:bg-slate-900/50 border-border/40"
-                  )}>
-                    <div className="flex items-center justify-between mb-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm">🌙</span>
-                        <span className="text-xs font-bold text-foreground">Night</span>
+                      <div className="text-[11px] text-muted-foreground font-medium mt-1">
+                        {appointmentLoadRange === 'today' ? (
+                          <span>Avg: <strong className="text-foreground font-black">{period.stat.avgPerHour}</strong> pts/hr</span>
+                        ) : (
+                          <span>Avg: <strong className="text-foreground font-black">{period.stat.avgPerDay}</strong> pts/day</span>
+                        )}
                       </div>
-                      <span className="text-[10px] font-bold text-muted-foreground">21:00 - 06:00</span>
                     </div>
-                    <div className="flex items-baseline gap-1.5 mt-2">
-                      <span className="text-xl font-black text-foreground">{loadPeriodStats.night.count}</span>
-                      <span className="text-[11px] font-bold text-muted-foreground">patients</span>
-                      <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground ml-auto">
-                        {loadPeriodStats.night.percent}%
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-muted-foreground font-medium mt-1">
-                      {appointmentLoadRange === 'today' ? (
-                        <span>Avg: <strong className="text-foreground font-black">{loadPeriodStats.night.avgPerHour}</strong> pts/hr</span>
-                      ) : (
-                        <span>Avg: <strong className="text-foreground font-black">{loadPeriodStats.night.avgPerDay}</strong> pts/day</span>
-                      )}
-                    </div>
-                  </div>
+                  ))}
                 </div>
               </div>
             }

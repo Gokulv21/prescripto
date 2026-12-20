@@ -1,6 +1,6 @@
 import React from 'react';
 import { User, Phone, Hash, ChevronRight } from 'lucide-react';
-import { CandidatePatient } from '@/lib/nova/novaTools';
+import { CandidatePatient } from '@/lib/piko/pikoTools';
 
 interface PatientSelectCardProps {
   patient: CandidatePatient;

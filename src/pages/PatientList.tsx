@@ -290,9 +290,10 @@ export default function PatientList() {
     setPatientInvoices([]);
     const { data } = await supabase
       .from('visits')
-      .select('*, prescriptions(*)')
+      .select('*, prescriptions(id, is_printed)')
       .eq('patient_id', p.id)
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(40);
     setVisits(data || []);
 
     if (billingEnabled && clinic?.id) {
@@ -312,85 +313,10 @@ export default function PatientList() {
     }
   };
 
-  const handleOpenVisitBill = async (v: any, existingInv: ClinicInvoice | null) => {
-    if (existingInv) {
-      setBillVisit(v);
-      setBillInvoice(existingInv);
-      setBillModalOpen(true);
-      return;
-    }
-    if (!clinic?.id || !billingSettingsRes?.settings || !selectedPatient?.id) return;
-
-    setOpeningBillVisitId(v.id);
-    try {
-      // Double-check DB in case an invoice was created from another screen
-      const { data: latestInv } = await (supabase as any)
-        .from('clinic_invoices')
-        .select('*, clinic_invoice_items(*)')
-        .eq('clinic_id', clinic.id)
-        .eq('visit_id', v.id)
-        .maybeSingle();
-
-      if (latestInv) {
-        setPatientInvoices(prev => [latestInv, ...prev.filter(i => i.id !== latestInv.id)]);
-        setBillVisit(v);
-        setBillInvoice(latestInv);
-        setBillModalOpen(true);
-        return;
-      }
-
-      const settings = billingSettingsRes.settings;
-      const effectiveDocId = v?.assigned_doctor_id || null;
-      const { amount, isFollowup } = await resolveConsultationFeeForVisit({
-        clinicId: clinic.id,
-        patientId: selectedPatient.id,
-        visitId: v.id,
-        doctorId: effectiveDocId,
-        settings,
-        catalog: billingCatalog,
-      });
-
-      const items: InvoiceLineItem[] = [
-        {
-          item_name: isFollowup ? 'Follow-up Consultation Fee' : 'Consultation Fee',
-          category: 'consultation',
-          quantity: 1,
-          unit_price: amount,
-          line_total: amount,
-        },
-      ];
-
-      const created = await createClinicInvoice({
-        clinicId: clinic.id,
-        visitId: v.id,
-        patientId: selectedPatient.id,
-        doctorId: effectiveDocId,
-        items,
-        discountAmount: 0,
-        taxPercent: settings.tax_percent,
-        paymentStatus: 'paid',
-        paymentMode: 'cash',
-        createdBy: user?.id || null,
-        prefix: settings.invoice_prefix,
-      });
-
-      const hydratedInv: ClinicInvoice = {
-        ...created,
-        clinic_invoice_items: items,
-      };
-
-      setPatientInvoices(prev => [hydratedInv, ...prev]);
-      queryClient.invalidateQueries({ queryKey: ['clinicInvoicesToday', clinic.id] });
-      queryClient.invalidateQueries({ queryKey: ['clinicBillingAnalytics', clinic.id] });
-
-      setBillVisit(v);
-      setBillInvoice(hydratedInv);
-      setBillModalOpen(true);
-    } catch (err: any) {
-      toast.error(err?.message || 'Could not load consultation bill');
-    } finally {
-      setOpeningBillVisitId(null);
-    }
+  const handleOpenVisitBill = (v: any, existingInv: ClinicInvoice | null) => {
+    setBillVisit(v);
+    setBillInvoice(existingInv);
+    setBillModalOpen(true);
   };
 
   const handleViewPrescription = async (v: any) => {
@@ -399,19 +325,14 @@ export default function PatientList() {
     setCurrentRx(null);
     
     try {
-      // 1. First check the joined prescriptions from the visit (if any)
-      if (Array.isArray(v.prescriptions) && v.prescriptions.length > 0) {
-        setCurrentRx(v.prescriptions[0]);
-      } else {
-        // 2. Explicitly fetch from database for maximum reliability
-        const { data, error } = await supabase
-          .from('prescriptions')
-          .select('*')
-          .eq('visit_id', v.id)
-          .maybeSingle();
-          
-        if (data) setCurrentRx(data);
-      }
+      // Lazy-fetch full prescription (including drawing_pages) only when viewing
+      const { data } = await supabase
+        .from('prescriptions')
+        .select('*')
+        .eq('visit_id', v.id)
+        .maybeSingle();
+
+      if (data) setCurrentRx(data);
     } catch (err) {
       console.error("Error fetching prescription:", err);
     } finally {
@@ -766,11 +687,18 @@ export default function PatientList() {
                     <Card key={v.id}>
                       <CardContent className="py-3">
                         <div className="flex flex-wrap justify-between items-start gap-2 text-sm">
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                             <span className="font-medium">{new Date(v.created_at).toLocaleDateString()}</span>
                             <span className="text-muted-foreground">Token #{v.token_number}</span>
                             {visitInv && (
-                              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                              <span
+                                className={cn(
+                                  "text-xs font-black uppercase tracking-wide",
+                                  visitInv.payment_status === 'paid'
+                                    ? "text-emerald-600 dark:text-emerald-400"
+                                    : "text-amber-600 dark:text-amber-400"
+                                )}
+                              >
                                 ₹{Number(visitInv.total_amount).toFixed(0)} · {visitInv.payment_status}
                               </span>
                             )}

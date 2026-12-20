@@ -174,7 +174,7 @@ const versionHistory = [
         icon: BrainCircuit,
         iconColor: 'text-amber-500',
         iconBg: 'bg-amber-500/15',
-        title: 'Nova Clinical AI Copilot (Built-in Assistant)',
+        title: 'ぴこ AI (Piko AI) Clinical Copilot',
         desc: 'All-new floating AI copilot integrated across the entire platform. Instant access to clinical calculations, drug interactions, disease guidance, and query logs with clinic-level analytics.'
       },
       {

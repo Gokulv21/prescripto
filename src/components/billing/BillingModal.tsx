@@ -441,7 +441,7 @@ export default function BillingModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-0 rounded-3xl">
+      <DialogContent className="w-[95vw] max-w-3xl max-h-[85dvh] overflow-y-auto p-0 rounded-3xl">
         <DialogHeader className="px-6 pt-6 pb-4 border-b border-border bg-muted/20">
           <div className="flex items-center justify-between pr-8 gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -500,13 +500,13 @@ export default function BillingModal({
             </div>
 
             {/* Printable Receipt Container */}
-            <div id="billing-receipt-print" className="flex justify-center bg-muted/40 p-4 rounded-2xl border border-border overflow-x-auto">
+            <div id="billing-receipt-print" className="w-full bg-muted/40 p-2 sm:p-4 rounded-2xl border border-border overflow-x-auto">
               <div
                 className={cn(
-                  "print-container billing-receipt-sheet bg-white text-slate-900 shadow-md border border-slate-200 p-6 font-jakarta-sans print:border-none print:shadow-none flex flex-col",
+                  "print-container billing-receipt-sheet mx-auto bg-white text-slate-900 shadow-md border border-slate-200 font-jakarta-sans print:border-none print:shadow-none flex flex-col",
                   settings.receipt_format === 'thermal'
                     ? "billing-receipt-thermal w-[80mm] text-[11px] p-4 gap-3"
-                    : "w-full max-w-[720px] text-sm gap-5"
+                    : "w-full max-w-[720px] p-3.5 sm:p-6 text-xs sm:text-sm gap-4 sm:gap-5"
                 )}
                 data-metadata-ready="true"
               >
@@ -526,29 +526,29 @@ export default function BillingModal({
                     {settings.gstin && <p className="text-[10px] font-bold text-slate-600">GSTIN: {settings.gstin}</p>}
                   </div>
                 ) : (
-                  <div className="w-full flex items-start justify-between gap-4 border-b-2 border-slate-800 pb-4">
-                    <div className="flex items-start gap-3.5 min-w-0">
+                  <div className="w-full flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b-2 border-slate-800 pb-4">
+                    <div className="flex items-start gap-3 min-w-0">
                       {showLogoOnBill && clinicLogoUrl && (
                         <img
                           src={clinicLogoUrl}
                           alt={clinic.name}
-                          className="w-14 h-14 object-contain rounded-lg shrink-0 bg-white"
+                          className="w-12 h-12 sm:w-14 sm:h-14 object-contain rounded-lg shrink-0 bg-white"
                         />
                       )}
                       <div className="space-y-1 min-w-0">
-                        <h2 className="font-black tracking-tight text-slate-900 text-2xl">{clinic.name}</h2>
-                        {clinic.address && <p className="text-xs text-slate-600 max-w-md">{clinic.address}</p>}
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-slate-600 font-semibold">
+                        <h2 className="font-black tracking-tight text-slate-900 text-lg sm:text-2xl">{clinic.name}</h2>
+                        {clinic.address && <p className="text-[11px] sm:text-xs text-slate-600 max-w-md">{clinic.address}</p>}
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[11px] sm:text-xs text-slate-600 font-semibold">
                           {clinic.phone && <span>Ph: {clinic.phone}</span>}
                           {settings.gstin && <span>GSTIN: {settings.gstin}</span>}
                         </div>
                       </div>
                     </div>
-                    <div className="text-right shrink-0">
-                      <span className="inline-block px-3 py-1 rounded-md bg-slate-900 text-white text-[11px] font-black uppercase tracking-widest">
+                    <div className="text-left sm:text-right shrink-0">
+                      <span className="inline-block px-2.5 py-1 rounded-md bg-slate-900 text-white text-[10px] sm:text-[11px] font-black uppercase tracking-widest">
                         OPD Bill / Receipt
                       </span>
-                      <p className="text-xs font-bold text-slate-500 mt-1.5">#{activeReceipt.invoice_number}</p>
+                      <p className="text-xs font-bold text-slate-500 mt-1">#{activeReceipt.invoice_number}</p>
                     </div>
                   </div>
                 )}

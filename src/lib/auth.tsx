@@ -292,7 +292,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const keysToRemove: string[] = [];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
-          if (k && (k.startsWith('draft_') || k === 'active_consultation_id' || k.startsWith('prescripto_nova_'))) {
+          if (k && (k.startsWith('draft_') || k === 'active_consultation_id' || k.startsWith('prescripto_piko_') || k.startsWith('prescripto_piko_'))) {
             keysToRemove.push(k);
           }
         }

@@ -1,5 +1,5 @@
 /**
- * Prescripto Nova - Clinical & Operations Intelligence Service by Zevox
+ * Prescripto Piko - Clinical & Operations Intelligence Service by Zevox
  * Handles user query dispatching, Gemini LLM reasoning, multilingual support (Tamil/Tanglish/English),
  * and intelligent tool execution.
  */
@@ -11,9 +11,9 @@ import {
   getClinicLiveStatsTool,
   CandidatePatient,
   PatientDetailedProfile
-} from './novaTools';
+} from './pikoTools';
 
-export interface NovaMessage {
+export interface PikoMessage {
   id: string;
   sender: 'user' | 'assistant';
   text: string;
@@ -26,16 +26,16 @@ export interface NovaMessage {
   };
 }
 
-export type CopilotMessage = NovaMessage; // backwards-compatible alias
+export type CopilotMessage = PikoMessage; // backwards-compatible alias
 
-export interface NovaContext {
+export interface PikoContext {
   clinicId?: string;
   slug?: string;
   userRole?: string;
   doctorName?: string;
 }
 
-export type CopilotContext = NovaContext;
+export type CopilotContext = PikoContext;
 
 /**
  * Gets the optional local-dev Gemini API key from build environment (never used in production builds)
@@ -190,7 +190,7 @@ function extractGeminiText(data: any): string {
 /**
  * Builds valid alternating Gemini conversation turns starting strictly with a 'user' turn.
  */
-function buildGeminiContents(history: NovaMessage[], userPrompt: string) {
+function buildGeminiContents(history: PikoMessage[], userPrompt: string) {
   const cleanHistory = history
     .filter(m => m && m.text && !m.id?.startsWith('init-') && !m.id?.startsWith('err-'))
     .slice(-8)
@@ -230,7 +230,7 @@ async function callGeminiAI(
   apiKey: string,
   userPrompt: string,
   systemInstructions: string,
-  history: NovaMessage[] = []
+  history: PikoMessage[] = []
 ): Promise<GeminiResult> {
   // Active Google Gemini models ordered from fastest/newest to latest aliases
   const candidateModels = [
@@ -394,11 +394,11 @@ function inferPreScriptoActionLink(
 /**
  * Main function to process incoming staff/doctor queries
  */
-export async function sendNovaMessage(
+export async function sendPikoMessage(
   userText: string,
-  context: NovaContext,
-  history: NovaMessage[] = []
-): Promise<NovaMessage> {
+  context: PikoContext,
+  history: PikoMessage[] = []
+): Promise<PikoMessage> {
   const query = userText.trim();
   const clinicId = context.clinicId;
   const slug = context.slug;
@@ -444,7 +444,7 @@ export async function sendNovaMessage(
     (async () => {
       try {
         const { data } = await supabase.auth.getUser();
-        await supabase.from('nova_queries').insert({
+        await supabase.from('piko_queries').insert({
           clinic_id: clinicId || null,
           user_id: data?.user?.id || null,
           user_name: context.doctorName || 'Staff Member',
@@ -458,7 +458,8 @@ export async function sendNovaMessage(
   }
 
   // 1. Fetch real-time live clinic statistics (visits, yesterday, queue, totals)
-  const liveStats = await getClinicLiveStatsTool(clinicId);
+  const canViewClinicAnalyticsPre = context.userRole === 'owner' || context.userRole === 'superadmin';
+  const liveStats = await getClinicLiveStatsTool(clinicId, canViewClinicAnalyticsPre);
 
   // 2. Check for Specific Patient Lookup Intent (strictly when NOT an analytics query)
   if (isPatientLookupIntent(query) && !isAnalyticsIntent(query)) {
@@ -597,14 +598,14 @@ ${clinicContextText}`;
     geminiFailureReason = aiResult.error || 'Gemini AI request failed';
   }
 
-  // Try Supabase Edge Function 'prescripto-nova' (production path with server-side GEMINI_API_KEY)
+  // Try Supabase Edge Function 'prescripto-piko' (production path with server-side GEMINI_API_KEY)
   try {
     const cleanHistory = history
       .filter(m => m && m.text && !m.id?.startsWith('init-') && !m.id?.startsWith('err-'))
       .slice(-6)
       .map(m => ({ sender: m.sender, text: m.text.slice(0, 1000) }));
 
-    const invokePromise = supabase.functions.invoke('prescripto-nova', {
+    const invokePromise = supabase.functions.invoke('prescripto-piko', {
       body: {
         message: query,
         clinicId: clinicId,
@@ -651,7 +652,7 @@ ${clinicContextText}`;
 
   // 5. Offline / API Outage Fallback (ONLY when Gemini did not respond)
   const lowerQ = query.toLowerCase();
-  const isAboutNova = (
+  const isAboutPiko = (
     lowerQ.includes('working principle') ||
     lowerQ.includes('who are you') ||
     lowerQ.includes('what are you') ||
@@ -667,7 +668,7 @@ ${clinicContextText}`;
     lowerQ.includes('nee yaaru')
   );
 
-  if (isAboutNova) {
+  if (isAboutPiko) {
     return {
       id: `msg-${Date.now()}`,
       sender: 'assistant',
@@ -720,7 +721,7 @@ ${clinicContextText}`;
 }
 
 // Backwards-compatible alias
-export const sendCopilotMessage = sendNovaMessage;
+export const sendCopilotMessage = sendPikoMessage;
 
 /**
  * Handles selecting a specific patient from the candidate list
@@ -729,7 +730,7 @@ export async function selectPatientProfile(
   patientId: string,
   clinicId?: string,
   slug?: string
-): Promise<NovaMessage> {
+): Promise<PikoMessage> {
   const profile = await getPatientFullProfileTool(patientId, clinicId);
   if (!profile) {
     return {

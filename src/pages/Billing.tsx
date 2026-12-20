@@ -255,25 +255,28 @@ export default function Billing() {
         </Card>
       ) : (
         <>
-          {/* Today's Shift Summary Cards + Quick Walk-In Bill */}
+          {/* Quick Walk-In Bill Bar + Today's Shift Summary Cards */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-black uppercase tracking-wider text-muted-foreground">
+              Today&apos;s Shift Summary
+            </span>
+            <Button
+              size="sm"
+              onClick={() => {
+                setSelectedInvoice(null);
+                setSelectedVisitForBill(null);
+                setOpenInEditMode(false);
+                setModalOpen(true);
+              }}
+              className="h-8 px-3.5 rounded-xl gap-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" /> Walk-In Bill
+            </Button>
+          </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <Card className="rounded-2xl border-border bg-card shadow-2xs">
               <CardContent className="p-4 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Today Collected</p>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      setSelectedInvoice(null);
-                      setSelectedVisitForBill(null);
-                      setOpenInEditMode(false);
-                      setModalOpen(true);
-                    }}
-                    className="h-7 px-2.5 rounded-lg gap-1 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Walk-In Bill
-                  </Button>
-                </div>
+                <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Today Collected</p>
                 <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
                   ₹{shiftStats.totalCollected.toFixed(0)}
                 </p>

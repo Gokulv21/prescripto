@@ -16,15 +16,15 @@ import { useAuth } from '@/lib/auth';
 import SubscriptionCheckoutModal from '@/components/SubscriptionCheckoutModal';
 import { Button } from '@/components/ui/button';
 import { 
-  NovaMessage, 
-  sendNovaMessage, 
+  PikoMessage, 
+  sendPikoMessage, 
   selectPatientProfile
-} from '@/lib/nova/novaService';
+} from '@/lib/piko/pikoService';
 import { PatientSelectCard } from './PatientSelectCard';
 import { PatientSummaryCard } from './PatientSummaryCard';
 import { RichMarkdownContent } from './RichMarkdownContent';
 
-interface PrescriptoNovaProps {
+interface PrescriptoPikoProps {
   clinicId?: string;
   clinic?: any;
   isUnlocked?: boolean;
@@ -39,9 +39,9 @@ const QUICK_PROMPTS = [
   { label: 'Register Patient', prompt: 'How to register a new patient?' },
 ];
 
-const STORAGE_SESSION_KEY = 'prescripto_nova_active_session';
-const STORAGE_OPEN_KEY = 'prescripto_nova_active_open';
-const STORAGE_RELOAD_HANDLED_KEY = 'prescripto_nova_reload_handled';
+const STORAGE_SESSION_KEY = 'prescripto_piko_active_session';
+const STORAGE_OPEN_KEY = 'prescripto_piko_active_open';
+const STORAGE_RELOAD_HANDLED_KEY = 'prescripto_piko_reload_handled';
 
 // Unique instance ID for this specific page lifecycle
 const PAGE_INSTANCE_ID = (typeof window !== 'undefined' && (window as any).__prescripto_page_instance) ||
@@ -67,7 +67,7 @@ const PAGE_INSTANCE_ID = (typeof window !== 'undefined' && (window as any).__pre
   } catch {}
 })();
 
-export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId, clinic, isUnlocked = true }) => {
+export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic, isUnlocked = true }) => {
   const { user, profile, roles } = useAuth();
   const { slug } = useParams();
   const navigate = useNavigate();
@@ -75,7 +75,7 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId, clinic
   const [upgradeOpen, setUpgradeOpen] = useState(false);
 
   const doctorName = profile?.full_name ? profile.full_name : 'Doctor';
-  const initialGreeting: NovaMessage = {
+  const initialGreeting: PikoMessage = {
     id: 'init-1',
     sender: 'assistant',
     text: `Good day, ${doctorName}. ぴこ AI by Zevox is ready to assist with clinical records, patient search, and system navigation.`,
@@ -92,7 +92,7 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId, clinic
   });
 
   // 2. Chat Messages - persists across in-app navigation and tab switching, resets only on F5 refresh
-  const [messages, setMessages] = useState<NovaMessage[]>(() => {
+  const [messages, setMessages] = useState<PikoMessage[]>(() => {
     try {
       const saved = sessionStorage.getItem(STORAGE_SESSION_KEY);
       if (saved) {
@@ -144,7 +144,7 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId, clinic
     const text = (textToSend || inputValue).trim();
     if (!text || isTyping) return;
 
-    const userMsg: NovaMessage = {
+    const userMsg: PikoMessage = {
       id: `usr-${Date.now()}`,
       sender: 'user',
       text,
@@ -156,7 +156,7 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId, clinic
     setIsTyping(true);
 
     try {
-      const response = await sendNovaMessage(
+      const response = await sendPikoMessage(
         text,
         {
           clinicId: activeClinicId,
@@ -197,7 +197,7 @@ export const PrescriptoNova: React.FC<PrescriptoNovaProps> = ({ clinicId, clinic
   };
 
   const handleClearChat = () => {
-    const freshInit: NovaMessage[] = [
+    const freshInit: PikoMessage[] = [
       {
         id: `init-${Date.now()}`,
         sender: 'assistant',

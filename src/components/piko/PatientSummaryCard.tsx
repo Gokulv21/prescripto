@@ -1,6 +1,6 @@
 import React from 'react';
 import { Activity, Pill, Calendar, ArrowRight } from 'lucide-react';
-import { PatientDetailedProfile } from '@/lib/nova/novaTools';
+import { PatientDetailedProfile } from '@/lib/piko/pikoTools';
 import { useNavigate } from 'react-router-dom';
 
 interface PatientSummaryCardProps {

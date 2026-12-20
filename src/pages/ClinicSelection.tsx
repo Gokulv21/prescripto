@@ -36,9 +36,9 @@ export default function ClinicSelection() {
   const [historyOpen, setHistoryOpen] = useState<{ open: boolean, clinic: any | null }>({ open: false, clinic: null });
 
   // ぴこ AI Chat History State (SuperAdmin Only)
-  const [novaModalOpen, setNovaModalOpen] = useState(false);
+  const [pikoModalOpen, setPikoModalOpen] = useState(false);
   const [selectedClinicFilter, setSelectedClinicFilter] = useState<string>('all');
-  const [novaSearchTerm, setNovaSearchTerm] = useState('');
+  const [pikoSearchTerm, setPikoSearchTerm] = useState('');
 
   // Form State
   const [formData, setFormData] = useState({
@@ -103,15 +103,15 @@ export default function ClinicSelection() {
     user?.email === 'doctor@clinic.com'
   );
 
-  // Fetch Nova queries across clinics for the last 24h (Superadmin Only)
-  const { data: novaQueries = [], isLoading: isLoadingNova, isFetching: isFetchingNova, refetch: refetchNova } = useQuery({
-    queryKey: ['nova-queries-global-selection', isSuperAdmin],
+  // Fetch Piko queries across clinics for the last 24h (Superadmin Only)
+  const { data: pikoQueries = [], isLoading: isLoadingPiko, isFetching: isFetchingPiko, refetch: refetchPiko } = useQuery({
+    queryKey: ['piko-queries-global-selection', isSuperAdmin],
     queryFn: async () => {
       if (!isSuperAdmin) return [];
       const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       try {
         const { data, error } = await supabase
-          .from('nova_queries')
+          .from('piko_queries')
           .select(`
             *,
             clinics:clinic_id (name, slug)
@@ -121,26 +121,26 @@ export default function ClinicSelection() {
           .limit(100);
 
         if (error) {
-          console.warn('nova_queries notice:', error.message);
+          console.warn('piko_queries notice:', error.message);
           return [];
         }
         return data || [];
       } catch (err) {
-        console.warn('nova_queries catch:', err);
+        console.warn('piko_queries catch:', err);
         return [];
       }
     },
     enabled: !!isSuperAdmin,
-    refetchInterval: 15000,
+    refetchInterval: false,
   });
 
-  const deleteNovaQueryMutation = useMutation({
+  const deletePikoQueryMutation = useMutation({
     mutationFn: async (queryId: string) => {
-      const { error } = await supabase.from('nova_queries').delete().eq('id', queryId);
+      const { error } = await supabase.from('piko_queries').delete().eq('id', queryId);
       if (error) throw error;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['nova-queries-global-selection'] });
+      queryClient.invalidateQueries({ queryKey: ['piko-queries-global-selection'] });
       toast.success('Query log deleted');
     },
     onError: (err: any) => {
@@ -512,14 +512,14 @@ export default function ClinicSelection() {
               <Button
                 onClick={() => {
                   setSelectedClinicFilter('all');
-                  setNovaModalOpen(true);
+                  setPikoModalOpen(true);
                 }}
                 className="h-14 px-6 rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white font-extrabold uppercase text-xs tracking-wider gap-2.5 shadow-xl hover:scale-105 transition-all active:scale-95 border-0"
               >
                 <Bot className="w-5 h-5 text-white" />
                 <span>ぴこ AI Chat History</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/20 text-white font-black">
-                  {novaQueries.length}
+                  {pikoQueries.length}
                 </span>
               </Button>
 
@@ -639,14 +639,14 @@ export default function ClinicSelection() {
           )}
         </motion.div>
 
-        {/* Quick Nova 24h Live Feed Banner for SuperAdmin */}
-        {isSuperAdmin && novaQueries.length > 0 && (
+        {/* Quick Piko 24h Live Feed Banner for SuperAdmin */}
+        {isSuperAdmin && pikoQueries.length > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             onClick={() => {
               setSelectedClinicFilter('all');
-              setNovaModalOpen(true);
+              setPikoModalOpen(true);
             }}
             className="p-4 rounded-2xl bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-blue-500/10 border border-purple-500/20 hover:border-purple-500/40 cursor-pointer transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm overflow-hidden"
           >
@@ -660,11 +660,11 @@ export default function ClinicSelection() {
                     ぴこ AI Live Searches (Last 24 Hours)
                   </span>
                   <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-700 dark:text-purple-300 whitespace-nowrap shrink-0">
-                    {novaQueries.length} Recent Searches
+                    {pikoQueries.length} Recent Searches
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 truncate">
-                  Latest: "{novaQueries[0]?.query}" by {novaQueries[0]?.user_name} ({novaQueries[0]?.clinics?.name || 'Clinic'})
+                  Latest: "{pikoQueries[0]?.query}" by {pikoQueries[0]?.user_name} ({pikoQueries[0]?.clinics?.name || 'Clinic'})
                 </p>
               </div>
             </div>
@@ -788,7 +788,7 @@ export default function ClinicSelection() {
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setSelectedClinicFilter(clinic.id);
-                                  setNovaModalOpen(true);
+                                  setPikoModalOpen(true);
                                 }}
                               >
                                 <Bot className="w-4 h-4" />
@@ -1003,23 +1003,23 @@ export default function ClinicSelection() {
       </Dialog>
 
       {/* ぴこ AI Chat History Modal for Platform Superadmin */}
-      <Dialog open={novaModalOpen} onOpenChange={setNovaModalOpen}>
+      <Dialog open={pikoModalOpen} onOpenChange={setPikoModalOpen}>
         <DialogContent className="max-w-3xl rounded-[2rem] p-0 overflow-hidden max-h-[85vh] flex flex-col">
-          <DialogHeader className="p-6 pb-4 border-b bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-blue-500/10">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-purple-600 text-white flex items-center justify-center shadow-md shadow-purple-600/30">
+          <DialogHeader className="p-5 sm:p-6 pb-4 border-b bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-blue-500/10">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pr-6">
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-purple-600 text-white flex items-center justify-center shadow-md shadow-purple-600/30 shrink-0">
                   <Bot className="w-5 h-5" />
                 </div>
-                <div>
-                  <DialogTitle className="text-xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
+                <div className="min-w-0">
+                  <DialogTitle className="text-lg sm:text-xl font-black tracking-tight text-slate-900 dark:text-white leading-tight">
                     ぴこ AI Live Inquiries
-                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-purple-600 text-white">
-                      Zevox Superadmin
-                    </span>
                   </DialogTitle>
+                  <p className="text-[10px] font-black uppercase tracking-wider text-purple-600 dark:text-purple-400 mt-0.5">
+                    Zevox Superadmin
+                  </p>
                   <DialogDescription className="text-xs text-slate-500 mt-0.5">
-                    Real-time searches & queries asked to ぴこ AI in the last 24 hours across clinics.
+                    Real-time searches &amp; queries asked to ぴこ AI in the last 24 hours across clinics.
                   </DialogDescription>
                 </div>
               </div>
@@ -1029,16 +1029,16 @@ export default function ClinicSelection() {
                 size="sm"
                 onClick={(e) => {
                   e.currentTarget.blur();
-                  refetchNova();
+                  refetchPiko();
                 }}
                 className={cn(
                   "rounded-xl h-8 text-xs font-bold gap-1.5 transition-all duration-200 active:scale-95",
-                  isFetchingNova
+                  isFetchingPiko
                     ? "bg-primary/10 text-primary border-primary/40 hover:bg-primary/15 hover:text-primary"
                     : "bg-background text-foreground border-border hover:bg-muted/80 hover:text-foreground"
                 )}
               >
-                <RefreshCw className={cn("w-3.5 h-3.5", (isLoadingNova || isFetchingNova) && "animate-spin")} />
+                <RefreshCw className={cn("w-3.5 h-3.5", (isLoadingPiko || isFetchingPiko) && "animate-spin")} />
                 Refresh
               </Button>
             </div>
@@ -1049,8 +1049,8 @@ export default function ClinicSelection() {
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <Input
                   placeholder="Filter by query, user name, or clinic..."
-                  value={novaSearchTerm}
-                  onChange={(e) => setNovaSearchTerm(e.target.value)}
+                  value={pikoSearchTerm}
+                  onChange={(e) => setPikoSearchTerm(e.target.value)}
                   className="pl-9 h-9 text-xs rounded-xl border-slate-200 dark:border-slate-800"
                 />
               </div>
@@ -1066,10 +1066,10 @@ export default function ClinicSelection() {
                     selectedClinicFilter === 'all' ? "bg-purple-600 text-white" : ""
                   )}
                 >
-                  All Clinics ({novaQueries.length})
+                  All Clinics ({pikoQueries.length})
                 </Button>
                 {clinics?.map((c: any) => {
-                  const count = novaQueries.filter((q: any) => q.clinic_id === c.id).length;
+                  const count = pikoQueries.filter((q: any) => q.clinic_id === c.id).length;
                   return (
                     <Button
                       key={c.id}
@@ -1092,12 +1092,12 @@ export default function ClinicSelection() {
           {/* Queries List */}
           <div className="p-6 overflow-y-auto flex-1 space-y-3">
             {(() => {
-              const filtered = novaQueries.filter((q: any) => {
+              const filtered = pikoQueries.filter((q: any) => {
                 const matchesClinic = selectedClinicFilter === 'all' || q.clinic_id === selectedClinicFilter;
-                const matchesSearch = !novaSearchTerm.trim() || 
-                  q.query?.toLowerCase().includes(novaSearchTerm.toLowerCase()) ||
-                  q.user_name?.toLowerCase().includes(novaSearchTerm.toLowerCase()) ||
-                  q.clinics?.name?.toLowerCase().includes(novaSearchTerm.toLowerCase());
+                const matchesSearch = !pikoSearchTerm.trim() || 
+                  q.query?.toLowerCase().includes(pikoSearchTerm.toLowerCase()) ||
+                  q.user_name?.toLowerCase().includes(pikoSearchTerm.toLowerCase()) ||
+                  q.clinics?.name?.toLowerCase().includes(pikoSearchTerm.toLowerCase());
                 return matchesClinic && matchesSearch;
               });
 
@@ -1145,7 +1145,7 @@ export default function ClinicSelection() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => deleteNovaQueryMutation.mutate(item.id)}
+                        onClick={() => deletePikoQueryMutation.mutate(item.id)}
                         className="h-6 w-6 text-slate-400 hover:text-red-600 rounded-md"
                         title="Delete query record"
                       >
@@ -1171,7 +1171,7 @@ export default function ClinicSelection() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setNovaModalOpen(false)}
+              onClick={() => setPikoModalOpen(false)}
               className="rounded-xl font-bold text-xs"
             >
               Close

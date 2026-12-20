@@ -483,10 +483,10 @@ export async function fetchClinicBillingAnalytics(
 
   let query = (supabase as any)
     .from('clinic_invoices')
-    .select('*, patients(id, title, name, registration_id, phone), visits(id, token_number, created_at), clinic_invoice_items(*)')
+    .select('id, clinic_id, visit_id, patient_id, doctor_id, invoice_number, subtotal, discount_amount, tax_amount, total_amount, payment_status, payment_mode, cash_amount, upi_amount, card_amount, created_at, patients(id, title, name, registration_id, phone), visits(id, token_number, created_at), clinic_invoice_items(id, item_name, category, quantity, unit_price, line_total)')
     .eq('clinic_id', clinicId)
     .order('created_at', { ascending: false })
-    .limit(2000);
+    .limit(daysBack === 0 ? 1000 : 500);
 
   if (daysBack > 0) {
     const start = new Date();

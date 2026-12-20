@@ -1,6 +1,6 @@
 /**
- * Prescripto Nova - Clinical & Operations Agent Tools Registry
- * Modular tool definitions for the Nova AI Bot by Zevox.
+ * Prescripto Piko - Clinical & Operations Agent Tools Registry
+ * Modular tool definitions for the Piko AI Bot by Zevox.
  * Extensible for future tools (e.g. appointment scheduling, pharmacy inventory).
  */
 
@@ -72,7 +72,7 @@ export async function searchPatientsTool(clinicId?: string, query?: string): Pro
 
   const { data, error } = await dbQuery;
   if (error || !data) {
-    console.error('[Nova Tools] Patient search error:', error);
+    console.error('[Piko Tools] Patient search error:', error);
     return [];
   }
 
@@ -118,7 +118,7 @@ export async function getPatientFullProfileTool(patientId: string, clinicId?: st
 
   const { data: patientData, error: patientError } = await patientQuery.maybeSingle();
   if (patientError || !patientData) {
-    console.error('[Nova Tools] Patient profile fetch error:', patientError);
+    console.error('[Piko Tools] Patient profile fetch error:', patientError);
     return null;
   }
 
@@ -213,7 +213,10 @@ export interface ClinicLiveStats {
   topDiseasesThisMonth?: Array<{ name: string; count: number }>;
 }
 
-export async function getClinicLiveStatsTool(clinicId?: string): Promise<ClinicLiveStats> {
+export async function getClinicLiveStatsTool(
+  clinicId?: string,
+  includeBusinessAnalytics: boolean = true
+): Promise<ClinicLiveStats> {
   const defaultStats: ClinicLiveStats = {
     totalPatients: 0,
     todayVisits: { total: 0, waiting: 0, inCabin: 0, completed: 0 },
@@ -262,17 +265,21 @@ export async function getClinicLiveStatsTool(clinicId?: string): Promise<ClinicL
         .lte('created_at', todayEnd)
         .order('token_number', { ascending: true })
         .limit(10),
-      supabase.from('visits')
-        .select('diagnosis')
-        .eq('clinic_id', clinicId)
-        .gte('created_at', monthStart)
-        .not('diagnosis', 'is', null)
-        .limit(500),
-      (supabase as any).from('clinic_invoices')
-        .select('total_amount, payment_status, created_at')
-        .eq('clinic_id', clinicId)
-        .gte('created_at', monthStart)
-        .limit(1000),
+      includeBusinessAnalytics
+        ? supabase.from('visits')
+            .select('diagnosis')
+            .eq('clinic_id', clinicId)
+            .gte('created_at', monthStart)
+            .not('diagnosis', 'is', null)
+            .limit(200)
+        : Promise.resolve({ data: [] as any[] }),
+      includeBusinessAnalytics
+        ? (supabase as any).from('clinic_invoices')
+            .select('total_amount, payment_status, created_at')
+            .eq('clinic_id', clinicId)
+            .gte('created_at', monthStart)
+            .limit(300)
+        : Promise.resolve({ data: [] as any[], error: null }),
     ]);
 
     const todayList = todayVisitsRes.data || [];
@@ -345,7 +352,7 @@ export async function getClinicLiveStatsTool(clinicId?: string): Promise<ClinicL
       topDiseasesThisMonth,
     };
   } catch (err) {
-    console.error('[Nova Tools] Failed to fetch live clinic stats:', err);
+    console.error('[Piko Tools] Failed to fetch live clinic stats:', err);
     return defaultStats;
   }
 }
@@ -360,7 +367,7 @@ export async function getAppGuidanceTool(topicQuery: string) {
 /**
  * Tool specifications for LLM Function Calling (Gemini / OpenAI schema)
  */
-export const NOVA_TOOL_DEFINITIONS = [
+export const PIKO_TOOL_DEFINITIONS = [
   {
     name: 'search_patients',
     description: 'Searches the clinic patient directory by name, phone number, or registration ID. Returns candidate patients.',

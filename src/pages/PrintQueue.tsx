@@ -340,39 +340,36 @@ export default function PrintQueue() {
       <Card key={rx.id} className="animate-fade-in border-border bg-card hover:bg-muted/20 transition-colors shadow-sm overflow-hidden">
         <CardContent className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 mb-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mb-1">
               <span className="font-bold text-base sm:text-lg text-foreground break-words">
                 {(rx.patients?.title ? rx.patients.title + ' ' : '') + rx.patients?.name}
               </span>
-              <Badge variant="secondary" className="bg-blue-500/10 text-blue-500 border-none font-bold shrink-0 whitespace-nowrap">
+              <span className="text-xs font-black text-blue-600 dark:text-blue-400 shrink-0 whitespace-nowrap">
                 TOKEN #{rx.visits?.token_number}
-              </Badge>
-              {isRxPrinted && (
-                <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-none font-bold shrink-0 whitespace-nowrap gap-1">
-                  <CheckCircle className="w-3 h-3" /> Rx Printed
-                </Badge>
-              )}
-              {canBill && (
-                existingInv ? (
-                  <Badge
-                    variant="secondary"
+              </span>
+            </div>
+            {activeTab === 'completed' && (isRxPrinted || (canBill && existingInv)) && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mb-1">
+                {isRxPrinted && (
+                  <span className="inline-flex items-center gap-1 text-xs font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                    <CheckCircle className="w-3.5 h-3.5" /> Rx Printed
+                  </span>
+                )}
+                {canBill && existingInv && (
+                  <span
                     className={cn(
-                      "border-none font-bold shrink-0 whitespace-nowrap gap-1",
+                      "inline-flex items-center gap-1 text-xs font-black whitespace-nowrap",
                       existingInv.payment_status === 'paid'
-                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                        : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-amber-600 dark:text-amber-400"
                     )}
                   >
-                    <Receipt className="w-3 h-3" />
+                    <Receipt className="w-3.5 h-3.5" />
                     {existingInv.payment_status === 'paid' ? 'Paid' : 'Pending'} ₹{Number(existingInv.total_amount || 0).toFixed(0)}
-                  </Badge>
-                ) : (
-                  <Badge variant="secondary" className="bg-slate-500/10 text-slate-500 border-none font-bold shrink-0 whitespace-nowrap">
-                    Unbilled
-                  </Badge>
-                )
-              )}
-            </div>
+                  </span>
+                )}
+              </div>
+            )}
             <p className="text-xs sm:text-sm text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="inline-flex items-center gap-1.5 shrink-0">
                 <Clock className="w-3.5 h-3.5" />

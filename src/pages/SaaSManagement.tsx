@@ -22,7 +22,7 @@ import { adminOverrideSubscription, getSubscriptionSnapshot } from "@/lib/subscr
 import SubscriptionCheckoutModal from "@/components/SubscriptionCheckoutModal";
 
 export default function SaaSManagement() {
-  const [novaSearchTerm, setNovaSearchTerm] = useState("");
+  const [pikoSearchTerm, setPikoSearchTerm] = useState("");
   const [checkoutClinic, setCheckoutClinic] = useState<any | null>(null);
 
   const { data: clinicsList = [], refetch: refetchClinics } = useQuery({
@@ -55,11 +55,11 @@ export default function SaaSManagement() {
     }
   });
 
-  const { data: novaQueries, isLoading: isNovaLoading } = useQuery({
-    queryKey: ['nova_queries_log'],
+  const { data: pikoQueries, isLoading: isPikoLoading } = useQuery({
+    queryKey: ['piko_queries_log'],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from('nova_queries')
+        .from('piko_queries')
         .select(`
           *,
           clinic:clinics(name)
@@ -68,16 +68,16 @@ export default function SaaSManagement() {
         .limit(100);
       
       if (error) {
-        console.warn('nova_queries notice:', error.message);
+        console.warn('piko_queries notice:', error.message);
         return [];
       }
       return data || [];
     }
   });
 
-  const filteredNova = (novaQueries || []).filter((q: any) => {
-    if (!novaSearchTerm.trim()) return true;
-    const term = novaSearchTerm.toLowerCase();
+  const filteredPiko = (pikoQueries || []).filter((q: any) => {
+    if (!pikoSearchTerm.trim()) return true;
+    const term = pikoSearchTerm.toLowerCase();
     return (
       q.query?.toLowerCase().includes(term) ||
       q.user_name?.toLowerCase().includes(term) ||
@@ -105,7 +105,7 @@ export default function SaaSManagement() {
                <TabsTrigger value="usage" className="flex-1 py-3 text-xs md:text-sm font-bold gap-2 data-[state=active]:bg-purple-500/10 data-[state=active]:text-purple-600 rounded-xl">
                  <Activity className="w-4 h-4" /> Usage Limits
                </TabsTrigger>
-               <TabsTrigger value="nova" className="flex-1 py-3 text-xs md:text-sm font-bold gap-2 data-[state=active]:bg-emerald-500/10 data-[state=active]:text-emerald-600 rounded-xl">
+               <TabsTrigger value="piko" className="flex-1 py-3 text-xs md:text-sm font-bold gap-2 data-[state=active]:bg-emerald-500/10 data-[state=active]:text-emerald-600 rounded-xl">
                  <Bot className="w-4 h-4" /> ぴこ AI Searches
                </TabsTrigger>
                <TabsTrigger value="audit" className="flex-1 py-3 text-xs md:text-sm font-bold gap-2 data-[state=active]:bg-amber-500/10 data-[state=active]:text-amber-600 rounded-xl">
@@ -218,7 +218,7 @@ export default function SaaSManagement() {
                 <DevelopmentPlaceholder title="API & Data Usage Analytics" />
             </TabsContent>
 
-            <TabsContent value="nova" className="space-y-6">
+            <TabsContent value="piko" className="space-y-6">
                 <Card className="border-border rounded-[2rem] overflow-hidden bg-card/30 backdrop-blur-md">
                     <CardHeader className="border-b border-border bg-muted/20">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -233,8 +233,8 @@ export default function SaaSManagement() {
                             <div className="relative w-full sm:w-64">
                                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                                 <Input
-                                    value={novaSearchTerm}
-                                    onChange={(e) => setNovaSearchTerm(e.target.value)}
+                                    value={pikoSearchTerm}
+                                    onChange={(e) => setPikoSearchTerm(e.target.value)}
                                     placeholder="Filter searches..."
                                     className="pl-9 h-9 rounded-xl text-xs"
                                 />
@@ -252,14 +252,14 @@ export default function SaaSManagement() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {isNovaLoading ? (
+                                {isPikoLoading ? (
                                     <TableRow>
                                         <TableCell colSpan={4} className="h-24 text-center font-bold text-muted-foreground">
                                             Loading ぴこ AI query logs...
                                         </TableCell>
                                     </TableRow>
-                                ) : filteredNova.length > 0 ? (
-                                    filteredNova.map((item: any) => (
+                                ) : filteredPiko.length > 0 ? (
+                                    filteredPiko.map((item: any) => (
                                         <TableRow key={item.id} className="hover:bg-muted/20 border-border/40">
                                             <TableCell className="pl-6 font-mono text-[11px] font-bold text-muted-foreground">
                                                 {format(new Date(item.created_at), 'MMM dd, HH:mm:ss')}
@@ -289,7 +289,7 @@ export default function SaaSManagement() {
                                     <TableRow>
                                         <TableCell colSpan={4} className="h-28 text-center font-medium text-muted-foreground">
                                             <Bot className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
-                                            {novaSearchTerm ? "No queries matched your search filter." : "No queries recorded yet. As users interact with ぴこ AI, their questions will show here live."}
+                                            {pikoSearchTerm ? "No queries matched your search filter." : "No queries recorded yet. As users interact with ぴこ AI, their questions will show here live."}
                                         </TableCell>
                                     </TableRow>
                                 )}

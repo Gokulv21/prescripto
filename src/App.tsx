@@ -17,7 +17,21 @@ import PricingOnboarding from "@/pages/PricingOnboarding";
 import SubscriptionCheckoutModal from "@/components/SubscriptionCheckoutModal";
 import { getSubscriptionSnapshot } from "@/lib/subscriptionService";
 
-// Resilient lazy loader: retries transient dev/network import hiccups and performs one safe reload if chunk hashes rotated
+async function clearStalePwaCacheAndReload() {
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+  } catch {}
+  window.location.reload();
+}
+
+// Resilient lazy loader: retries transient dev/network import hiccups and performs one safe cache-clearing reload if chunk hashes rotated
 function lazyWithRetry<T extends React.ComponentType<any>>(
   importer: () => Promise<{ default: T }>
 ) {
@@ -47,7 +61,7 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
             const lastRetry = parseInt(sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0', 10);
             if (!lastRetry || Date.now() - lastRetry > 10000) {
               sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
-              window.location.reload();
+              void clearStalePwaCacheAndReload();
               return new Promise<{ default: T }>(() => {});
             }
           } catch {}
@@ -79,13 +93,64 @@ const NotFound = lazyWithRetry(() => import("./pages/NotFound"));
 const About = lazyWithRetry(() => import("@/pages/About"));
 const Help = lazyWithRetry(() => import("@/pages/Help"));
 
-function PageLoader() {
+function StuckSafeLoader({
+  message = "Loading...",
+  fullScreen = true,
+  onSignOut,
+}: {
+  message?: string;
+  fullScreen?: boolean;
+  onSignOut?: () => void;
+}) {
+  const [showRecovery, setShowRecovery] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setShowRecovery(true), 7000);
+    return () => clearTimeout(t);
+  }, []);
+
   return (
-    <div className="flex flex-col justify-center items-center h-[60vh] space-y-4 font-sans">
+    <div
+      className={`flex flex-col justify-center items-center ${
+        fullScreen ? "min-h-screen" : "h-[60vh]"
+      } space-y-4 bg-slate-50 dark:bg-slate-950 font-jakarta-sans p-6 text-center`}
+    >
       <Loader2 className="animate-spin w-8 h-8 text-blue-600" />
-      <p className="text-xs text-slate-500 font-bold tracking-widest uppercase">Loading Module...</p>
+      <p className="text-xs text-slate-500 font-bold tracking-widest uppercase">{message}</p>
+      {showRecovery && (
+        <div className="pt-2 space-y-2.5 max-w-xs w-full animate-in fade-in duration-300">
+          <p className="text-[11px] text-slate-500">
+            Taking longer than expected? A new update or slow network may be cached.
+          </p>
+          <div className="flex flex-col gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => void clearStalePwaCacheAndReload()}
+              className="rounded-xl font-bold gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Reload &amp; Clear Cache
+            </Button>
+            {onSignOut && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onSignOut}
+                className="rounded-xl font-bold gap-1.5"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Sign Out
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
+}
+
+function PageLoader() {
+  return <StuckSafeLoader message="Loading Module..." fullScreen={false} />;
 }
 
 const queryClient = new QueryClient({
@@ -181,12 +246,7 @@ function ClinicWrapper() {
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
 
   if (isLoading) {
-    return (
-      <div className="flex flex-col justify-center items-center h-screen space-y-4 bg-slate-50 dark:bg-slate-950 font-jakarta-sans">
-        <Loader2 className="animate-spin w-8 h-8 text-blue-600"/>
-        <p className="text-xs text-slate-500 font-bold tracking-widest uppercase">Connecting to Clinical Environment...</p>
-      </div>
-    );
+    return <StuckSafeLoader message="Connecting to Clinical Environment..." />;
   }
 
   if (error || !clinic) {
@@ -307,12 +367,7 @@ function ProtectedRoute({ children, allowedRoles }: { children: ReactNode; allow
   const navigate = useNavigate();
 
   if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-950 font-jakarta-sans space-y-4">
-        <Loader2 className="w-10 h-10 animate-spin text-blue-600" />
-        <p className="text-xs font-black uppercase tracking-widest text-slate-400">Verifying Credentials...</p>
-      </div>
-    );
+    return <StuckSafeLoader message="Verifying Credentials..." onSignOut={() => void signOut()} />;
   }
 
   if (error && roles.length === 0) {
@@ -375,11 +430,7 @@ function ProtectedRoute({ children, allowedRoles }: { children: ReactNode; allow
 function PublicRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-950">
-        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-      </div>
-    );
+    return <StuckSafeLoader message="Loading PreScripto..." />;
   }
   if (user) return <Navigate to="/" replace />;
   return <>{children}</>;
@@ -392,11 +443,7 @@ function RootRouter() {
   const { user, loading } = useAuth();
 
   if (loading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <Loader2 className="animate-spin text-blue-600 w-8 h-8" />
-      </div>
-    );
+    return <StuckSafeLoader message="Loading Clinical Network..." />;
   }
 
   if (user) {

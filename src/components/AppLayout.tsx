@@ -11,7 +11,7 @@ import { useTheme } from '@/components/ThemeProvider';
 import logo from '@/assets/logo.png';
 import { motion, AnimatePresence } from 'framer-motion';
 import NotificationCenter from './NotificationCenter';
-import { PrescriptoNova } from './nova/PrescriptoNova';
+import { PrescriptoPiko } from './piko/PrescriptoPiko';
 import ReleaseVideoModal, { RELEASE_VIDEO_STORAGE_KEY } from './ReleaseVideoModal';
 import { useModalBackHandler, wasHandledByModalBack } from '@/lib/backNavigation';
 import { isProFeatureUnlocked } from '@/lib/subscriptionService';
@@ -782,7 +782,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
       </Sheet>
 
       {/* ぴこ AI by Zevox — Visible to all plans; interactive AI unlocked on Pro Hospital */}
-      <PrescriptoNova
+      <PrescriptoPiko
         clinicId={clinic?.id}
         clinic={clinic}
         isUnlocked={isProFeatureUnlocked(clinic, roles)}

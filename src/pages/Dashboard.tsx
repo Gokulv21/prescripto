@@ -1,4 +1,4 @@
-﻿import { useAuth } from '@/lib/auth';
+import { useAuth } from '@/lib/auth';
 import { useNavigate, useParams, useOutletContext, Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import {
@@ -272,9 +272,10 @@ export default function Dashboard() {
 
     const { data: vData } = await supabase
       .from('visits')
-      .select('*, prescriptions(*)')
+      .select('*, prescriptions(id, is_printed)')
       .eq('patient_id', fullPatient.id)
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(25);
     setPatientVisits(vData || []);
   };
 
@@ -432,24 +433,28 @@ export default function Dashboard() {
     profile?.email?.toLowerCase() === 'doctor@clinic.com'
   );
 
-  const { data: nova24hQueries, isLoading: isNova24hLoading, isFetching: isNova24hFetching, refetch: refetchNova24h } = useQuery({
-    queryKey: ['nova_24h_queries', clinic?.id],
+  const { data: piko24hQueries, isLoading: isPiko24hLoading, isFetching: isPiko24hFetching, refetch: refetchPiko24h } = useQuery({
+    queryKey: ['piko_24h_queries', clinic?.id],
     enabled: isPlatformSuperAdmin && Boolean(clinic?.id),
-    refetchInterval: 30000,
+    refetchInterval: 120000,
     queryFn: async () => {
       const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       
-      // Auto-purge records older than 24 hours to keep database storage completely clean
+      // Auto-purge records older than 24 hours at most once every 10 minutes to minimize write I/O
       try {
-        await supabase
-          .from('nova_queries')
-          .delete()
-          .lt('created_at', twentyFourHoursAgo);
+        const lastPurge = Number(sessionStorage.getItem('piko_last_purge_ts') || '0');
+        if (!lastPurge || Date.now() - lastPurge > 600000) {
+          sessionStorage.setItem('piko_last_purge_ts', String(Date.now()));
+          await supabase
+            .from('piko_queries')
+            .delete()
+            .lt('created_at', twentyFourHoursAgo);
+        }
       } catch (err) {}
 
       // Fetch queries from last 24 hours only
       const { data, error } = await supabase
-        .from('nova_queries')
+        .from('piko_queries')
         .select('*')
         .eq('clinic_id', clinic.id)
         .gte('created_at', twentyFourHoursAgo)
@@ -457,7 +462,7 @@ export default function Dashboard() {
         .limit(20);
 
       if (error) {
-        console.warn('nova_queries notice:', error.message);
+        console.warn('piko_queries notice:', error.message);
         return [];
       }
       return data || [];
@@ -806,15 +811,15 @@ export default function Dashboard() {
                 <Bot className="w-4 h-4" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <h4 className="font-extrabold text-slate-900 dark:text-white text-xs sm:text-sm tracking-tight">
                     ぴこ AI Live Inquiries
                   </h4>
-                  <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 border border-emerald-500/20">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                     Last 24 Hours
                   </span>
-                  <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/20">
-                    Zevox Admin Only
+                  <span className="text-[10px] font-black uppercase tracking-wider text-purple-600 dark:text-purple-400">
+                    · Zevox Admin Only
                   </span>
                 </div>
                 <p className="text-[10px] text-muted-foreground font-medium">
@@ -827,31 +832,31 @@ export default function Dashboard() {
               type="button"
               onClick={(e) => {
                 e.currentTarget.blur();
-                refetchNova24h();
+                refetchPiko24h();
                 toast.success('Refreshed ぴこ AI inquiries');
               }}
               className={cn(
                 "text-[11px] font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-all duration-200 border active:scale-95",
-                isNova24hFetching
+                isPiko24hFetching
                   ? "bg-primary/10 text-primary border-primary/40"
                   : "bg-card text-foreground border-border hover:bg-muted/80 hover:text-foreground"
               )}
               title="Refresh 24h inquiries"
             >
-              <RefreshCw className={cn("w-3.5 h-3.5", isNova24hFetching && "animate-spin")} />
+              <RefreshCw className={cn("w-3.5 h-3.5", isPiko24hFetching && "animate-spin")} />
               <span className="hidden sm:inline">Refresh</span>
             </button>
           </div>
 
           <div className="rounded-2xl border border-border/80 bg-card/60 backdrop-blur-md overflow-hidden shadow-xs">
-            {isNova24hLoading ? (
+            {isPiko24hLoading ? (
               <div className="py-8 text-center text-xs text-muted-foreground font-medium">
                 <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-emerald-500" />
                 Checking 24-hour ぴこ AI inquiries...
               </div>
-            ) : nova24hQueries && nova24hQueries.length > 0 ? (
+            ) : piko24hQueries && piko24hQueries.length > 0 ? (
               <div className="divide-y divide-border/50 max-h-80 overflow-y-auto">
-                {nova24hQueries.map((q: any) => (
+                {piko24hQueries.map((q: any) => (
                   <div key={q.id} className="p-3 sm:px-4 flex items-start justify-between gap-3 hover:bg-muted/30 transition-colors">
                     <div className="space-y-1 min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">

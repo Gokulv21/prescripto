@@ -1025,7 +1025,7 @@ export default function ClinicSettings() {
                           </div>
                           <div className="min-w-0 leading-tight">
                             <p className="text-[10px] font-black text-emerald-700 dark:text-emerald-400">✓ Transparent</p>
-                            <p className="text-[9px] text-slate-500 truncate">No box, clean</p>
+                            <p className="text-[9px] text-slate-500 leading-tight">No box, clean</p>
                           </div>
                         </div>
                         <div className="rounded-lg border border-rose-200/80 dark:border-rose-900/50 bg-white/80 dark:bg-slate-900/60 p-1.5 flex items-center gap-2 opacity-80">
@@ -1039,7 +1039,7 @@ export default function ClinicSettings() {
                           </div>
                           <div className="min-w-0 leading-tight">
                             <p className="text-[10px] font-black text-rose-600 dark:text-rose-400">✗ Solid Box</p>
-                            <p className="text-[9px] text-slate-500 truncate">Avoid white bg</p>
+                            <p className="text-[9px] text-slate-500 leading-tight">Avoid white bg</p>
                           </div>
                         </div>
                       </div>
@@ -1401,19 +1401,14 @@ export default function ClinicSettings() {
           {activeTab === 'themes' && (
             <div className="space-y-6 max-w-4xl">
               <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 sm:p-7 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2.5 bg-purple-50 dark:bg-purple-950/40 text-purple-600 rounded-xl">
-                      <Palette className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h3 className="text-lg font-black tracking-tight text-slate-900 dark:text-white">App Themes & Personalization</h3>
-                      <p className="text-xs text-slate-400 font-medium">Personal device preferences · Applied instantly to your browser</p>
-                    </div>
+                <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <div className="p-2.5 bg-purple-50 dark:bg-purple-950/40 text-purple-600 rounded-xl shrink-0">
+                    <Palette className="w-5 h-5" />
                   </div>
-                  <Badge className="bg-blue-50 text-blue-600 border border-blue-200 text-[10px] uppercase font-black px-2.5 py-0.5 rounded-full">
-                    Every Device Independent
-                  </Badge>
+                  <div>
+                    <h3 className="text-lg font-black tracking-tight text-slate-900 dark:text-white">App Themes & Personalization</h3>
+                    <p className="text-xs text-slate-400 font-medium">Personal device preferences · Applied instantly to your browser</p>
+                  </div>
                 </div>
 
                 {/* Theme Mode Toggle (Light / Dark / System) */}

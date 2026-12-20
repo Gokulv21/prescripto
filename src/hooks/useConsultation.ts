@@ -89,8 +89,8 @@ export function useConsultation(clinic: any) {
     if (!clinic?.id) return;
     try {
       const [rxRes, visitRes] = await Promise.all([
-        supabase.from('prescriptions').select('diagnosis').eq('clinic_id', clinic.id).order('created_at', { ascending: false }),
-        supabase.from('visits').select('diagnosis').eq('clinic_id', clinic.id).not('diagnosis', 'is', null).order('created_at', { ascending: false })
+        supabase.from('prescriptions').select('diagnosis').eq('clinic_id', clinic.id).order('created_at', { ascending: false }).limit(150),
+        supabase.from('visits').select('diagnosis').eq('clinic_id', clinic.id).not('diagnosis', 'is', null).order('created_at', { ascending: false }).limit(150)
       ]);
       const allEntries = [
         ...(rxRes.data || []).map(d => d.diagnosis),

@@ -35,7 +35,12 @@ export default function Login() {
     setLoading(false);
 
     if (error) {
-      toast.error('Invalid credentials');
+      const msg = String(error.message || '');
+      if (msg.toLowerCase().includes('invalid login credentials')) {
+        toast.error('Invalid credentials');
+      } else {
+        toast.error(msg || 'Invalid credentials');
+      }
     } else {
       navigate('/');
     }
