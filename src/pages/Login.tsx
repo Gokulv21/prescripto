@@ -168,20 +168,20 @@ export default function Login() {
             </div>
             <Button
               type="submit"
-              className="w-full h-13 text-lg font-semibold shadow-lg shadow-primary/20 transition-all active:scale-[0.98]"
+              className="w-full h-11 sm:h-12 text-base sm:text-lg font-semibold shadow-lg shadow-primary/20 transition-all active:scale-[0.98]"
               disabled={loading}
             >
               {loading ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : null}
               Sign In
             </Button>
 
-            <Link to="/pricing" className="block">
+            <Link to="/pricing" className="block pt-1">
               <Button
                 type="button"
                 variant="outline"
-                className="w-full h-11 rounded-xl font-bold text-sm border-primary/25 text-primary hover:bg-primary/5"
+                className="w-full min-h-[44px] h-11 sm:h-12 rounded-xl font-bold text-sm sm:text-base px-4 border-primary/25 text-primary hover:bg-primary/5"
               >
-                Register Clinic &amp; View Plans (Basic · Growth · Pro)
+                Register Clinic
               </Button>
             </Link>
 

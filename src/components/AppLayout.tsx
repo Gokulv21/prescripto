@@ -669,7 +669,10 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
             localStorage.setItem(DOCK_POS_KEY, JSON.stringify(newPos));
           } catch (e) {}
         }}
-        className="md:!hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-0 right-0 mx-auto z-[60] grid grid-cols-5 items-center w-[94vw] max-w-[400px] min-h-[62px] h-auto py-1.5 px-1.5 rounded-[2.25rem] bg-white/90 dark:bg-slate-950/90 backdrop-blur-2xl border border-white/70 dark:border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.18)] select-none touch-none cursor-grab"
+        className={cn(
+          "md:!hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-0 right-0 mx-auto z-[60] grid grid-cols-5 items-center w-[94vw] max-w-[400px] min-h-[62px] h-auto py-1.5 px-1.5 rounded-[2.25rem] bg-white/90 dark:bg-slate-950/90 backdrop-blur-2xl border border-white/70 dark:border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.18)] select-none touch-none cursor-grab transition-opacity duration-150",
+          isMobileMenuOpen && "opacity-0 pointer-events-none"
+        )}
       >
         {/* Drag Indicator Pill (Double-tap to reset center) */}
         <div
@@ -739,8 +742,8 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
       <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
         <SheetContent
           side="bottom"
-          className="p-0 border-0 bg-transparent shadow-none overflow-visible [&>button.absolute]:hidden"
-          style={{ height: 'auto', maxHeight: '90vh' }}
+          className="z-[70] p-0 border-0 bg-transparent shadow-none overflow-visible [&>button.absolute]:hidden"
+          style={{ height: 'auto', maxHeight: '90dvh' }}
         >
           <SheetTitle className="sr-only">All Modules Launcher</SheetTitle>
           <SheetDescription className="sr-only">Access all clinic tools and pages</SheetDescription>
@@ -749,7 +752,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: "100%", opacity: 0, scale: 0.97 }}
             transition={{ type: "spring", damping: 28, stiffness: 350 }}
-            className="mx-3 mb-3 rounded-[2rem] overflow-hidden border border-white/50 dark:border-white/10 shadow-[0_-15px_45px_rgba(0,0,0,0.35)] bg-white/95 dark:bg-slate-950/95 backdrop-blur-3xl"
+            className="mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] max-h-[85dvh] overflow-y-auto rounded-[2rem] border border-white/50 dark:border-white/10 shadow-[0_-15px_45px_rgba(0,0,0,0.35)] bg-white/95 dark:bg-slate-950/95 backdrop-blur-3xl"
           >
             {/* Grab Handle */}
             <div className="flex justify-center pt-2.5 pb-0.5">
