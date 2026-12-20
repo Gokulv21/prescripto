@@ -91,21 +91,21 @@ const problemSolutionFeatures: ProblemSolutionFeature[] = [
     icon: BrainCircuit,
     iconColor: 'text-indigo-600 dark:text-indigo-400',
     iconBg: 'bg-indigo-500/15',
-    title: 'ぴこ AI (Piko AI) — Clinical Dictionary & Clinic Intelligence',
-    tagline: 'Instant point-of-care answers without flipping textbooks',
+    title: 'ぴこ AI (Piko AI) — Doctor Copilot & Business Intelligence',
+    tagline: 'Clinical dictionary for doctors + revenue & disease insights for owners',
     problem:
-      'When a clinical doubt comes up mid-OPD, doctors have to pause consultations to flip through heavy MBBS/MD books (Harrison’s, KD Tripathi, Nelson), search scattered websites, or switch to external AI tabs.',
+      'Doctors waste consultation time flipping through textbooks or websites for clinical doubts, while clinic owners lack instant answers on period revenue, disease trends, and specific patient records.',
     solution:
-      'ぴこ AI lives right inside PreScripto as an always-ready medical dictionary and clinic assistant (Pro Hospital plan). Clarify pediatric/renal dosing, drug interactions, differential diagnoses, or pull live patient/queue stats in English, Tamil, or Tanglish — all without leaving your screen.',
+      'ぴこ AI acts as both a point-of-care medical dictionary for doctors (dosing, interactions, rare/unique diseases) and a business & patient intelligence assistant for owners (revenue by period, top diseases, and instant patient record lookup) in English, Tamil, or Tanglish.',
     highlights: [
-      'Instant medical dictionary: mechanisms, guidelines & red flags',
-      'Dosing, pregnancy/lactation safety & drug interaction checks',
-      'Live clinic & patient record queries in English, Tamil & Tanglish',
+      'Doctor Copilot: medical dictionary, dosing & rare disease guidance',
+      'Owner BI: track clinic earnings (today, 7d, month) & pending dues',
+      'Disease trends & instant patient history/vitals retrieval',
     ],
     examples: [
+      '"How much did our clinic earn this week & month?"',
+      '"What are the top diseases seen this month?"',
       '"Amoxicillin-Clavulanate pediatric dose per kg?"',
-      '"Safe antihypertensives in pregnancy?"',
-      '"Differentiate dengue vs enteric fever on Day 3"',
       '"Show patient Ram\'s last visit & vitals"',
     ],
   },
@@ -413,11 +413,11 @@ export default function About() {
 
         {/* Problems We Solve — Feature by Feature (Expandable) */}
         <div className="space-y-3">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground">
-              Problems We Solve · Feature by Feature
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <h2 className="text-[11px] font-black uppercase tracking-[0.16em] text-muted-foreground">
+              Problems We Solve · Features
             </h2>
-            <span className="text-[10px] font-bold text-slate-400">Tap any feature to expand</span>
+            <span className="text-[10px] font-bold text-slate-400 shrink-0">Tap to expand</span>
           </div>
 
           <Accordion type="multiple" defaultValue={[]} className="w-full space-y-3">
@@ -427,18 +427,18 @@ export default function About() {
                 <AccordionItem
                   key={feat.id}
                   value={feat.id}
-                  className="rounded-[1.5rem] border border-border bg-card/85 backdrop-blur-sm overflow-hidden shadow-sm transition-all"
+                  className="w-full rounded-[1.5rem] border border-border bg-card/85 backdrop-blur-sm overflow-hidden shadow-sm transition-all"
                 >
-                  <AccordionTrigger className="px-5 py-4 hover:no-underline hover:bg-muted/30 transition-colors">
-                    <div className="flex items-center gap-3.5 text-left min-w-0 pr-2">
+                  <AccordionTrigger className="w-full min-w-0 px-4 sm:px-5 py-3.5 sm:py-4 gap-3 hover:no-underline hover:bg-muted/30 transition-colors [&>svg]:shrink-0">
+                    <div className="flex flex-1 items-center gap-3 sm:gap-3.5 text-left min-w-0">
                       <div className={cn('w-10 h-10 rounded-2xl flex items-center justify-center shrink-0', feat.iconBg)}>
                         <Icon className={cn('w-5 h-5', feat.iconColor)} />
                       </div>
-                      <div className="min-w-0">
-                        <p className="text-sm sm:text-base font-black text-foreground leading-snug">
+                      <div className="flex-1 min-w-0 space-y-0.5">
+                        <p className="text-[13px] sm:text-base font-black text-foreground leading-snug break-words">
                           {feat.title}
                         </p>
-                        <p className="text-[11px] font-medium text-muted-foreground truncate">
+                        <p className="text-[11px] font-medium text-muted-foreground leading-snug break-words">
                           {feat.tagline}
                         </p>
                       </div>
@@ -634,14 +634,14 @@ export default function About() {
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <DialogTitle className="text-lg sm:text-xl font-black text-foreground">
-                    ぴこ AI (Piko AI) — Clinical Dictionary &amp; Intelligence
+                    ぴこ AI (Piko AI) — Doctor Copilot &amp; Owner Business Intelligence
                   </DialogTitle>
                   <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider">
                     Pro Hospital
                   </span>
                 </div>
                 <DialogDescription className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                  Instant Point-of-Care Answers for Doctors — Zero Textbook Flipping
+                  Clinical Dictionary for Doctors · Revenue, Disease Trends &amp; Patient Lookup for Owners
                 </DialogDescription>
               </div>
             </div>
@@ -649,7 +649,7 @@ export default function About() {
 
           <div className="space-y-4 pt-2">
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed font-medium">
-              When you have a clinical doubt mid-OPD, you shouldn&apos;t have to pause your consultation to flip through heavy MBBS/MD reference books (like <strong className="text-foreground">Harrison&apos;s</strong>, <strong className="text-foreground">KD Tripathi</strong>, or <strong className="text-foreground">Nelson</strong>), search scattered medical websites, or switch to external AI tabs. <strong className="text-foreground">ぴこ AI</strong> lives right inside PreScripto as your <strong className="text-foreground">always-ready medical dictionary, dosing &amp; interaction reference, and live clinic assistant</strong> — delivering exact, structured answers in seconds.
+              For <strong className="text-foreground">Doctors</strong>, ぴこ AI replaces heavy MBBS/MD textbooks (like <strong className="text-foreground">Harrison&apos;s</strong>, <strong className="text-foreground">KD Tripathi</strong>, or <strong className="text-foreground">Nelson</strong>), scattered medical websites, and external AI tabs with an instant point-of-care medical dictionary for dosing, interactions, and rare or unique diseases. For <strong className="text-foreground">Clinic Owners</strong>, it acts as a live business &amp; operations analyst — tracking period revenue, pending dues, clinic disease trends, and specific patient records on demand.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -658,33 +658,33 @@ export default function About() {
                   <BookOpen className="w-4 h-4" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-xs font-black text-foreground">Instant Medical Dictionary</h3>
+                  <h3 className="text-xs font-black text-foreground">Doctor Copilot &amp; Medical Dictionary</h3>
                   <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    Clarify mechanisms, differential diagnoses, red-flag signs, and evidence-based guidelines immediately at the point of care.
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-sky-200/60 dark:border-sky-800/40 bg-sky-50/50 dark:bg-sky-950/20 p-4 flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                  <Pill className="w-4 h-4" />
-                </div>
-                <div className="space-y-1">
-                  <h3 className="text-xs font-black text-foreground">Dosing, Safety &amp; Interactions</h3>
-                  <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    Verify pediatric weight-based doses, renal adjustments, pregnancy/lactation safety, and drug–drug interactions in seconds.
+                    Clarify rare or unique diseases, differential diagnoses, drug mechanisms, pediatric/renal dosing, and pregnancy safety in seconds.
                   </p>
                 </div>
               </div>
 
               <div className="rounded-2xl border border-emerald-200/60 dark:border-emerald-800/40 bg-emerald-50/50 dark:bg-emerald-950/20 p-4 flex items-start gap-3">
                 <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Receipt className="w-4 h-4" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-xs font-black text-foreground">Owner Business &amp; Revenue Tracker</h3>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    Ask how much your clinic earned today, over the last 7 days, or this month, plus pending dues and patient volume trends.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-sky-200/60 dark:border-sky-800/40 bg-sky-50/50 dark:bg-sky-950/20 p-4 flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
                   <Activity className="w-4 h-4" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-xs font-black text-foreground">Live Patient &amp; Clinic Context</h3>
+                  <h3 className="text-xs font-black text-foreground">Disease Trends &amp; Patient Data Fetch</h3>
                   <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    Pull patient visit histories, vitals, active queue counts, and clinic volume insights without leaving your consultation screen.
+                    See which diseases are trending in your clinic this month and pull any specific patient&apos;s vitals, visits, and prescriptions instantly.
                   </p>
                 </div>
               </div>
@@ -694,9 +694,9 @@ export default function About() {
                   <Zap className="w-4 h-4" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-xs font-black text-foreground">English, Tamil &amp; Tanglish</h3>
+                  <h3 className="text-xs font-black text-foreground">Queue, Triage &amp; Multilingual Chat</h3>
                   <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    Ask naturally in English, Tamil, or Tanglish — get precise, distraction-free clinical answers built for real OPD speed.
+                    Check live waiting room status or ask clinical &amp; business questions naturally in English, Tamil, or Tanglish.
                   </p>
                 </div>
               </div>
@@ -708,10 +708,11 @@ export default function About() {
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {[
+                  '"How much did our clinic earn today, this week & this month?"',
+                  '"What are the top diseases diagnosed this month?"',
+                  '"Explain Kawasaki disease criteria & management"',
                   '"Amoxicillin-Clavulanate pediatric dose per kg?"',
-                  '"Safe antihypertensives in pregnancy?"',
-                  '"Differentiate dengue vs enteric fever on Day 3"',
-                  '"Show patient Ram\'s last visit & vitals"',
+                  '"Show patient Ram\'s last visit, vitals & Rx"',
                 ].map((ex) => (
                   <span
                     key={ex}

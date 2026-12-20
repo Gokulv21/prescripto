@@ -203,6 +203,14 @@ export interface ClinicLiveStats {
   yesterdayVisits: number;
   monthVisits: number;
   todayQueue: Array<{ token: number; patientName: string; status: string }>;
+  revenue?: {
+    todayCollected: number;
+    weekCollected: number;
+    monthCollected: number;
+    pendingDues: number;
+    monthInvoiceCount: number;
+  };
+  topDiseasesThisMonth?: Array<{ name: string; count: number }>;
 }
 
 export async function getClinicLiveStatsTool(clinicId?: string): Promise<ClinicLiveStats> {
@@ -226,6 +234,10 @@ export async function getClinicLiveStatsTool(clinicId?: string): Promise<ClinicL
   const yesterdayEnd = new Date(yesterday.getFullYear(), yesterday.getMonth(), yesterday.getDate(), 23, 59, 59, 999).toISOString();
 
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+  const weekStartDate = new Date(now);
+  weekStartDate.setDate(now.getDate() - 6);
+  weekStartDate.setHours(0, 0, 0, 0);
+  const weekStart = weekStartDate.toISOString();
 
   try {
     const [
@@ -234,7 +246,9 @@ export async function getClinicLiveStatsTool(clinicId?: string): Promise<ClinicL
       todayVisitsRes,
       yesterdayVisitsRes,
       monthVisitsRes,
-      queueRes
+      queueRes,
+      monthDiagnosesRes,
+      monthInvoicesRes,
     ] = await Promise.all([
       supabase.from('clinics').select('name').eq('id', clinicId).maybeSingle(),
       supabase.from('patients').select('id', { count: 'exact', head: true }).eq('clinic_id', clinicId),
@@ -247,7 +261,18 @@ export async function getClinicLiveStatsTool(clinicId?: string): Promise<ClinicL
         .gte('created_at', todayStart)
         .lte('created_at', todayEnd)
         .order('token_number', { ascending: true })
-        .limit(10)
+        .limit(10),
+      supabase.from('visits')
+        .select('diagnosis')
+        .eq('clinic_id', clinicId)
+        .gte('created_at', monthStart)
+        .not('diagnosis', 'is', null)
+        .limit(500),
+      (supabase as any).from('clinic_invoices')
+        .select('total_amount, payment_status, created_at')
+        .eq('clinic_id', clinicId)
+        .gte('created_at', monthStart)
+        .limit(1000),
     ]);
 
     const todayList = todayVisitsRes.data || [];
@@ -261,6 +286,43 @@ export async function getClinicLiveStatsTool(clinicId?: string): Promise<ClinicL
       status: q.status
     }));
 
+    // Aggregate top diagnoses / diseases this month
+    const diseaseCounts = new Map<string, { label: string; count: number }>();
+    (monthDiagnosesRes.data || []).forEach((row: any) => {
+      const raw = String(row?.diagnosis || '').trim();
+      if (!raw) return;
+      raw.split(/[,;\n]+/).forEach((part) => {
+        const clean = part.trim();
+        if (!clean || clean.length < 2) return;
+        const key = clean.toLowerCase();
+        const existing = diseaseCounts.get(key);
+        if (existing) existing.count += 1;
+        else diseaseCounts.set(key, { label: clean, count: 1 });
+      });
+    });
+    const topDiseasesThisMonth = Array.from(diseaseCounts.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 12)
+      .map((d) => ({ name: d.label, count: d.count }));
+
+    // Aggregate billing revenue (today, 7d, this month, pending dues)
+    let todayCollected = 0;
+    let weekCollected = 0;
+    let monthCollected = 0;
+    let pendingDues = 0;
+    const invoiceList = (!monthInvoicesRes.error && Array.isArray(monthInvoicesRes.data)) ? monthInvoicesRes.data : [];
+    invoiceList.forEach((inv: any) => {
+      if (inv.payment_status === 'void' || inv.payment_status === 'refunded') return;
+      const amt = Number(inv.total_amount || 0);
+      if (inv.payment_status === 'paid') {
+        monthCollected += amt;
+        if (inv.created_at >= weekStart) weekCollected += amt;
+        if (inv.created_at >= todayStart) todayCollected += amt;
+      } else {
+        pendingDues += amt;
+      }
+    });
+
     return {
       clinicName: clinicRes.data?.name || 'Clinic',
       totalPatients: totalPtsRes.count || 0,
@@ -272,7 +334,15 @@ export async function getClinicLiveStatsTool(clinicId?: string): Promise<ClinicL
       },
       yesterdayVisits: yesterdayVisitsRes.count || 0,
       monthVisits: monthVisitsRes.count || 0,
-      todayQueue: queue
+      todayQueue: queue,
+      revenue: {
+        todayCollected,
+        weekCollected,
+        monthCollected,
+        pendingDues,
+        monthInvoiceCount: invoiceList.length,
+      },
+      topDiseasesThisMonth,
     };
   } catch (err) {
     console.error('[Nova Tools] Failed to fetch live clinic stats:', err);

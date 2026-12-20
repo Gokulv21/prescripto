@@ -523,11 +523,14 @@ Total Registered Patients: ${liveStats.totalPatients}
 Today's Visits: ${liveStats.todayVisits.total} (Waiting: ${liveStats.todayVisits.waiting}, In Cabin: ${liveStats.todayVisits.inCabin}, Completed: ${liveStats.todayVisits.completed})
 Yesterday's Visits: ${liveStats.yesterdayVisits}
 This Month's Total Visits: ${liveStats.monthVisits}
+Billing & Business Revenue (INR): Today Collected ₹${Math.round(liveStats.revenue?.todayCollected || 0)}, Last 7 Days Collected ₹${Math.round(liveStats.revenue?.weekCollected || 0)}, This Month Collected ₹${Math.round(liveStats.revenue?.monthCollected || 0)}, Pending Dues ₹${Math.round(liveStats.revenue?.pendingDues || 0)} (${liveStats.revenue?.monthInvoiceCount || 0} invoices this month)
+Top Diagnosed Diseases This Month: ${liveStats.topDiseasesThisMonth && liveStats.topDiseasesThisMonth.length > 0 ? liveStats.topDiseasesThisMonth.map(d => `${d.name} (${d.count})`).join(', ') : 'No diagnoses logged yet this month'}
 Today's Active Queue:
 ${liveStats.todayQueue.length > 0 ? liveStats.todayQueue.map(q => `- Token #${q.token}: ${q.patientName} (${q.status})`).join('\n') : 'No active queue currently.'}
 
 PRESCRIPTO APP MODULES & URLS:
 - /dashboard : Command Center, live queue flow, completion rate, quick patient registration.
+- /billing : Billing Ledger, Checkout Desk, Billing Dashboard & Growth Analytics, CSV export.
 - /analytics : Clinical & operational BI (Patient Volume Dynamics, Peak Consultation Hours, Diagnosis Distribution, Demographics, Patient Retention, Protocol Analytics).
 - /nurse : Patient Entry & vitals triage (BP, pulse, temp, spo2, weight, cbg).
 - /consultation : Doctor clinical desk, past history, digital prescriptions (typed or stylus drawing).
