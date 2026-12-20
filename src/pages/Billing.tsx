@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useOutletContext, useNavigate, useParams } from 'react-router-dom';
+import { useOutletContext, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/integrations/supabase/client';
@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import {
   Receipt, Plus, Printer, Search, RefreshCw, Loader2,
-  Banknote, Smartphone, Clock, CheckCircle2, Settings, AlertTriangle, Eye, ShieldCheck, X
+  Banknote, Smartphone, Clock, CheckCircle2, Settings, AlertTriangle, Eye, ShieldCheck, X, Pencil
 } from 'lucide-react';
 import {
   Dialog,
@@ -47,7 +47,7 @@ export default function Billing() {
   const isClinicOwnerOnly = roles.includes('owner') || clinic?.owner_id === user?.id;
 
   useEffect(() => {
-    document.title = `Billing (Beta)${clinic?.name ? ` — ${clinic.name}` : ''} | Prescripto`;
+    document.title = `Billing Ledger${clinic?.name ? ` — ${clinic.name}` : ''} | Prescripto`;
     return () => { document.title = 'Prescripto'; };
   }, [clinic?.name]);
 
@@ -93,9 +93,18 @@ export default function Billing() {
   const [searchTerm, setSearchTerm] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<ClinicInvoice | null>(null);
+  const [openInEditMode, setOpenInEditMode] = useState(false);
   const [selectedVisitForBill, setSelectedVisitForBill] = useState<any>(null);
   const [showVisitPicker, setShowVisitPicker] = useState(false);
-  const [activeSubTab, setActiveSubTab] = useState<'desk' | 'approvals'>('desk');
+  const [searchParams] = useSearchParams();
+  const [activeSubTab, setActiveSubTab] = useState<'desk' | 'approvals'>(() =>
+    searchParams.get('tab') === 'approvals' ? 'approvals' : 'desk'
+  );
+  useEffect(() => {
+    if (searchParams.get('tab') === 'approvals') {
+      setActiveSubTab('approvals');
+    }
+  }, [searchParams]);
   const [previewRevision, setPreviewRevision] = useState<any>(null);
   const [actionRevisionId, setActionRevisionId] = useState<string | null>(null);
 
@@ -182,8 +191,8 @@ export default function Billing() {
   return (
     <div className="w-full space-y-6 font-jakarta-sans pb-16">
       <PageBanner
-        title="Billing &amp; Shift Desk (Beta)"
-        description="Owner-controlled OPD consultation, procedure, and medicine billing with instant receipt printing."
+        title="Billing Ledger"
+        description="Accounts, today's shift collections, all invoices, walk-in bills, and owner edit approvals."
       >
         <div className="w-36 sm:w-48 shrink-0" aria-hidden="true">
           <svg viewBox="0 0 190 130" className="w-full h-auto overflow-visible">
@@ -209,7 +218,7 @@ export default function Billing() {
             <div className="space-y-1.5 text-sm">
               <h3 className="font-black">Billing Database Setup Required</h3>
               <p className="text-xs leading-relaxed">
-                Run <code className="px-1.5 py-0.5 rounded bg-amber-200/60 dark:bg-amber-900/60 font-mono">supabase/migrations/20261212010000_clinic_billing_beta.sql</code> in Supabase SQL Editor, then enable Billing (Beta) under Clinic Settings.
+                Run <code className="px-1.5 py-0.5 rounded bg-amber-200/60 dark:bg-amber-900/60 font-mono">supabase/migrations/20261212010000_clinic_billing_beta.sql</code> in Supabase SQL Editor, then enable Billing under Clinic Settings.
               </p>
             </div>
           </div>
@@ -220,7 +229,7 @@ export default function Billing() {
             <Receipt className="w-7 h-7" />
           </div>
           <div className="space-y-1 max-w-md mx-auto">
-            <h2 className="text-xl font-black text-foreground">Billing (Beta) is Turned Off</h2>
+            <h2 className="text-xl font-black text-foreground">Billing is Turned Off</h2>
             <p className="text-xs text-muted-foreground leading-relaxed">
               Billing is strictly controlled by the Clinic Owner. Enable it and configure consultation fees in Clinic Settings to start generating patient receipts.
             </p>
@@ -575,12 +584,26 @@ export default function Billing() {
                         variant="outline"
                         onClick={() => {
                           setSelectedInvoice(inv);
+                          setOpenInEditMode(false);
                           setSelectedVisitForBill(null);
                           setModalOpen(true);
                         }}
                         className="h-8 gap-1.5 rounded-xl font-bold text-xs"
                       >
                         <Printer className="w-3.5 h-3.5" /> Receipt
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setSelectedInvoice(inv);
+                          setOpenInEditMode(true);
+                          setSelectedVisitForBill(null);
+                          setModalOpen(true);
+                        }}
+                        className="h-8 gap-1.5 rounded-xl font-bold text-xs text-blue-600 hover:text-blue-700"
+                      >
+                        <Pencil className="w-3.5 h-3.5" /> Edit
                       </Button>
                     </div>
                   </CardContent>
@@ -595,63 +618,160 @@ export default function Billing() {
 
       {/* Owner Revision Preview Dialog (viewable as many times as needed before approving) */}
       <Dialog open={!!previewRevision} onOpenChange={(o) => !o && setPreviewRevision(null)}>
-        <DialogContent className="max-w-lg rounded-3xl">
+        <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl">
           <DialogHeader>
             <DialogTitle className="text-base font-black">
-              Proposed Bill Revision — {previewRevision?.clinic_invoices?.invoice_number}
+              Full Bill Comparison — {previewRevision?.clinic_invoices?.invoice_number}
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Requested by {previewRevision?.requested_by_name || 'Staff'} · Status: {previewRevision?.status?.toUpperCase()}
+              Patient:{' '}
+              <strong>
+                {previewRevision?.clinic_invoices?.patients
+                  ? `${previewRevision.clinic_invoices.patients.title ? previewRevision.clinic_invoices.patients.title + ' ' : ''}${previewRevision.clinic_invoices.patients.name}`
+                  : 'Walk-in Patient'}
+              </strong>{' '}
+              · Requested by {previewRevision?.requested_by_name || 'Staff'} · Status:{' '}
+              <strong>{previewRevision?.status?.toUpperCase()}</strong>
             </DialogDescription>
           </DialogHeader>
           {previewRevision && (
             <div className="space-y-4 text-xs">
-              <div className="rounded-2xl border border-border bg-muted/30 p-3 space-y-2">
-                <p className="font-bold uppercase text-[10px] text-muted-foreground tracking-wider">Proposed Line Items</p>
-                {(Array.isArray(previewRevision.proposed_items) ? previewRevision.proposed_items : []).map((it: any, idx: number) => (
-                  <div key={idx} className="flex justify-between gap-2">
-                    <span className="font-semibold">{it.item_name} × {it.quantity}</span>
-                    <span className="font-bold tabular-nums">₹{Number(it.line_total).toFixed(2)}</span>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {/* Original Bill */}
+                <div className="rounded-2xl border border-border bg-muted/20 p-3.5 space-y-2">
+                  <p className="font-black uppercase text-[10px] text-muted-foreground tracking-wider">
+                    Original Bill (Current Saved)
+                  </p>
+                  {(Array.isArray(previewRevision.clinic_invoices?.clinic_invoice_items)
+                    ? previewRevision.clinic_invoices.clinic_invoice_items
+                    : []
+                  ).map((it: any, idx: number) => (
+                    <div key={idx} className="flex justify-between gap-2">
+                      <span className="font-medium">{it.item_name} × {it.quantity}</span>
+                      <span className="font-bold tabular-nums">₹{Number(it.line_total).toFixed(2)}</span>
+                    </div>
+                  ))}
+                  <div className="border-t border-border/60 pt-2 space-y-1 text-[11px] text-muted-foreground">
+                    <div className="flex justify-between">
+                      <span>Subtotal</span>
+                      <span className="tabular-nums">₹{Number(previewRevision.clinic_invoices?.subtotal || 0).toFixed(2)}</span>
+                    </div>
+                    {Number(previewRevision.clinic_invoices?.discount_amount || 0) > 0 && (
+                      <div className="flex justify-between text-emerald-600">
+                        <span>Discount</span>
+                        <span className="tabular-nums">-₹{Number(previewRevision.clinic_invoices.discount_amount).toFixed(2)}</span>
+                      </div>
+                    )}
+                    {Number(previewRevision.clinic_invoices?.tax_amount || 0) > 0 && (
+                      <div className="flex justify-between">
+                        <span>Tax</span>
+                        <span className="tabular-nums">₹{Number(previewRevision.clinic_invoices.tax_amount).toFixed(2)}</span>
+                      </div>
+                    )}
                   </div>
-                ))}
-                <div className="border-t border-border pt-2 flex justify-between font-black text-sm">
-                  <span>Proposed Total ({previewRevision.proposed_payment_status} · {previewRevision.proposed_payment_mode})</span>
-                  <span>₹{Number(previewRevision.proposed_total).toFixed(2)}</span>
+                  <div className="border-t border-border pt-2 flex justify-between font-black text-sm text-foreground">
+                    <span>Total ({previewRevision.clinic_invoices?.payment_status} · {previewRevision.clinic_invoices?.payment_mode})</span>
+                    <span className="tabular-nums">₹{Number(previewRevision.clinic_invoices?.total_amount || 0).toFixed(2)}</span>
+                  </div>
+                </div>
+
+                {/* Proposed Bill */}
+                <div className="rounded-2xl border-2 border-blue-500/30 bg-blue-50/40 dark:bg-blue-950/20 p-3.5 space-y-2">
+                  <p className="font-black uppercase text-[10px] text-blue-600 dark:text-blue-400 tracking-wider">
+                    Proposed Revised Bill
+                  </p>
+                  {(Array.isArray(previewRevision.proposed_items) ? previewRevision.proposed_items : []).map((it: any, idx: number) => (
+                    <div key={idx} className="flex justify-between gap-2">
+                      <span className="font-semibold">{it.item_name} × {it.quantity}</span>
+                      <span className="font-bold tabular-nums">₹{Number(it.line_total).toFixed(2)}</span>
+                    </div>
+                  ))}
+                  <div className="border-t border-blue-200/60 dark:border-blue-800/40 pt-2 space-y-1 text-[11px] text-muted-foreground">
+                    <div className="flex justify-between">
+                      <span>Subtotal</span>
+                      <span className="tabular-nums">₹{Number(previewRevision.proposed_subtotal || 0).toFixed(2)}</span>
+                    </div>
+                    {Number(previewRevision.proposed_discount_amount || 0) > 0 && (
+                      <div className="flex justify-between text-emerald-600 font-semibold">
+                        <span>Discount</span>
+                        <span className="tabular-nums">-₹{Number(previewRevision.proposed_discount_amount).toFixed(2)}</span>
+                      </div>
+                    )}
+                    {Number(previewRevision.proposed_tax_amount || 0) > 0 && (
+                      <div className="flex justify-between">
+                        <span>Tax</span>
+                        <span className="tabular-nums">₹{Number(previewRevision.proposed_tax_amount).toFixed(2)}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="border-t border-blue-300/60 dark:border-blue-800/60 pt-2 flex justify-between font-black text-sm text-foreground">
+                    <span>Total ({previewRevision.proposed_payment_status} · {previewRevision.proposed_payment_mode})</span>
+                    <span className="tabular-nums">₹{Number(previewRevision.proposed_total).toFixed(2)}</span>
+                  </div>
                 </div>
               </div>
+
               {previewRevision.proposed_notes && (
-                <p className="text-muted-foreground"><strong>Notes:</strong> {previewRevision.proposed_notes}</p>
+                <p className="text-muted-foreground bg-muted/30 rounded-xl px-3 py-2">
+                  <strong>Notes:</strong> {previewRevision.proposed_notes}
+                </p>
               )}
-              {isClinicOwnerOnly && previewRevision.status === 'pending' && (
-                <div className="flex justify-end gap-2 pt-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={async () => {
-                      await rejectInvoiceRevision(previewRevision.id);
-                      toast.info('Revision rejected');
-                      setPreviewRevision(null);
-                      refetchRevisions();
-                    }}
-                    className="rounded-xl font-bold text-red-600"
-                  >
-                    Reject
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={async () => {
-                      await approveInvoiceRevision(previewRevision.id);
-                      toast.success('Bill revision approved & saved!');
-                      setPreviewRevision(null);
-                      refetchRevisions();
-                      refetch();
-                    }}
-                    className="rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
-                  >
-                    Approve &amp; Save
-                  </Button>
-                </div>
-              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-border/60">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setPreviewRevision(null)}
+                  className="rounded-xl font-bold mr-auto"
+                >
+                  Close
+                </Button>
+                {isClinicOwnerOnly && previewRevision.status === 'pending' && (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={actionRevisionId === previewRevision.id}
+                      onClick={async () => {
+                        setActionRevisionId(previewRevision.id);
+                        try {
+                          await rejectInvoiceRevision(previewRevision.id);
+                          toast.info('Revision rejected');
+                          setPreviewRevision(null);
+                          refetchRevisions();
+                        } finally {
+                          setActionRevisionId(null);
+                        }
+                      }}
+                      className="rounded-xl font-bold text-red-600"
+                    >
+                      Reject
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={actionRevisionId === previewRevision.id}
+                      onClick={async () => {
+                        setActionRevisionId(previewRevision.id);
+                        try {
+                          await approveInvoiceRevision(previewRevision.id);
+                          toast.success('Bill revision approved & saved!');
+                          setPreviewRevision(null);
+                          refetchRevisions();
+                          refetch();
+                        } finally {
+                          setActionRevisionId(null);
+                        }
+                      }}
+                      className="rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                    >
+                      Approve &amp; Save
+                    </Button>
+                  </>
+                )}
+              </div>
             </div>
           )}
         </DialogContent>
@@ -660,13 +780,17 @@ export default function Billing() {
       {settings && (
         <BillingModal
           open={modalOpen}
-          onOpenChange={setModalOpen}
+          onOpenChange={(open) => {
+            setModalOpen(open);
+            if (!open) setOpenInEditMode(false);
+          }}
           clinic={clinic}
           settings={settings}
           catalog={catalog}
           userId={user?.id}
           isOwnerOrAdmin={isOwnerOrAdmin}
           existingInvoice={selectedInvoice}
+          initialEditMode={openInEditMode}
           patient={selectedVisitForBill?.patients || null}
           visit={selectedVisitForBill || null}
           doctorId={selectedVisitForBill?.assigned_doctor_id || null}

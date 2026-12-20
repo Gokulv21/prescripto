@@ -18,6 +18,16 @@ import BillingSettingsTab from '@/components/billing/BillingSettingsTab';
 import SubscriptionCheckoutModal from '@/components/SubscriptionCheckoutModal';
 import { getSubscriptionSnapshot, SUBSCRIPTION_PLANS, LIVE_PAYMENTS_ENABLED } from '@/lib/subscriptionService';
 import {
+  getNotificationPermissionState,
+  requestPwaNotificationPermission,
+  triggerNativePwaNotification,
+  isPushEnabledForUser,
+  setPushEnabledForUser,
+  isSoundEnabledForUser,
+  setSoundEnabledForUser,
+} from '@/lib/pwaNotifications';
+import { BellRing } from 'lucide-react';
+import {
   sendClinicWelcomeEmail,
   isEmailJsConfigured,
 } from '@/lib/emailjsService';
@@ -638,7 +648,7 @@ export default function ClinicSettings() {
           },
           { 
             id: 'billing', 
-            label: 'Billing (Beta)', 
+            label: 'Billing', 
             shortLabel: 'Billing',
             desc: 'Fees, catalog & receipts', 
             icon: Receipt,
@@ -1587,6 +1597,71 @@ export default function ClinicSettings() {
                   <div className="text-xs text-slate-600 dark:text-slate-300 font-medium leading-relaxed">
                     Your chosen theme is active! Navigation icons, buttons, badges, and illuminated focus rings now glow with your personal preference on this device.
                   </div>
+                </div>
+              </Card>
+
+              {/* Phone & Alert Notification Preferences (Accessible to EVERYONE) */}
+              <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 sm:p-7 space-y-5 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2.5 rounded-xl bg-amber-500/15 text-amber-600">
+                      <BellRing className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-black text-base text-slate-900 dark:text-white">Phone Notifications &amp; Alert Sound</h3>
+                      <p className="text-xs text-slate-400 font-medium">Configure system push alerts (uses your phone&apos;s default notification sound)</p>
+                    </div>
+                  </div>
+                  <Badge className={cn(
+                    "border-none text-[10px] font-black uppercase",
+                    getNotificationPermissionState() === 'granted'
+                      ? "bg-emerald-500/15 text-emerald-600"
+                      : getNotificationPermissionState() === 'denied'
+                        ? "bg-red-500/15 text-red-600"
+                        : "bg-amber-500/15 text-amber-700"
+                  )}>
+                    Phone Permission: {getNotificationPermissionState()}
+                  </Badge>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={async () => {
+                      const perm = await requestPwaNotificationPermission();
+                      if (perm === 'granted') {
+                        setPushEnabledForUser(user?.id, true);
+                        await triggerNativePwaNotification({
+                          title: 'PreScripto Phone Alerts Active',
+                          body: 'You will now receive WhatsApp-style notifications with your phone default sound.',
+                          userId: user?.id,
+                        });
+                        toast.success('Phone notifications enabled & test sent!');
+                      } else if (perm === 'denied') {
+                        toast.error('Notifications are blocked in your phone/browser settings. Open App Info → Notifications → Allow.');
+                      } else {
+                        toast.info('Notification permission status: ' + perm);
+                      }
+                    }}
+                    className="rounded-xl font-bold text-xs gap-2"
+                  >
+                    <BellRing className="w-4 h-4 text-amber-600" />
+                    {getNotificationPermissionState() === 'granted' ? 'Send Test Phone Notification' : 'Enable Phone Default Notifications'}
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      const next = !isSoundEnabledForUser(user?.id);
+                      setSoundEnabledForUser(user?.id, next);
+                      toast.success(next ? 'In-app alert chime turned ON' : 'In-app alert chime muted');
+                    }}
+                    className="rounded-xl font-bold text-xs"
+                  >
+                    {isSoundEnabledForUser(user?.id) ? 'In-App Sound: ON' : 'In-App Sound: Muted'}
+                  </Button>
                 </div>
               </Card>
             </div>

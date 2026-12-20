@@ -60,6 +60,7 @@ interface BillingModalProps {
   } | null;
   doctorId?: string | null;
   prescribedMedicines?: any[];
+  initialEditMode?: boolean;
   onInvoiceCreated?: (invoice: ClinicInvoice) => void;
 }
 
@@ -76,6 +77,7 @@ export default function BillingModal({
   visit = null,
   doctorId = null,
   prescribedMedicines = [],
+  initialEditMode = false,
   onInvoiceCreated,
 }: BillingModalProps) {
   const [items, setItems] = useState<InvoiceLineItem[]>([]);
@@ -122,7 +124,27 @@ export default function BillingModal({
     }
     if (existingInvoice) {
       setCreatedInvoice(null);
-      setIsEditingExisting(false);
+      if (initialEditMode) {
+        const srcItems: InvoiceLineItem[] = (existingInvoice.clinic_invoice_items || []).map((it: any) => ({
+          item_name: it.item_name,
+          category: it.category || 'other',
+          quantity: Number(it.quantity) || 1,
+          unit_price: Number(it.unit_price) || 0,
+          line_total: Number(it.line_total) || 0,
+        }));
+        setItems(srcItems);
+        const sub = Number(existingInvoice.subtotal) || 0;
+        const discAmt = Number(existingInvoice.discount_amount) || 0;
+        setDiscountPercent(sub > 0 ? Math.round((discAmt / sub) * 100) : 0);
+        setPaymentMode((existingInvoice.payment_mode as PaymentMode) || 'cash');
+        setPaymentStatus((existingInvoice.payment_status as PaymentStatus) || 'paid');
+        setSplitCash(String(existingInvoice.cash_amount || 0));
+        setSplitUpi(String(existingInvoice.upi_amount || 0));
+        setNotes(existingInvoice.notes || '');
+        setIsEditingExisting(true);
+      } else {
+        setIsEditingExisting(false);
+      }
       return;
     }
 
@@ -189,7 +211,7 @@ export default function BillingModal({
     [items]
   );
 
-  const maxAllowedDiscount = isOwnerOrAdmin ? 100 : settings.max_staff_discount_percent;
+  const maxAllowedDiscount = (isOwnerOrAdmin || isEditingExisting) ? 100 : settings.max_staff_discount_percent;
   const clampedDiscountPct = Math.max(0, Math.min(maxAllowedDiscount, Number(discountPercent) || 0));
   const discountAmount = Math.round(((subtotal * clampedDiscountPct) / 100) * 100) / 100;
   const taxableBase = Math.max(0, subtotal - discountAmount);
@@ -422,9 +444,6 @@ export default function BillingModal({
               <div className="min-w-0">
                 <DialogTitle className="text-lg font-black truncate flex items-center gap-2">
                   {activeReceipt ? `Invoice ${activeReceipt.invoice_number}` : 'Generate Patient Bill'}
-                  <Badge variant="secondary" className="text-[10px] font-black uppercase bg-amber-500/15 text-amber-600 border-none">
-                    Beta
-                  </Badge>
                 </DialogTitle>
                 <DialogDescription className="text-xs font-medium truncate">
                   {patientDisplayName}

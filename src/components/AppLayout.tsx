@@ -3,7 +3,7 @@ import { useAuth, AppRole } from '@/lib/auth';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import {
-  Stethoscope, ClipboardPlus, Printer, BarChart3, Users, LogOut, Home, Menu, HelpCircle, Sun, Moon, Monitor, ChevronDown, Info, Tv, User, LayoutGrid, Building2, Mail, Settings, X, Receipt
+  Stethoscope, ClipboardPlus, Printer, BarChart3, Users, LogOut, Home, Menu, HelpCircle, Sun, Moon, Monitor, ChevronDown, Info, Tv, User, LayoutGrid, Building2, Mail, Settings, X, Receipt, BellRing, Sparkles
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
@@ -15,6 +15,11 @@ import { PrescriptoNova } from './nova/PrescriptoNova';
 import ReleaseVideoModal, { RELEASE_VIDEO_STORAGE_KEY } from './ReleaseVideoModal';
 import { useModalBackHandler, wasHandledByModalBack } from '@/lib/backNavigation';
 import { isProFeatureUnlocked } from '@/lib/subscriptionService';
+import {
+  getNotificationPermissionState,
+  requestPwaNotificationPermission,
+  triggerNativePwaNotification,
+} from '@/lib/pwaNotifications';
 
 interface NavItem {
   label: string;
@@ -27,8 +32,8 @@ const navItems: NavItem[] = [
   { label: 'Dashboard', path: '/', icon: <Home className="w-5 h-5" />, roles: ['doctor', 'superadmin', 'owner'] },
   { label: 'Patient Entry', path: '/nurse', icon: <ClipboardPlus className="w-5 h-5" />, roles: ['staff', 'doctor', 'superadmin', 'owner'] },
   { label: 'Consultation', path: '/consultation', icon: <Stethoscope className="w-5 h-5" />, roles: ['doctor', 'superadmin', 'owner'] },
-  { label: 'Print Queue', path: '/print', icon: <Printer className="w-5 h-5" />, roles: ['staff', 'doctor', 'superadmin', 'owner'] },
-  { label: 'Billing (Beta)', path: '/billing', icon: <Receipt className="w-5 h-5" />, roles: ['staff', 'doctor', 'superadmin', 'owner'] },
+  { label: 'Checkout Desk', path: '/print', icon: <Printer className="w-5 h-5" />, roles: ['staff', 'doctor', 'superadmin', 'owner'] },
+  { label: 'Billing Ledger', path: '/billing', icon: <Receipt className="w-5 h-5" />, roles: ['staff', 'doctor', 'superadmin', 'owner'] },
   { label: 'Patients', path: '/patients', icon: <Users className="w-5 h-5" />, roles: ['doctor', 'staff', 'superadmin', 'owner'] },
   { label: 'Analytics', path: '/analytics', icon: <BarChart3 className="w-5 h-5" />, roles: ['superadmin', 'owner'] },
   { label: 'Profile', path: '/profile', icon: <User className="w-5 h-5" />, roles: ['doctor', 'superadmin', 'owner'] },
@@ -56,6 +61,45 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
   const [emailBannerDismissed, setEmailBannerDismissed] = useState(false);
+  const [notifPermState, setNotifPermState] = useState<NotificationPermission | 'unsupported'>(() =>
+    getNotificationPermissionState()
+  );
+  const [billingLiveBannerDismissed, setBillingLiveBannerDismissed] = useState(() => {
+    if (typeof window === 'undefined' || !user?.id) return false;
+    return localStorage.getItem(`prescripto_billing_live_banner_dismissed_v1_${user.id}`) === 'true';
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !user?.id) return;
+    setBillingLiveBannerDismissed(
+      localStorage.getItem(`prescripto_billing_live_banner_dismissed_v1_${user.id}`) === 'true'
+    );
+    setNotifPermState(getNotificationPermissionState());
+  }, [user?.id]);
+
+  const dismissBillingLiveBanner = () => {
+    setBillingLiveBannerDismissed(true);
+    if (user?.id) {
+      localStorage.setItem(`prescripto_billing_live_banner_dismissed_v1_${user.id}`, 'true');
+    }
+  };
+
+  const handleEnableOsAlertsFromBanner = async () => {
+    const perm = await requestPwaNotificationPermission();
+    setNotifPermState(perm);
+    if (perm === 'granted' && user?.id) {
+      const osNotifiedKey = `prescripto_billing_live_os_notified_v1_${user.id}`;
+      if (localStorage.getItem(osNotifiedKey) !== 'true') {
+        const sent = await triggerNativePwaNotification({
+          title: 'PreScripto Billing is Now Live!',
+          body: 'Billing has graduated from Beta to Live with Checkout Desk, 100% edit approvals & instant receipts.',
+          tag: 'billing-live-release-v1',
+          userId: user.id,
+        });
+        if (sent) localStorage.setItem(osNotifiedKey, 'true');
+      }
+    }
+  };
 
   const shouldPromptClinicEmail = Boolean(
     clinic?.id &&
@@ -508,6 +552,57 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
 
         {/* Page Content Container - Globally Uniform & Mobile-Optimized */}
         <div className="w-full max-w-7xl mx-auto px-3.5 sm:px-6 md:px-8 py-4 sm:py-6 pb-36 md:pb-16 min-h-full">
+          {clinic?.id && !billingLiveBannerDismissed && (
+            <div className="mb-4 rounded-2xl border border-emerald-300/80 dark:border-emerald-700/60 bg-gradient-to-r from-emerald-50/95 via-teal-50/90 to-white/90 dark:from-emerald-950/50 dark:via-teal-950/40 dark:to-slate-900/70 backdrop-blur-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[9px] font-black uppercase tracking-wider">
+                      Live Update
+                    </span>
+                    <p className="text-xs sm:text-sm font-black text-emerald-950 dark:text-emerald-100">
+                      Billing is now Live! (Graduated from Beta)
+                    </p>
+                  </div>
+                  <p className="text-[11px] text-emerald-800/90 dark:text-emerald-200/80 font-medium mt-0.5">
+                    Full OPD Billing, unified Checkout Desk &amp; owner edit approvals are now live for your clinic.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {notifPermState === 'default' && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleEnableOsAlertsFromBanner}
+                    className="h-8 rounded-xl border-emerald-400/60 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/15 font-bold text-xs px-3 gap-1.5"
+                  >
+                    <BellRing className="w-3.5 h-3.5" /> Enable OS Alerts
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => navigate(getFullPath('/billing'))}
+                  className="h-8 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5"
+                >
+                  Open Billing →
+                </Button>
+                <button
+                  type="button"
+                  onClick={dismissBillingLiveBanner}
+                  aria-label="Dismiss billing live announcement"
+                  className="p-1.5 rounded-lg text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
           {shouldPromptClinicEmail && (
             <div className="mb-4 rounded-2xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50/90 dark:bg-amber-950/40 backdrop-blur-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
               <div className="flex items-center gap-3 min-w-0">

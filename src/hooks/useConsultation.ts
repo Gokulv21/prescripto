@@ -542,7 +542,7 @@ export function useConsultation(clinic: any) {
       localStorage.removeItem(`draft_${selectedVisit.id}`);
       localStorage.removeItem('active_consultation_id');
 
-      toast.success('Prescription saved & sent to print queue');
+      toast.success('Prescription saved & sent to Checkout Desk');
       
       setAdvice('');
       setSelectedVisit(null);
@@ -558,6 +558,8 @@ export function useConsultation(clinic: any) {
       setSyncStatus('synced');
 
       queryClient.invalidateQueries({ queryKey: ['visitQueue'] });
+      queryClient.invalidateQueries({ queryKey: ['prescriptionsToPrint', clinic?.id] });
+      queryClient.invalidateQueries({ queryKey: ['printedPrescriptionsToday', clinic?.id] });
       fetchDiagnosisHistory();
     } catch (err: any) {
       toast.error(`Save Failed: ${err.message || 'Unknown error'}`);

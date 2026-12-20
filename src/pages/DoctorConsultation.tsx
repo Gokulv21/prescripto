@@ -1,7 +1,9 @@
-﻿import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { fetchClinicBillingSettings } from '@/lib/billingService';
+import { isGrowthOrProFeatureUnlocked } from '@/lib/subscriptionService';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,10 +37,19 @@ import type { Clinic } from '@/types/clinic';
 
 export default function DoctorConsultation() {
   const queryClient = useQueryClient();
-  const { user, hasRole, profile } = useAuth();
+  const { user, hasRole, roles, profile } = useAuth();
   const { slug } = useParams();
   const navigate = useNavigate();
   const { clinic } = useOutletContext<{ clinic: Clinic }>();
+
+  const billingUnlocked = isGrowthOrProFeatureUnlocked(clinic, roles);
+  const { data: billingSettingsRes } = useQuery({
+    queryKey: ['clinicBillingSettings', clinic?.id],
+    enabled: !!clinic?.id && billingUnlocked,
+    queryFn: () => fetchClinicBillingSettings(clinic!.id),
+    staleTime: 60000,
+  });
+  const isBillingOffNotice = billingUnlocked && Boolean(billingSettingsRes) && !billingSettingsRes?.settings?.is_enabled;
 
   // 1. Hook Extraction
   const {
@@ -433,6 +444,25 @@ Wishing you a quick recovery!
 
       {/* ── Active Consultation Area ── */}
       <div className={cn("flex-1 overflow-auto bg-muted/10 h-full", !selectedVisit ? "hidden md:block" : "block")}>
+        {isBillingOffNotice && !isConsultationBlocked && (
+          <div className="mx-4 mt-3 mb-1 rounded-xl border border-amber-300/70 dark:border-amber-700/50 bg-amber-50/90 dark:bg-amber-950/30 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950 dark:text-amber-100">
+            <div className="flex items-center gap-2">
+              <Info className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span>
+                <strong>Billing is currently OFF:</strong> Saved prescriptions will appear in <strong>Checkout Desk</strong> for printing only.
+              </span>
+            </div>
+            {(roles.includes('owner') || roles.includes('superadmin')) && (
+              <button
+                type="button"
+                onClick={() => navigate(slug ? `/${slug}/settings` : '/settings')}
+                className="font-bold text-amber-700 dark:text-amber-300 hover:underline shrink-0"
+              >
+                Enable Billing in Settings →
+              </button>
+            )}
+          </div>
+        )}
         {isConsultationBlocked ? (
           <div className="flex items-center justify-center h-full p-4 sm:p-6">
             <div className="max-w-xl w-full bg-card border-2 border-amber-500/30 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 text-center backdrop-blur-md">
@@ -1226,11 +1256,16 @@ Wishing you a quick recovery!
             <Button
               onClick={() => {
                 setSetupPromptOpen(false);
-                navigate(slug ? `/${slug}/settings` : '/settings');
+                const needsClinicSettings = isClinicNameMissing || isClinicAddressMissing;
+                navigate(
+                  needsClinicSettings
+                    ? (slug ? `/${slug}/settings` : '/settings')
+                    : (slug ? `/${slug}/profile` : '/profile')
+                );
               }}
               className="flex-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs uppercase tracking-wider shadow-md shadow-blue-500/20"
             >
-              Go to Settings
+              {(isClinicNameMissing || isClinicAddressMissing) ? 'Go to Settings' : 'Go to Profile'}
             </Button>
           </DialogFooter>
         </DialogContent>

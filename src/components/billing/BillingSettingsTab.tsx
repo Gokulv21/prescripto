@@ -73,7 +73,7 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
     try {
       await saveClinicBillingSettings({ ...form, clinic_id: clinicId }, userId);
       queryClient.invalidateQueries({ queryKey: ['clinicBillingSettings', clinicId] });
-      toast.success('Billing (Beta) settings saved!');
+      toast.success('Billing settings saved!');
     } catch (err: any) {
       toast.error(err?.message || 'Failed to save billing settings');
     } finally {
@@ -141,7 +141,7 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
           <div className="text-xs space-y-1">
             <p className="font-black uppercase tracking-wider">Database Migration Pending</p>
             <p className="font-medium leading-relaxed">
-              Run <code className="px-1.5 py-0.5 rounded bg-amber-200/50 dark:bg-amber-900/60 font-mono">supabase/migrations/20261212010000_clinic_billing_beta.sql</code> in your Supabase SQL Editor to activate Billing (Beta) tables.
+              Run <code className="px-1.5 py-0.5 rounded bg-amber-200/50 dark:bg-amber-900/60 font-mono">supabase/migrations/20261212010000_clinic_billing_beta.sql</code> in your Supabase SQL Editor to activate Billing tables.
             </p>
           </div>
         </div>
@@ -157,9 +157,6 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="font-black text-base text-slate-900 dark:text-white">Billing &amp; Pricing Controls</h2>
-                <Badge className="bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-[10px] font-black uppercase">
-                  Beta
-                </Badge>
               </div>
               <p className="text-xs text-slate-500 font-medium">Owner-controlled consultation fees, tax, discount caps &amp; receipt format.</p>
             </div>
@@ -167,7 +164,7 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
 
           <div className="flex items-center gap-3 bg-slate-50 dark:bg-slate-800/60 px-4 py-2.5 rounded-2xl border border-slate-200/70 dark:border-slate-700">
             <div className="text-right">
-              <p className="text-xs font-black text-slate-800 dark:text-slate-100">Enable Billing (Beta)</p>
+              <p className="text-xs font-black text-slate-800 dark:text-slate-100">Enable Billing</p>
               <p className="text-[10px] text-slate-500 font-medium">
                 {form.is_enabled ? 'Active in Billing & Print Queue' : 'Hidden from clinic workflow'}
               </p>

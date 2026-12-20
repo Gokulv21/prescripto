@@ -1,32 +1,50 @@
-﻿import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
-import { useOutletContext } from 'react-router-dom';
+import { useOutletContext, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import PageBanner from '@/components/PageBanner';
-import { Printer, CheckCircle, Clock, RefreshCw, BellRing, Loader2 } from 'lucide-react';
+import { Printer, CheckCircle, Clock, RefreshCw, BellRing, Loader2, Receipt, Lock, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import PrescriptionTemplate, { prefetchPrescriptionMetadata } from '@/components/PrescriptionTemplate';
 import { printPrescription as renderAndPrintPrescription } from '@/lib/printPrescription';
+import BillingModal from '@/components/billing/BillingModal';
+import {
+  fetchClinicBillingSettings,
+  fetchBillingCatalog,
+  fetchClinicInvoicesToday,
+} from '@/lib/billingService';
+import { isGrowthOrProFeatureUnlocked } from '@/lib/subscriptionService';
 import type { Clinic } from '@/types/clinic';
+import type { ClinicInvoice } from '@/types/billing';
 import { PrinterPrescriptionAnimatedIllustration } from '@/components/illustrations/PageIllustrations';
 import printQueueImg from '@/assets/PrintQueue.png';
 
 export default function PrintQueue() {
   const { clinic } = useOutletContext<{ clinic: Clinic }>();
-  const { profile, user } = useAuth();
+  const { slug } = useParams();
+  const navigate = useNavigate();
+  const { profile, user, roles } = useAuth();
   const queryClient = useQueryClient();
   const [missedUpdates, setMissedUpdates] = useState(false);
   const missedUpdatesRef = useRef(false);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const [retryCount, setRetryCount] = useState(0);
   const [lastPrintMeta, setLastPrintMeta] = useState<{ at: string; by: string } | null>(null);
+
+  const billingUnlocked = isGrowthOrProFeatureUnlocked(clinic, roles);
+  const isOwnerOrAdmin = roles.includes('owner') || roles.includes('superadmin');
+  const [billModalOpen, setBillModalOpen] = useState(false);
+  const [billTargetRx, setBillTargetRx] = useState<any>(null);
+  const [billExistingInvoice, setBillExistingInvoice] = useState<ClinicInvoice | null>(null);
+  const [billEditMode, setBillEditMode] = useState(false);
+  const [postPrintPromptRx, setPostPrintPromptRx] = useState<any>(null);
 
   useEffect(() => {
     const goOnline = () => setIsOnline(true);
@@ -41,7 +59,7 @@ export default function PrintQueue() {
 
   // Dynamic page title
   useEffect(() => {
-    document.title = `Print Queue${clinic?.name ? ` — ${clinic.name}` : ''} | Prescripto`;
+    document.title = `Checkout Desk${clinic?.name ? ` — ${clinic.name}` : ''} | Prescripto`;
     return () => { document.title = 'Prescripto'; };
   }, [clinic?.name]);
 
@@ -60,9 +78,9 @@ export default function PrintQueue() {
   const [activeTab, setActiveTab] = useState<'queue' | 'printed'>('queue');
   const isReprintRef = useRef(false);
 
-  // 1. Fetch Active Print Requests via React Query (Today only)
-  const { data: prescriptions = [], isLoading, isFetching, refetch: refetchPrescriptions } = useQuery({
-    queryKey: ['prescriptionsToPrint', clinic?.id],
+  // 1. Fetch ALL Today's Prescriptions (single query powers both Ready & Completed/Revise tabs)
+  const { data: todayPrescriptions = [], isLoading, isFetching, refetch: refetchPrescriptions } = useQuery({
+    queryKey: ['prescriptionsTodayAll', clinic?.id],
     enabled: !!clinic?.id,
     queryFn: async () => {
       const today = new Date();
@@ -72,38 +90,87 @@ export default function PrintQueue() {
         .from('prescriptions')
         .select('*, patients(*), visits(*) ')
         .eq('clinic_id', clinic?.id)
-        .eq('is_printed', false) // FOCUS ONLY on unprinted for less server load
         .gte('created_at', today.toISOString())
-        .order('created_at', { ascending: true }); // Process oldest first
-      
+        .order('created_at', { ascending: true });
+
       if (error) throw error;
       return data || [];
     },
     staleTime: 10000,
   });
 
-  // 1b. Fetch Today's Already-Printed Prescriptions (for instant one-click Reprint if paper jams)
-  const { data: printedPrescriptions = [], isLoading: isLoadingPrinted, isFetching: isFetchingPrinted, refetch: refetchPrinted } = useQuery({
-    queryKey: ['printedPrescriptionsToday', clinic?.id],
-    enabled: !!clinic?.id && activeTab === 'printed',
-    queryFn: async () => {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+  // 1c. Fetch Billing Settings, Catalog & Today's Invoices for Checkout Desk
+  const { data: billingSettingsRes } = useQuery({
+    queryKey: ['clinicBillingSettings', clinic?.id],
+    enabled: !!clinic?.id && billingUnlocked,
+    queryFn: () => fetchClinicBillingSettings(clinic!.id),
+    staleTime: 60000,
+  });
 
-      const { data, error } = await supabase
-        .from('prescriptions')
-        .select('*, patients(*), visits(*) ')
-        .eq('clinic_id', clinic?.id)
-        .eq('is_printed', true)
-        .gte('created_at', today.toISOString())
-        .order('updated_at', { ascending: false })
-        .limit(50);
+  const billingSettings = billingSettingsRes?.settings;
+  const isBillingDisabledNotice = billingUnlocked && Boolean(billingSettingsRes) && !billingSettings?.is_enabled;
 
-      if (error) throw error;
-      return data || [];
-    },
+  const { data: billingCatalog = [] } = useQuery({
+    queryKey: ['clinicBillingCatalog', clinic?.id],
+    enabled: !!clinic?.id && billingUnlocked && Boolean(billingSettings?.is_enabled),
+    queryFn: () => fetchBillingCatalog(clinic!.id),
+    staleTime: 60000,
+  });
+
+  const { data: todayInvoices = [] } = useQuery({
+    queryKey: ['clinicInvoicesToday', clinic?.id],
+    enabled: !!clinic?.id && billingUnlocked && Boolean(billingSettings?.is_enabled),
+    queryFn: () => fetchClinicInvoicesToday(clinic!.id),
     staleTime: 10000,
   });
+
+  const invoiceByVisitId = useMemo(() => {
+    const map = new Map<string, ClinicInvoice>();
+    todayInvoices.forEach((inv) => {
+      if (inv.visit_id) map.set(inv.visit_id, inv);
+    });
+    return map;
+  }, [todayInvoices]);
+
+  const canBillNow = billingUnlocked && Boolean(billingSettings?.is_enabled);
+
+  const readyPrescriptions = useMemo(() => {
+    return todayPrescriptions.filter((rx: any) => {
+      const visitId = rx.visit_id || rx.visits?.id;
+      const isBilled = Boolean(visitId && invoiceByVisitId.has(visitId));
+      if (!canBillNow) return !rx.is_printed;
+      // Stay in Ready until BOTH Rx is printed AND Bill is created
+      return !(rx.is_printed && isBilled);
+    });
+  }, [todayPrescriptions, invoiceByVisitId, canBillNow]);
+
+  const completedPrescriptions = useMemo(() => {
+    return todayPrescriptions
+      .filter((rx: any) => {
+        const visitId = rx.visit_id || rx.visits?.id;
+        const isBilled = Boolean(visitId && invoiceByVisitId.has(visitId));
+        if (!canBillNow) return Boolean(rx.is_printed);
+        return Boolean(rx.is_printed) && isBilled;
+      })
+      .slice()
+      .reverse();
+  }, [todayPrescriptions, invoiceByVisitId, canBillNow]);
+
+  const handleOpenBillForRx = (rx: any, existingInv: ClinicInvoice | null, editMode = false) => {
+    if (!billingUnlocked) {
+      toast.info('OPD Billing is available on Growth Clinic & Pro Hospital plans.');
+      return;
+    }
+    if (!billingSettings?.is_enabled) {
+      toast.info('Billing is currently turned off. Ask the Clinic Owner to enable it in Settings → Billing.');
+      return;
+    }
+    setBillTargetRx(rx);
+    setBillExistingInvoice(existingInv);
+    setBillEditMode(editMode);
+    setBillModalOpen(true);
+    setPostPrintPromptRx(null);
+  };
 
   useEffect(() => {
     if (!clinic?.id) return;
@@ -120,8 +187,7 @@ export default function PrintQueue() {
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => {
           if (!document.hidden) {
-            queryClient.invalidateQueries({ queryKey: ['prescriptionsToPrint', clinic.id] });
-            queryClient.invalidateQueries({ queryKey: ['printedPrescriptionsToday', clinic.id] });
+            queryClient.invalidateQueries({ queryKey: ['prescriptionsTodayAll', clinic.id] });
             setMissedUpdates(false);
           } else {
             missedUpdatesRef.current = true;
@@ -134,11 +200,11 @@ export default function PrintQueue() {
 
   // Pre-warm clinic branding & doctor profiles as soon as queue loads so first print has 0ms delay
   useEffect(() => {
-    const activeList = activeTab === 'queue' ? prescriptions : printedPrescriptions;
+    const activeList = activeTab === 'queue' ? readyPrescriptions : completedPrescriptions;
     if (!clinic?.id && activeList.length === 0) return;
     const docIds = activeList.map((rx: any) => rx.doctor_id || rx.visits?.assigned_doctor_id);
     prefetchPrescriptionMetadata(clinic?.id, docIds);
-  }, [clinic?.id, prescriptions, printedPrescriptions, activeTab]);
+  }, [clinic?.id, readyPrescriptions, completedPrescriptions, activeTab]);
 
   const [printData, setPrintData] = useState<any>(null);
   const [isTemplateReady, setIsTemplateReady] = useState(false);
@@ -207,16 +273,33 @@ export default function PrintQueue() {
     if (rpcErr || rpcOk !== true) {
       const errMsg = rpcErr?.message || 'Permission denied: Could not confirm print for this clinic.';
       toast.error(`Failed to confirm print: ${errMsg}`);
-      queryClient.invalidateQueries({ queryKey: ['prescriptionsToPrint', clinic?.id] });
+      queryClient.invalidateQueries({ queryKey: ['prescriptionsTodayAll', clinic?.id] });
     } else {
-      toast.success('Print confirmed & cleared from queue');
+      const printedRx = todayPrescriptions.find((p: any) => p.id === id) || printData;
+      const visitId = printedRx?.visit_id || printedRx?.visits?.id;
+      const alreadyBilled = Boolean(visitId && invoiceByVisitId.has(visitId));
+
       setLastPrintMeta({
         at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         by: profile?.full_name || user?.email?.split('@')[0] || 'Staff',
       });
-      queryClient.setQueryData(['prescriptionsToPrint', clinic?.id], (old: any) => old?.filter((p: any) => p.id !== id));
-      queryClient.invalidateQueries({ queryKey: ['prescriptionsToPrint', clinic?.id] });
-      queryClient.invalidateQueries({ queryKey: ['printedPrescriptionsToday', clinic?.id] });
+      queryClient.setQueryData(['prescriptionsTodayAll', clinic?.id], (old: any) =>
+        Array.isArray(old) ? old.map((p: any) => (p.id === id ? { ...p, is_printed: true } : p)) : old
+      );
+      queryClient.invalidateQueries({ queryKey: ['prescriptionsTodayAll', clinic?.id] });
+
+      if (canBillNow && !alreadyBilled && printedRx) {
+        setPostPrintPromptRx(printedRx);
+        toast.success(`Rx printed for ${printedRx?.patients?.name || 'patient'}!`, {
+          description: 'Create or print their OPD Bill now?',
+          action: {
+            label: 'Create Bill →',
+            onClick: () => handleOpenBillForRx(printedRx, null, false),
+          },
+        });
+      } else {
+        toast.success('Print confirmed');
+      }
     }
   };
 
@@ -228,7 +311,8 @@ export default function PrintQueue() {
     setIsManualRefreshing(true);
     try {
       await Promise.all([
-        activeTab === 'queue' ? refetchPrescriptions() : refetchPrinted(),
+        refetchPrescriptions(),
+        queryClient.invalidateQueries({ queryKey: ['clinicInvoicesToday', clinic?.id] }),
         new Promise(resolve => setTimeout(resolve, 450)),
       ]);
     } finally {
@@ -244,70 +328,171 @@ export default function PrintQueue() {
   };
 
 
-  const activeRefreshing = isManualRefreshing || (activeTab === 'queue' ? isFetching : isFetchingPrinted);
+  const activeRefreshing = isManualRefreshing || isFetching;
 
-  const renderPrescriptionCard = (rx: any, isReprint: boolean) => (
-    <Card key={rx.id} className="animate-fade-in border-border bg-card hover:bg-muted/20 transition-colors shadow-sm overflow-hidden">
-      <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2 mb-1">
-            <span className="font-bold text-base sm:text-lg text-foreground break-words">
-              {(rx.patients?.title ? rx.patients.title + ' ' : '') + rx.patients?.name}
-            </span>
-            <Badge variant="secondary" className="bg-blue-500/10 text-blue-500 border-none font-bold shrink-0 whitespace-nowrap">
-              TOKEN #{rx.visits?.token_number}
-            </Badge>
-            {isReprint && (
-              <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-none font-bold shrink-0 whitespace-nowrap gap-1">
-                <CheckCircle className="w-3 h-3" /> Printed
+  const renderPrescriptionCard = (rx: any, isCompletedTab: boolean) => {
+    const visitId = rx.visit_id || rx.visits?.id;
+    const existingInv = visitId ? invoiceByVisitId.get(visitId) || null : null;
+    const canBill = canBillNow;
+    const isRxPrinted = Boolean(rx.is_printed);
+
+    return (
+      <Card key={rx.id} className="animate-fade-in border-border bg-card hover:bg-muted/20 transition-colors shadow-sm overflow-hidden">
+        <CardContent className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <span className="font-bold text-base sm:text-lg text-foreground break-words">
+                {(rx.patients?.title ? rx.patients.title + ' ' : '') + rx.patients?.name}
+              </span>
+              <Badge variant="secondary" className="bg-blue-500/10 text-blue-500 border-none font-bold shrink-0 whitespace-nowrap">
+                TOKEN #{rx.visits?.token_number}
               </Badge>
-            )}
-          </div>
-          <p className="text-xs sm:text-sm text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="inline-flex items-center gap-1.5 shrink-0">
-              <Clock className="w-3.5 h-3.5" />
-              {new Date(rx.created_at).toDateString() !== new Date().toDateString() && (
-                <span className="font-semibold text-amber-600 dark:text-amber-400">
-                  {new Date(rx.created_at).toLocaleDateString([], { day: '2-digit', month: 'short' })} ·
-                </span>
+              {isRxPrinted && (
+                <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-none font-bold shrink-0 whitespace-nowrap gap-1">
+                  <CheckCircle className="w-3 h-3" /> Rx Printed
+                </Badge>
               )}
-              {new Date(rx.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-            </span>
-            {rx.diagnosis && <span className="text-muted-foreground/70 break-words">· {rx.diagnosis}</span>}
-          </p>
-        </div>
-        <div className="flex items-center sm:shrink-0 w-full sm:w-auto">
-          <Button
-            variant={isReprint ? 'outline' : 'default'}
-            onClick={() => printPrescription(rx, isReprint)}
-            disabled={printData?.id === rx.id}
-            className="w-full sm:w-auto gap-2 px-5 shadow-md hover:shadow-lg transition-all"
-            size="lg"
-          >
-            {printData?.id === rx.id ? (
+              {canBill && (
+                existingInv ? (
+                  <Badge
+                    variant="secondary"
+                    className={cn(
+                      "border-none font-bold shrink-0 whitespace-nowrap gap-1",
+                      existingInv.payment_status === 'paid'
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                    )}
+                  >
+                    <Receipt className="w-3 h-3" />
+                    {existingInv.payment_status === 'paid' ? 'Paid' : 'Pending'} ₹{Number(existingInv.total_amount || 0).toFixed(0)}
+                  </Badge>
+                ) : (
+                  <Badge variant="secondary" className="bg-slate-500/10 text-slate-500 border-none font-bold shrink-0 whitespace-nowrap">
+                    Unbilled
+                  </Badge>
+                )
+              )}
+            </div>
+            <p className="text-xs sm:text-sm text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                <Clock className="w-3.5 h-3.5" />
+                {new Date(rx.created_at).toDateString() !== new Date().toDateString() && (
+                  <span className="font-semibold text-amber-600 dark:text-amber-400">
+                    {new Date(rx.created_at).toLocaleDateString([], { day: '2-digit', month: 'short' })} ·
+                  </span>
+                )}
+                {new Date(rx.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </span>
+              {rx.diagnosis && <span className="text-muted-foreground/70 break-words">· {rx.diagnosis}</span>}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 lg:shrink-0 w-full lg:w-auto">
+            {isCompletedTab ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" />Preparing Print...
+                <Button
+                  variant="outline"
+                  onClick={() => printPrescription(rx, true)}
+                  disabled={printData?.id === rx.id}
+                  className="w-full sm:w-auto gap-2 px-4 transition-all"
+                  size="lg"
+                >
+                  {printData?.id === rx.id ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />Preparing...
+                    </>
+                  ) : (
+                    <>
+                      <Printer className="w-4 h-4" />Reprint Rx
+                    </>
+                  )}
+                </Button>
+                {existingInv && (
+                  <>
+                    <Button
+                      variant="outline"
+                      onClick={() => handleOpenBillForRx(rx, existingInv, false)}
+                      className="w-full sm:w-auto gap-2 px-4 font-bold transition-all"
+                      size="lg"
+                    >
+                      <Receipt className="w-4 h-4" /> Print Bill
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => handleOpenBillForRx(rx, existingInv, true)}
+                      className="w-full sm:w-auto gap-2 px-4 font-bold text-blue-600 dark:text-blue-300 transition-all"
+                      size="lg"
+                    >
+                      <Pencil className="w-4 h-4" /> Edit Bill
+                    </Button>
+                  </>
+                )}
               </>
             ) : (
               <>
-                <Printer className="w-4 h-4" />{isReprint ? 'Reprint' : 'Print Prescription'}
+                <Button
+                  variant={isRxPrinted ? 'outline' : 'default'}
+                  onClick={() => printPrescription(rx, false)}
+                  disabled={isRxPrinted || printData?.id === rx.id}
+                  className="w-full sm:w-auto gap-2 px-4 shadow-sm hover:shadow-md transition-all"
+                  size="lg"
+                >
+                  {printData?.id === rx.id ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />Preparing...
+                    </>
+                  ) : isRxPrinted ? (
+                    <>
+                      <CheckCircle className="w-4 h-4 text-emerald-600" />Rx Printed ✓
+                    </>
+                  ) : (
+                    <>
+                      <Printer className="w-4 h-4" />Print Rx
+                    </>
+                  )}
+                </Button>
+
+                <Button
+                  variant={existingInv ? 'outline' : 'secondary'}
+                  disabled={Boolean(existingInv)}
+                  onClick={() => handleOpenBillForRx(rx, existingInv, false)}
+                  className={cn(
+                    "w-full sm:w-auto gap-2 px-4 font-bold transition-all",
+                    !existingInv && canBill && "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm",
+                    !billingUnlocked && "opacity-75"
+                  )}
+                  size="lg"
+                >
+                  {!billingUnlocked ? (
+                    <>
+                      <Lock className="w-3.5 h-3.5" /> Bill (Growth+)
+                    </>
+                  ) : existingInv ? (
+                    <>
+                      <CheckCircle className="w-4 h-4 text-emerald-600" /> Billed ₹{Number(existingInv.total_amount || 0).toFixed(0)} ✓
+                    </>
+                  ) : (
+                    <>
+                      <Receipt className="w-4 h-4" /> Create Bill
+                    </>
+                  )}
+                </Button>
               </>
             )}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
-  );
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 font-jakarta-sans pb-12">
       <PageBanner
-        title="Pharmacy Print Queue"
-        description="Monitor and process prescription print requests in real-time for efficient patient service."
+        title="Checkout Desk"
+        description="Print prescriptions and generate OPD bills side-by-side right after consultation."
       >
         <img 
           src={printQueueImg} 
-          alt="Pharmacy Print Queue" 
+          alt="Checkout Desk" 
           className="h-24 sm:h-32 md:h-36 lg:h-40 w-auto object-contain select-none pointer-events-none drop-shadow-sm" 
         />
       </PageBanner>
@@ -366,7 +551,7 @@ export default function PrintQueue() {
       )}
 
       {/* Print Station Status Bar */}
-      <div className="mb-5 rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="mb-4 rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-3">
           <span className={cn(
             "inline-flex items-center gap-1.5 font-bold px-2.5 py-0.5 rounded-full border",
@@ -388,30 +573,90 @@ export default function PrintQueue() {
         </div>
       </div>
 
+      {/* Clear Notification when OPD Billing is turned OFF */}
+      {isBillingDisabledNotice && (
+        <div className="mb-5 rounded-2xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50/90 dark:bg-amber-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-center gap-2.5 text-xs text-amber-950 dark:text-amber-100">
+            <Receipt className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              <strong>OPD Billing is Turned Off:</strong> Completed prescriptions still appear here for printing. Enable Billing in <em>Settings → Billing</em> to create &amp; print bills side-by-side.
+            </span>
+          </div>
+          {isOwnerOrAdmin && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => navigate(slug ? `/${slug}/settings` : '/settings')}
+              className="h-8 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-3.5 shrink-0"
+            >
+              Enable Billing →
+            </Button>
+          )}
+        </div>
+      )}
+
+      {/* Post-Print Bill Prompt Banner (on the exact device that just printed Rx) */}
+      <AnimatePresence>
+        {postPrintPromptRx && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="mb-5 rounded-2xl border border-emerald-300/80 dark:border-emerald-700/60 bg-emerald-50/90 dark:bg-emerald-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm"
+          >
+            <div className="flex items-center gap-2.5 text-xs sm:text-sm text-emerald-950 dark:text-emerald-100 font-semibold">
+              <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>
+                Prescription printed for <strong>{(postPrintPromptRx.patients?.title ? postPrintPromptRx.patients.title + ' ' : '') + (postPrintPromptRx.patients?.name || 'Patient')}</strong>! Create &amp; print their OPD Bill now?
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setPostPrintPromptRx(null)}
+                className="h-8 rounded-xl text-xs font-bold text-emerald-800 dark:text-emerald-200"
+              >
+                Later
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => handleOpenBillForRx(postPrintPromptRx, null, false)}
+                className="h-8 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 gap-1.5"
+              >
+                <Receipt className="w-3.5 h-3.5" /> Create / Print Bill →
+              </Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'queue' | 'printed')} className="space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-heading font-bold text-foreground">
-              {activeTab === 'queue' ? 'Prescriptions To Print' : 'Printed Today'}
+              {activeTab === 'queue' ? 'Ready for Checkout' : 'Completed & Revise'}
             </h1>
             <p className="text-muted-foreground">
               {activeTab === 'queue'
-                ? `${prescriptions.length} items currently waiting`
-                : `${printedPrescriptions.length} printed prescriptions today (Reprint ready)`}
+                ? `${readyPrescriptions.length} patients waiting for prescription print or billing`
+                : `${completedPrescriptions.length} completed checkouts today (Reprint Rx, Print Bill & Edit Bill)`}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <TabsList className="h-9">
               <TabsTrigger value="queue" className="text-xs font-bold gap-1.5">
-                Queue
-                {prescriptions.length > 0 && (
+                Ready
+                {readyPrescriptions.length > 0 && (
                   <span className="px-1.5 py-0.2 rounded-full bg-primary/15 text-primary text-[10px] font-black">
-                    {prescriptions.length}
+                    {readyPrescriptions.length}
                   </span>
                 )}
               </TabsTrigger>
               <TabsTrigger value="printed" className="text-xs font-bold gap-1.5">
-                Printed Today
+                Completed &amp; Revise
               </TabsTrigger>
             </TabsList>
             <Button
@@ -433,15 +678,15 @@ export default function PrintQueue() {
 
         <TabsContent value="queue" className="mt-0">
           <div className="grid grid-cols-1 gap-3 w-full">
-            {prescriptions.map(rx => renderPrescriptionCard(rx, false))}
-            {prescriptions.length === 0 && !isLoading && (
+            {readyPrescriptions.map(rx => renderPrescriptionCard(rx, false))}
+            {readyPrescriptions.length === 0 && !isLoading && (
               <div className="text-center py-10 px-4 space-y-4">
                 <div className="flex justify-center">
                   <PrinterPrescriptionAnimatedIllustration className="w-44 sm:w-52 h-auto drop-shadow-sm" clinicName={clinic?.name} />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-xl font-black text-slate-800 dark:text-slate-100">All Prescriptions Dispatched!</h3>
-                  <p className="text-xs sm:text-sm text-slate-400 font-medium max-w-sm mx-auto">No pending print jobs in pharmacy queue. When doctors finish writing, prescriptions appear here immediately.</p>
+                  <h3 className="text-xl font-black text-slate-800 dark:text-slate-100">All Checkouts Completed!</h3>
+                  <p className="text-xs sm:text-sm text-slate-400 font-medium max-w-sm mx-auto">No pending prescription prints or unbilled visits. Completed items are in the Completed &amp; Revise tab.</p>
                 </div>
               </div>
             )}
@@ -450,25 +695,51 @@ export default function PrintQueue() {
 
         <TabsContent value="printed" className="mt-0">
           <div className="grid grid-cols-1 gap-3 w-full">
-            {isLoadingPrinted ? (
+            {isLoading ? (
               <div className="py-12 flex flex-col items-center justify-center text-muted-foreground gap-2">
                 <Loader2 className="w-6 h-6 animate-spin text-primary" />
-                <p className="text-xs font-bold">Loading today's printed prescriptions...</p>
+                <p className="text-xs font-bold">Loading today's completed checkouts...</p>
               </div>
-            ) : printedPrescriptions.length > 0 ? (
-              printedPrescriptions.map(rx => renderPrescriptionCard(rx, true))
+            ) : completedPrescriptions.length > 0 ? (
+              completedPrescriptions.map(rx => renderPrescriptionCard(rx, true))
             ) : (
               <div className="text-center py-12 px-4 space-y-2 border border-dashed border-border rounded-2xl">
                 <CheckCircle className="w-8 h-8 mx-auto text-muted-foreground/40" />
-                <h3 className="text-base font-bold text-foreground">No Printed Prescriptions Today</h3>
+                <h3 className="text-base font-bold text-foreground">No Completed Checkouts Today</h3>
                 <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                  Completed prints will appear here for instant one-click reprinting if a printer jams.
+                  Patients move here once both Rx Print and Billing are finished. You can Reprint Rx, Print Bill, or Edit Bill anytime today.
                 </p>
               </div>
             )}
           </div>
         </TabsContent>
       </Tabs>
+
+      {billingSettings && billTargetRx && (
+        <BillingModal
+          open={billModalOpen}
+          onOpenChange={(open) => {
+            setBillModalOpen(open);
+            if (!open) {
+              setBillTargetRx(null);
+              setBillExistingInvoice(null);
+            }
+          }}
+          clinic={clinic}
+          settings={billingSettings}
+          catalog={billingCatalog}
+          userId={user?.id}
+          isOwnerOrAdmin={isOwnerOrAdmin}
+          existingInvoice={billExistingInvoice}
+          initialEditMode={billEditMode}
+          patient={billTargetRx.patients || null}
+          visit={billTargetRx.visits || null}
+          doctorId={billTargetRx.doctor_id || billTargetRx.visits?.assigned_doctor_id || null}
+          onInvoiceCreated={() => {
+            queryClient.invalidateQueries({ queryKey: ['clinicInvoicesToday', clinic?.id] });
+          }}
+        />
+      )}
     </div>
   );
 }
