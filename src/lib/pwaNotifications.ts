@@ -72,11 +72,13 @@ export async function triggerNativePwaNotification(opts: {
     return false;
   }
 
-  const iconUrl = `${import.meta.env.BASE_URL || '/'}logo.png`;
+  const baseUrl = import.meta.env.BASE_URL || '/';
+  const iconUrl = `${baseUrl}logo.png`;
+  const badgeUrl = `${baseUrl}badge-icon.png`;
   const options: NotificationOptions & { vibrate?: number[]; renotify?: boolean; silent?: boolean } = {
     body: opts.body,
     icon: iconUrl,
-    badge: iconUrl,
+    badge: badgeUrl,
     tag: opts.tag || `prescripto-${Date.now()}`,
     renotify: true,
     silent: false, // Use phone's default OS notification sound

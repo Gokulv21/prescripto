@@ -4,15 +4,129 @@ import { motion } from 'framer-motion';
 import { 
   Sparkles, HeartPulse, Star, GripVertical, Activity, Info, Printer, 
   Droplet, Stethoscope, ArrowLeft, CheckCircle2, Clock, Move, Zap, 
-  LayoutGrid, Smartphone, Volume2, ShieldCheck, Mail, Palette, FileSignature, BrainCircuit, PlayCircle, BookOpen, Pill
+  LayoutGrid, Smartphone, Volume2, ShieldCheck, Mail, Palette, FileSignature, BrainCircuit, PlayCircle, BookOpen, Pill, Receipt, Tv, ArrowRight
 } from 'lucide-react';
 import ReleaseVideoModal from '@/components/ReleaseVideoModal';
 import { Button } from '@/components/ui/button';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import aboutImg from '@/assets/About.png';
 
 const CURRENT_VERSION = '1.6';
+
+interface ProblemSolutionFeature {
+  id: string;
+  icon: any;
+  iconColor: string;
+  iconBg: string;
+  title: string;
+  tagline: string;
+  problem: string;
+  solution: string;
+  highlights: string[];
+  examples?: string[];
+}
+
+const problemSolutionFeatures: ProblemSolutionFeature[] = [
+  {
+    id: 'consultation-rx',
+    icon: Stethoscope,
+    iconColor: 'text-blue-600 dark:text-blue-400',
+    iconBg: 'bg-blue-500/15',
+    title: 'Digital Consultation & Stylus Prescriptions',
+    tagline: 'Typed + handwritten Rx with built-in safety',
+    problem:
+      'Paper prescriptions are slow to write, hard for patients and pharmacies to read, and impossible to search during follow-up visits.',
+    solution:
+      'PreScripto gives doctors both fast structured typing (diagnosis tags, frequency pills, personal protocol snippets) and a multi-page stylus handwriting canvas — automatically checking drug safety and stamping the duty doctor’s NMC details and digital signature.',
+    highlights: [
+      'Typed medicines + multi-page stylus handwriting canvas',
+      'Instant past-visit history, vitals trend sparklines & QR Reg ID',
+      'Pre-printed stationery toggle or full A4/thermal letterhead',
+    ],
+  },
+  {
+    id: 'queue-triage-tv',
+    icon: Tv,
+    iconColor: 'text-cyan-600 dark:text-cyan-400',
+    iconBg: 'bg-cyan-500/15',
+    title: 'Smart Queue, Vitals Triage & Waiting Room TV',
+    tagline: 'Zero waiting-room confusion',
+    problem:
+      'Receptionists waste time shouting token numbers, patients crowd the desk asking when their turn is, and abnormal vitals get missed.',
+    solution:
+      'Staff capture BP, SpO₂, Temp, Pulse, Weight, and CBG at entry with automatic abnormal-value warning flags. Tokens update live on the Waiting Room TV Display with audio chimes and real-time wait timers.',
+    highlights: [
+      'Live QR check-in for returning patients with zero duplicate records',
+      'Automatic abnormal vitals flags (low SpO₂, fever, high BP)',
+      'Big-screen TV token display with chime alerts',
+    ],
+  },
+  {
+    id: 'checkout-billing',
+    icon: Receipt,
+    iconColor: 'text-emerald-600 dark:text-emerald-400',
+    iconBg: 'bg-emerald-500/15',
+    title: 'Unified Checkout Desk, Billing Ledger & Growth Analytics',
+    tagline: 'Stop revenue leakage and track clinic growth',
+    problem:
+      'Separate prescription printing and manual billing cause missed charges, unapproved staff discounts, and zero visibility into which services or days drive clinic profit.',
+    solution:
+      'Checkout Desk combines Rx printing and 1-click billing in one flow. Staff bill revisions require Owner approval (with 100% discount control for owners), and Billing Analytics turns every invoice into daily revenue trends, category splits, doctor contributions, and CSV exports.',
+    highlights: [
+      'Unified Ready & Completed/Revise Checkout Desk workflow',
+      'Owner-approved bill revisions with native OS push alerts',
+      'Billing Dashboard & Business Growth Analytics + CSV export',
+    ],
+  },
+  {
+    id: 'piko-ai',
+    icon: BrainCircuit,
+    iconColor: 'text-indigo-600 dark:text-indigo-400',
+    iconBg: 'bg-indigo-500/15',
+    title: 'ぴこ AI (Piko AI) — Clinical Dictionary & Clinic Intelligence',
+    tagline: 'Instant point-of-care answers without flipping textbooks',
+    problem:
+      'When a clinical doubt comes up mid-OPD, doctors have to pause consultations to flip through heavy MBBS/MD books (Harrison’s, KD Tripathi, Nelson), search scattered websites, or switch to external AI tabs.',
+    solution:
+      'ぴこ AI lives right inside PreScripto as an always-ready medical dictionary and clinic assistant (Pro Hospital plan). Clarify pediatric/renal dosing, drug interactions, differential diagnoses, or pull live patient/queue stats in English, Tamil, or Tanglish — all without leaving your screen.',
+    highlights: [
+      'Instant medical dictionary: mechanisms, guidelines & red flags',
+      'Dosing, pregnancy/lactation safety & drug interaction checks',
+      'Live clinic & patient record queries in English, Tamil & Tanglish',
+    ],
+    examples: [
+      '"Amoxicillin-Clavulanate pediatric dose per kg?"',
+      '"Safe antihypertensives in pregnancy?"',
+      '"Differentiate dengue vs enteric fever on Day 3"',
+      '"Show patient Ram\'s last visit & vitals"',
+    ],
+  },
+  {
+    id: 'security-pwa',
+    icon: ShieldCheck,
+    iconColor: 'text-violet-600 dark:text-violet-400',
+    iconBg: 'bg-violet-500/15',
+    title: 'Multi-Role Security & Installable PWA',
+    tagline: 'Clinic-owner control across mobile, tablet & desktop',
+    problem:
+      'Sharing one login across staff and doctors risks unauthorized edits, and browser tabs feel clunky on clinic tablets and phones.',
+    solution:
+      'PreScripto enforces strict Owner, Doctor, and Staff role isolation, maintains an audit trail, and installs as a fast PWA on Android, iOS, and desktop with native OS notifications.',
+    highlights: [
+      'Strict multi-tenant & role-based access control (Owner / Doctor / Staff)',
+      'Installable PWA with draggable mobile dock & native OS alerts',
+      'Custom clinic branding, themes & letterhead controls',
+    ],
+  },
+];
 
 const versionHistory = [
   {
@@ -228,6 +342,7 @@ export default function About() {
   const navigate = useNavigate();
   const { slug } = useParams();
   const [videoOpen, setVideoOpen] = useState(false);
+  const [pikoModalOpen, setPikoModalOpen] = useState(false);
 
   return (
     <div className="min-h-full relative">
@@ -269,8 +384,8 @@ export default function About() {
             <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-slate-800 dark:text-slate-100 leading-tight">
               About <span className="text-blue-600">PreScripto</span>
             </h1>
-            <p className="text-muted-foreground text-sm sm:text-base max-w-xl mx-auto font-medium leading-relaxed">
-              A comprehensive clinical workflow platform engineered for modern outpatient practices with zero-latency digital charting.
+            <p className="text-muted-foreground text-sm sm:text-base max-w-2xl mx-auto font-medium leading-relaxed">
+              PreScripto by Zevox is a complete outpatient clinic &amp; hospital management platform built to eliminate paper bottlenecks, waiting-room chaos, billing leakage, and fragmented clinical workflows.
             </p>
           </div>
 
@@ -296,118 +411,117 @@ export default function About() {
           </div>
         </motion.div>
 
-        {/* Dedicated ぴこ AI (Piko AI) Clinical Dictionary & Intelligence Section */}
-        <motion.section
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.08 }}
-          className="rounded-[2rem] border border-indigo-200/80 dark:border-indigo-800/60 bg-gradient-to-br from-indigo-50/90 via-white/95 to-sky-50/80 dark:from-indigo-950/40 dark:via-slate-900/90 dark:to-sky-950/30 p-5 sm:p-7 shadow-lg shadow-indigo-500/5 space-y-5"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-600 to-sky-500 text-white flex items-center justify-center shadow-md shrink-0">
-                <BrainCircuit className="w-6 h-6" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
-                    ぴこ AI (Piko AI) — Clinical Dictionary &amp; Hospital Intelligence
-                  </h2>
-                  <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider">
-                    Pro Hospital
-                  </span>
-                </div>
-                <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                  Instant Point-of-Care Answers for Doctors — Zero Textbook Flipping
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed font-medium">
-            When you have a clinical doubt mid-OPD, you shouldn&apos;t have to pause your consultation to flip through heavy MBBS/MD reference books (like <strong className="text-slate-900 dark:text-white">Harrison&apos;s</strong>, <strong className="text-slate-900 dark:text-white">KD Tripathi</strong>, or <strong className="text-slate-900 dark:text-white">Nelson</strong>), search scattered medical websites, or switch to external AI tabs. <strong className="text-slate-900 dark:text-white">ぴこ AI</strong> lives right inside PreScripto as your <strong className="text-slate-900 dark:text-white">always-ready medical dictionary, dosing &amp; interaction reference, and live clinic assistant</strong> — delivering exact, structured answers in seconds.
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="rounded-2xl border border-indigo-200/60 dark:border-indigo-800/40 bg-white/80 dark:bg-slate-900/70 p-4 flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                <BookOpen className="w-4 h-4" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-xs font-black text-slate-900 dark:text-white">Instant Medical Dictionary</h3>
-                <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Clarify mechanisms, differential diagnoses, red-flag signs, and evidence-based guidelines immediately at the point of care.
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-sky-200/60 dark:border-sky-800/40 bg-white/80 dark:bg-slate-900/70 p-4 flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                <Pill className="w-4 h-4" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-xs font-black text-slate-900 dark:text-white">Dosing, Safety &amp; Interactions</h3>
-                <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Verify pediatric weight-based doses, renal adjustments, pregnancy/lactation safety, and drug–drug interactions in seconds.
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-emerald-200/60 dark:border-emerald-800/40 bg-white/80 dark:bg-slate-900/70 p-4 flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <Activity className="w-4 h-4" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-xs font-black text-slate-900 dark:text-white">Live Patient &amp; Clinic Context</h3>
-                <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Pull patient visit histories, vitals, active queue counts, and clinic volume insights without leaving your consultation screen.
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-violet-200/60 dark:border-violet-800/40 bg-white/80 dark:bg-slate-900/70 p-4 flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
-                <Zap className="w-4 h-4" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-xs font-black text-slate-900 dark:text-white">English, Tamil &amp; Tanglish</h3>
-                <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Ask naturally in English, Tamil, or Tanglish — get precise, distraction-free clinical answers built for real OPD speed.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-2xl bg-indigo-500/10 dark:bg-indigo-950/50 border border-indigo-200/60 dark:border-indigo-800/40 px-4 py-3">
-            <p className="text-[10px] font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-300 mb-1.5">
-              Try asking ぴこ AI:
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                '"Amoxicillin-Clavulanate pediatric dose per kg?"',
-                '"Safe antihypertensives in pregnancy?"',
-                '"Differentiate dengue vs enteric fever on Day 3"',
-                '"Show patient Ram\'s last visit & vitals"',
-              ].map((ex) => (
-                <span
-                  key={ex}
-                  className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white/90 dark:bg-slate-900/80 border border-indigo-200/60 dark:border-indigo-800/50 text-slate-700 dark:text-slate-200"
-                >
-                  {ex}
-                </span>
-              ))}
-            </div>
-          </div>
-        </motion.section>
-
-        {/* Expandable Version Timeline */}
+        {/* Problems We Solve — Feature by Feature (Expandable) */}
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
-            <h2 className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground">Version History & Changelog</h2>
+            <h2 className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground">
+              Problems We Solve · Feature by Feature
+            </h2>
+            <span className="text-[10px] font-bold text-slate-400">Tap any feature to expand</span>
+          </div>
+
+          <Accordion type="multiple" defaultValue={[]} className="w-full space-y-3">
+            {problemSolutionFeatures.map((feat) => {
+              const Icon = feat.icon;
+              return (
+                <AccordionItem
+                  key={feat.id}
+                  value={feat.id}
+                  className="rounded-[1.5rem] border border-border bg-card/85 backdrop-blur-sm overflow-hidden shadow-sm transition-all"
+                >
+                  <AccordionTrigger className="px-5 py-4 hover:no-underline hover:bg-muted/30 transition-colors">
+                    <div className="flex items-center gap-3.5 text-left min-w-0 pr-2">
+                      <div className={cn('w-10 h-10 rounded-2xl flex items-center justify-center shrink-0', feat.iconBg)}>
+                        <Icon className={cn('w-5 h-5', feat.iconColor)} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm sm:text-base font-black text-foreground leading-snug">
+                          {feat.title}
+                        </p>
+                        <p className="text-[11px] font-medium text-muted-foreground truncate">
+                          {feat.tagline}
+                        </p>
+                      </div>
+                    </div>
+                  </AccordionTrigger>
+
+                  <AccordionContent className="px-5 pb-5 pt-2 space-y-3 border-t border-border/40">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="rounded-2xl bg-rose-500/5 border border-rose-500/15 p-3.5 space-y-1">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                          The Problem
+                        </p>
+                        <p className="text-xs text-muted-foreground leading-relaxed font-medium">
+                          {feat.problem}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-emerald-500/5 border border-emerald-500/15 p-3.5 space-y-1">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                          PreScripto Solution
+                        </p>
+                        <p className="text-xs text-foreground/90 leading-relaxed font-medium">
+                          {feat.solution}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {feat.highlights.map((h) => (
+                        <span
+                          key={h}
+                          className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1 rounded-xl bg-muted/60 text-foreground"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                          {h}
+                        </span>
+                      ))}
+                    </div>
+
+                    {feat.examples && (
+                      <div className="rounded-2xl bg-indigo-500/10 border border-indigo-500/20 px-3.5 py-2.5 space-y-1.5">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                          Try asking ぴこ AI:
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {feat.examples.map((ex) => (
+                            <span
+                              key={ex}
+                              className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white/90 dark:bg-slate-900/80 border border-indigo-200/60 dark:border-indigo-800/50 text-slate-700 dark:text-slate-200"
+                            >
+                              {ex}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {feat.id === 'piko-ai' && (
+                      <div className="pt-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setPikoModalOpen(true)}
+                          className="inline-flex items-center gap-1.5 text-xs font-black text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline transition-colors"
+                        >
+                          <span>Explore Features</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </AccordionContent>
+                </AccordionItem>
+              );
+            })}
+          </Accordion>
+        </div>
+
+        {/* Expandable Version Timeline (Collapsed by default, Version numbers only) */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground">Versions</h2>
             <span className="text-[10px] font-bold text-slate-400">Tap version to expand</span>
           </div>
 
-          <Accordion type="multiple" defaultValue={['version-1.6']} className="w-full space-y-3.5">
+          <Accordion type="multiple" defaultValue={[]} className="w-full space-y-3.5">
             {versionHistory.map((release) => {
               const isCurrent = release.version === CURRENT_VERSION;
               return (
@@ -429,21 +543,11 @@ export default function About() {
                       <span className={cn('text-2xl font-black tracking-tight', isCurrent ? 'text-white' : release.textAccent)}>
                         v{release.version}
                       </span>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className={cn(
-                          'text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full',
-                          isCurrent
-                            ? 'bg-white/20 text-white'
-                            : `${release.bgAccent} ${release.textAccent} border ${release.borderAccent}`
-                        )}>
-                          {release.label}
+                      {isCurrent && (
+                        <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-400 text-slate-900 shadow-xs">
+                          Active
                         </span>
-                        {isCurrent && (
-                          <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-400 text-slate-900 shadow-xs">
-                            Active
-                          </span>
-                        )}
-                      </div>
+                      )}
                     </div>
                     <span className={cn('text-xs font-bold mr-2 shrink-0', isCurrent ? 'text-white/80' : 'text-muted-foreground')}>
                       {release.date}
@@ -518,6 +622,119 @@ export default function About() {
 
       </div>
       <ReleaseVideoModal open={videoOpen} onOpenChange={setVideoOpen} />
+
+      {/* Detailed ぴこ AI (Piko AI) Feature Explorer Overlay */}
+      <Dialog open={pikoModalOpen} onOpenChange={setPikoModalOpen}>
+        <DialogContent className="max-w-2xl max-h-[88dvh] overflow-y-auto rounded-3xl p-5 sm:p-7">
+          <DialogHeader className="space-y-2 text-left">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-600 to-sky-500 text-white flex items-center justify-center shadow-md shrink-0">
+                <BrainCircuit className="w-6 h-6" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <DialogTitle className="text-lg sm:text-xl font-black text-foreground">
+                    ぴこ AI (Piko AI) — Clinical Dictionary &amp; Intelligence
+                  </DialogTitle>
+                  <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider">
+                    Pro Hospital
+                  </span>
+                </div>
+                <DialogDescription className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                  Instant Point-of-Care Answers for Doctors — Zero Textbook Flipping
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <div className="space-y-4 pt-2">
+            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed font-medium">
+              When you have a clinical doubt mid-OPD, you shouldn&apos;t have to pause your consultation to flip through heavy MBBS/MD reference books (like <strong className="text-foreground">Harrison&apos;s</strong>, <strong className="text-foreground">KD Tripathi</strong>, or <strong className="text-foreground">Nelson</strong>), search scattered medical websites, or switch to external AI tabs. <strong className="text-foreground">ぴこ AI</strong> lives right inside PreScripto as your <strong className="text-foreground">always-ready medical dictionary, dosing &amp; interaction reference, and live clinic assistant</strong> — delivering exact, structured answers in seconds.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="rounded-2xl border border-indigo-200/60 dark:border-indigo-800/40 bg-indigo-50/50 dark:bg-indigo-950/20 p-4 flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                  <BookOpen className="w-4 h-4" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-xs font-black text-foreground">Instant Medical Dictionary</h3>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    Clarify mechanisms, differential diagnoses, red-flag signs, and evidence-based guidelines immediately at the point of care.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-sky-200/60 dark:border-sky-800/40 bg-sky-50/50 dark:bg-sky-950/20 p-4 flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                  <Pill className="w-4 h-4" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-xs font-black text-foreground">Dosing, Safety &amp; Interactions</h3>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    Verify pediatric weight-based doses, renal adjustments, pregnancy/lactation safety, and drug–drug interactions in seconds.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-emerald-200/60 dark:border-emerald-800/40 bg-emerald-50/50 dark:bg-emerald-950/20 p-4 flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Activity className="w-4 h-4" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-xs font-black text-foreground">Live Patient &amp; Clinic Context</h3>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    Pull patient visit histories, vitals, active queue counts, and clinic volume insights without leaving your consultation screen.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-violet-200/60 dark:border-violet-800/40 bg-violet-50/50 dark:bg-violet-950/20 p-4 flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+                  <Zap className="w-4 h-4" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-xs font-black text-foreground">English, Tamil &amp; Tanglish</h3>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    Ask naturally in English, Tamil, or Tanglish — get precise, distraction-free clinical answers built for real OPD speed.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-indigo-500/10 dark:bg-indigo-950/50 border border-indigo-200/60 dark:border-indigo-800/40 px-4 py-3 space-y-1.5">
+              <p className="text-[10px] font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                Try asking ぴこ AI:
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  '"Amoxicillin-Clavulanate pediatric dose per kg?"',
+                  '"Safe antihypertensives in pregnancy?"',
+                  '"Differentiate dengue vs enteric fever on Day 3"',
+                  '"Show patient Ram\'s last visit & vitals"',
+                ].map((ex) => (
+                  <span
+                    key={ex}
+                    className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white/90 dark:bg-slate-900/80 border border-indigo-200/60 dark:border-indigo-800/50 text-slate-700 dark:text-slate-200"
+                  >
+                    {ex}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <Button
+                type="button"
+                onClick={() => setPikoModalOpen(false)}
+                className="rounded-xl font-bold text-xs px-5"
+              >
+                Close
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

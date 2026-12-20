@@ -21,7 +21,7 @@ export default defineConfig(({ mode }) => ({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
       strategies: 'generateSW',
-      includeAssets: ['favicon.ico', 'prescriptionLogo.png', 'logo.png'],
+      includeAssets: ['favicon.ico', 'prescriptionLogo.png', 'logo.png', 'badge-icon.png'],
       workbox: {
         skipWaiting: true,
         clientsClaim: true,
@@ -30,8 +30,12 @@ export default defineConfig(({ mode }) => ({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,jpeg,webmanifest}']
       },
       manifest: {
+        id: '/prescripto/',
         name: 'PreScripto',
         short_name: 'PreScripto',
+        start_url: '/prescripto/',
+        scope: '/prescripto/',
+        display: 'standalone',
         description: 'Advanced Clinic Management & Prescription System',
         theme_color: '#0284c7',
         icons: [
