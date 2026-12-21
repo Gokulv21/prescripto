@@ -590,6 +590,7 @@ const effectiveWatermark = (effectiveBrandingOption === 'both' || effectiveBrand
 const effectiveLogo = ((effectiveBrandingOption === 'both' || effectiveBrandingOption === 'logo_only') && getClinicLogoTargets(targetClinicId).prescription) ? clinicLogoUrl : null;
 const watermarkOpacity = 0.07;
 const [patientQrUrl, setPatientQrUrl] = useState<string | null>(null);
+const [bookingQrUrl, setBookingQrUrl] = useState<string | null>(null);
 
 useEffect(() => {
   const regId = patient?.registration_id;
@@ -603,6 +604,40 @@ useEffect(() => {
     .catch(() => { if (!cancelled) setPatientQrUrl(null); });
   return () => { cancelled = true; };
 }, [patient?.registration_id]);
+
+useEffect(() => {
+  if (!targetClinicId || typeof window === 'undefined') {
+    setBookingQrUrl(null);
+    return;
+  }
+  let cancelled = false;
+  // Only render the appointment booking QR on printed Rx once Appointments schedules are active in DB
+  (supabase as any)
+    .from('clinic_staff_schedules')
+    .select('id, clinics(slug)')
+    .eq('clinic_id', targetClinicId)
+    .eq('is_active', true)
+    .limit(1)
+    .then(({ data, error }: any) => {
+      if (cancelled || error || !data || data.length === 0) {
+        if (!cancelled) setBookingQrUrl(null);
+        return;
+      }
+      const clinicSlug = data[0]?.clinics?.slug || window.location.pathname.match(/^\/prescripto\/([^/]+)\//)?.[1];
+      if (!clinicSlug) {
+        if (!cancelled) setBookingQrUrl(null);
+        return;
+      }
+      const bookingLink = `${window.location.origin}/prescripto/${clinicSlug}/book`;
+      QRCode.toDataURL(bookingLink, { width: 120, margin: 1 })
+        .then((url) => { if (!cancelled) setBookingQrUrl(url); })
+        .catch(() => { if (!cancelled) setBookingQrUrl(null); });
+    })
+    .catch(() => {
+      if (!cancelled) setBookingQrUrl(null);
+    });
+  return () => { cancelled = true; };
+}, [targetClinicId]);
 const effectiveHeaderMode = (effectiveBrandingOption === 'watermark_only' || effectiveBrandingOption === 'none') ? 'name' : headerMode;
 
 // Normalize text content
@@ -670,6 +705,7 @@ return (
                             safeAdvice={safeAdvice}
                             hasHandwritingInThisComponent={hasHandwritingInThisComponent}
                             patientQrUrl={patientQrUrl}
+                            bookingQrUrl={bookingQrUrl}
                             // Props overrides
                             doctorName={doctorName}
                             doctorQualifications={doctorQualifications}
@@ -822,6 +858,7 @@ return (
         primaryColor?: string;
         showVitalsSidebar?: boolean;
         patientQrUrl?: string | null;
+        bookingQrUrl?: string | null;
 }
 
         function PageOne({
@@ -837,7 +874,8 @@ return (
             templateId = 'classic',
             primaryColor = '#7d326c',
             showVitalsSidebar = true,
-            patientQrUrl
+            patientQrUrl,
+            bookingQrUrl
         }: PageOneProps) {
 
     // Resolve display values with priority: Prop Override > Owner Profile / Doctor Profile > Blank
@@ -1216,8 +1254,15 @@ return (
             ) : (
                 <div style={{ background: '#fff', borderTop: '2px solid #0f172a', padding: '1em 2em', display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, position: 'relative' }}>
                     {patientQrUrl && (
-                        <div style={{ position: 'absolute', left: '2em', top: '50%', transform: 'translateY(-50%)' }}>
-                            <img src={patientQrUrl} alt="Patient QR" style={{ width: '3.4em', height: '3.4em', display: 'block', border: '1px solid #e2e8f0', borderRadius: '0.3em' }} />
+                        <div style={{ position: 'absolute', left: '2em', top: '50%', transform: 'translateY(-50%)', textAlign: 'center' }}>
+                            <img src={patientQrUrl} alt="Patient QR" style={{ width: '3.2em', height: '3.2em', display: 'block', border: '1px solid #e2e8f0', borderRadius: '0.3em' }} />
+                            <div style={{ fontSize: '0.45em', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', marginTop: '0.15em' }}>Patient ID</div>
+                        </div>
+                    )}
+                    {bookingQrUrl && (
+                        <div style={{ position: 'absolute', right: '2em', top: '50%', transform: 'translateY(-50%)', textAlign: 'center' }}>
+                            <img src={bookingQrUrl} alt="Book Appointment QR" style={{ width: '3.2em', height: '3.2em', display: 'block', border: '1px solid #e2e8f0', borderRadius: '0.3em' }} />
+                            <div style={{ fontSize: '0.45em', fontWeight: 800, color: '#2563eb', textTransform: 'uppercase', marginTop: '0.15em' }}>Book Visit</div>
                         </div>
                     )}
                     {doctorSignature && !isWritingMode && (

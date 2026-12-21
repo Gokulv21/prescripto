@@ -1,0 +1,1359 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { format } from 'date-fns';
+import QRCode from 'qrcode';
+import {
+  AlertTriangle,
+  Calendar,
+  Camera,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Download,
+  Loader2,
+  Phone,
+  Plus,
+  QrCode,
+  RefreshCw,
+  Search,
+  Send,
+  ShieldCheck,
+  Stethoscope,
+  UserCheck,
+  Users,
+  X,
+} from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/lib/auth';
+import PageBanner from '@/components/PageBanner';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { toast } from 'sonner';
+import { cn } from '@/lib/utils';
+import type { Clinic } from '@/types/clinic';
+import QrCameraScannerModal from '@/components/QrCameraScannerModal';
+import {
+  ClinicAppointment,
+  ClinicStaffSchedule,
+  DAY_NAMES,
+  DAY_SHORT,
+  createStaffAppointment,
+  extractRegIdFromQrPayload,
+  fetchClinicAppointments,
+  fetchClinicSchedules,
+  fetchShiftChangeRequests,
+  formatSlotDisplay,
+  generateTimeSlotsForSchedule,
+  getAvailableDoctorsForTime,
+  getAvailableSlotsForDoctor,
+  getDayOfWeekFromDateStr,
+  reviewShiftChangeRequest,
+  submitShiftChangeRequest,
+  updateAppointmentStatus,
+  upsertStaffSchedule,
+} from '@/lib/appointmentService';
+
+interface TeamMember {
+  id: string;
+  full_name: string;
+  role: 'owner' | 'doctor' | 'staff';
+}
+
+export default function Appointments() {
+  const { clinic } = useOutletContext<{ clinic: Clinic }>();
+  const { slug } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { user, profile, roles } = useAuth();
+  const [searchParams] = useSearchParams();
+
+  const isOwner = roles.includes('owner') || roles.includes('superadmin') || clinic?.owner_id === user?.id;
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
+
+  const [activeTab, setActiveTab] = useState<'appointments' | 'schedules'>(() =>
+    searchParams.get('tab') === 'schedules' ? 'schedules' : 'appointments'
+  );
+  useEffect(() => {
+    if (searchParams.get('tab') === 'schedules') setActiveTab('schedules');
+  }, [searchParams]);
+
+  const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [doctorFilter, setDoctorFilter] = useState('all');
+
+  // Booking Modal state
+  const [bookModalOpen, setBookModalOpen] = useState(false);
+  const [bookingSource, setBookingSource] = useState<'phone' | 'walk_in'>('phone');
+  const [bookDate, setBookDate] = useState(todayStr);
+  const [bookName, setBookName] = useState('');
+  const [bookPhone, setBookPhone] = useState('');
+  const [bookRegNo, setBookRegNo] = useState('');
+  const [bookPatientId, setBookPatientId] = useState<string | null>(null);
+  const [bookPatientType, setBookPatientType] = useState<'old' | 'new'>('new');
+  const [bookViaQr, setBookViaQr] = useState(false);
+  const [bookNotes, setBookNotes] = useState('');
+  const [pickMode, setPickMode] = useState<'by_doctor' | 'by_time'>('by_doctor');
+  const [bookDoctorId, setBookDoctorId] = useState('');
+  const [bookTime, setBookTime] = useState('');
+  const [savingBooking, setSavingBooking] = useState(false);
+  const [patientSearchQuery, setPatientSearchQuery] = useState('');
+  const [patientMatches, setPatientMatches] = useState<any[]>([]);
+  const [scannerOpen, setScannerOpen] = useState(false);
+
+  // Check-In Match Modal (for appointments booked without QR)
+  const [checkInTarget, setCheckInTarget] = useState<ClinicAppointment | null>(null);
+  const [checkInMatches, setCheckInMatches] = useState<any[]>([]);
+  const [checkInLoading, setCheckInLoading] = useState(false);
+  const [checkInSearch, setCheckInSearch] = useState('');
+
+  // Public Booking QR Modal
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [bookingQrDataUrl, setBookingQrDataUrl] = useState('');
+
+  // Shift Change Request Modal (Staff/Doctor)
+  const [shiftReqOpen, setShiftReqOpen] = useState(false);
+  const [reqDay, setReqDay] = useState<number>(new Date().getDay());
+  const [reqStart, setReqStart] = useState('09:00');
+  const [reqEnd, setReqEnd] = useState('17:00');
+  const [req24h, setReq24h] = useState(false);
+  const [reqReason, setReqReason] = useState('');
+  const [submittingReq, setSubmittingReq] = useState(false);
+
+  // Owner Schedule Editor state
+  const [editingMemberId, setEditingMemberId] = useState('');
+  const [savingDay, setSavingDay] = useState<number | null>(null);
+
+  const publicBookingUrl = slug
+    ? `${window.location.origin}/prescripto/${slug}/book`
+    : '';
+
+  useEffect(() => {
+    if (!qrModalOpen || !publicBookingUrl) return;
+    QRCode.toDataURL(publicBookingUrl, { width: 320, margin: 2 })
+      .then(setBookingQrDataUrl)
+      .catch(() => {});
+  }, [qrModalOpen, publicBookingUrl]);
+
+  // Load clinic active team members (Doctors + Staff + Owner)
+  const { data: teamMembers = [] } = useQuery<TeamMember[]>({
+    queryKey: ['clinicTeamForAppointments', clinic?.id],
+    enabled: !!clinic?.id,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('user_id, id, full_name, role')
+        .eq('clinic_id', clinic.id);
+      if (error) throw error;
+      return (data || [])
+        .filter((p: any) => p.role && !String(p.role).startsWith('former_') && p.role !== 'superadmin')
+        .map((p: any) => ({
+          id: p.user_id || p.id,
+          full_name: p.full_name || 'Member',
+          role: (p.role === 'owner' || p.role === 'staff' ? p.role : 'doctor') as 'owner' | 'doctor' | 'staff',
+        }));
+    },
+  });
+
+  const doctorsList = useMemo(
+    () => teamMembers.filter((m) => m.role === 'doctor' || m.role === 'owner'),
+    [teamMembers]
+  );
+
+  const effectiveEditMember =
+    teamMembers.find((m) => m.id === editingMemberId) || teamMembers[0] || null;
+
+  const { data: schedulesRes, refetch: refetchSchedules } = useQuery({
+    queryKey: ['clinicSchedules', clinic?.id],
+    enabled: !!clinic?.id,
+    queryFn: () => fetchClinicSchedules(clinic?.id),
+  });
+
+  const schedules = schedulesRes?.schedules || [];
+  const schemaMissing = Boolean(schedulesRes?.schemaMissing);
+
+  const { data: appointments = [], isFetching: fetchingAppts, refetch: refetchAppts } = useQuery({
+    queryKey: ['clinicAppointments', clinic?.id, selectedDate],
+    enabled: !!clinic?.id && !schemaMissing,
+    queryFn: () => fetchClinicAppointments(clinic?.id, selectedDate),
+  });
+
+  const { data: bookDateAppts = [] } = useQuery({
+    queryKey: ['clinicAppointments', clinic?.id, bookDate],
+    enabled: !!clinic?.id && bookModalOpen && !schemaMissing,
+    queryFn: () => fetchClinicAppointments(clinic?.id, bookDate),
+  });
+
+  const { data: shiftRequests = [], refetch: refetchShiftRequests } = useQuery({
+    queryKey: ['clinicShiftRequests', clinic?.id],
+    enabled: !!clinic?.id && !schemaMissing,
+    queryFn: () => fetchShiftChangeRequests(clinic?.id),
+  });
+
+  const pendingShiftCount = shiftRequests.filter((r) => r.status === 'pending').length;
+
+  // Search patients in booking modal
+  useEffect(() => {
+    if (!bookModalOpen || !clinic?.id || patientSearchQuery.trim().length < 2) {
+      setPatientMatches([]);
+      return;
+    }
+    const q = patientSearchQuery.trim();
+    const timer = setTimeout(async () => {
+      const { data } = await supabase
+        .from('patients')
+        .select('id, name, phone, registration_id, reg_no')
+        .eq('clinic_id', clinic.id)
+        .or(`name.ilike.%${q}%,phone.ilike.%${q}%,registration_id.ilike.%${q}%`)
+        .limit(6);
+      setPatientMatches(data || []);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [bookModalOpen, clinic?.id, patientSearchQuery]);
+
+  // Lookup patient by scanned QR Reg ID
+  const handleScannedPatientQr = async (rawPayload: string) => {
+    if (!clinic?.id) return;
+    const regId = extractRegIdFromQrPayload(rawPayload);
+    if (!regId) return;
+    const { data } = await supabase
+      .from('patients')
+      .select('id, name, phone, registration_id, reg_no')
+      .eq('clinic_id', clinic.id)
+      .or(`registration_id.eq.${regId},reg_no.eq.${regId}`)
+      .maybeSingle();
+
+    if (data) {
+      setBookPatientId(data.id);
+      setBookName(data.name || '');
+      setBookPhone(data.phone || '');
+      setBookRegNo(data.registration_id || data.reg_no || regId);
+      setBookPatientType('old');
+      setBookViaQr(true);
+      toast.success(`Linked returning patient: ${data.name}`);
+    } else {
+      toast.error(`No patient found for QR (${regId})`);
+    }
+  };
+
+  // Availability calculations for booking modal
+  const bookBookedSlots = useMemo(
+    () =>
+      bookDateAppts
+        .filter((a) => a.status === 'scheduled' || a.status === 'checked_in')
+        .map((a) => ({ doctor_id: a.doctor_id, slot_time: a.slot_time })),
+    [bookDateAppts]
+  );
+
+  const bookDow = getDayOfWeekFromDateStr(bookDate);
+  const bookDoctorsForDay = useMemo(() => {
+    const map = new Map<string, { user_id: string; staff_name: string }>();
+    schedules
+      .filter((s) => s.day_of_week === bookDow && s.is_active && (s.staff_role === 'doctor' || s.staff_role === 'owner'))
+      .forEach((s) => {
+        if (!map.has(s.user_id)) map.set(s.user_id, { user_id: s.user_id, staff_name: s.staff_name });
+      });
+    return Array.from(map.values());
+  }, [schedules, bookDow]);
+
+  const effectiveBookDocId =
+    bookDoctorId && bookDoctorsForDay.some((d) => d.user_id === bookDoctorId)
+      ? bookDoctorId
+      : bookDoctorsForDay[0]?.user_id || '';
+
+  const bookDoctorSlots = useMemo(() => {
+    if (!effectiveBookDocId) return { allSlots: [], bookedSet: new Set<string>(), freeSlots: [] };
+    return getAvailableSlotsForDoctor({
+      schedules,
+      bookedSlots: bookBookedSlots,
+      doctorId: effectiveBookDocId,
+      dateStr: bookDate,
+    });
+  }, [schedules, bookBookedSlots, effectiveBookDocId, bookDate]);
+
+  const bookAllTimesForDay = useMemo(() => {
+    const set = new Set<string>();
+    schedules
+      .filter((s) => s.day_of_week === bookDow && s.is_active && (s.staff_role === 'doctor' || s.staff_role === 'owner'))
+      .forEach((s) => generateTimeSlotsForSchedule(s).forEach((t) => set.add(t)));
+    return Array.from(set).sort();
+  }, [schedules, bookDow]);
+
+  const bookDoctorsAtTime = useMemo(() => {
+    if (!bookTime) return [];
+    return getAvailableDoctorsForTime({
+      schedules,
+      bookedSlots: bookBookedSlots,
+      dateStr: bookDate,
+      targetTime: bookTime,
+    });
+  }, [schedules, bookBookedSlots, bookDate, bookTime]);
+
+  const handleCreateAppointment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clinic?.id) return;
+    if (!bookName.trim() || !bookPhone.trim()) {
+      toast.error('Enter patient name and mobile number');
+      return;
+    }
+    const docId = pickMode === 'by_doctor' ? effectiveBookDocId : bookDoctorId;
+    const docName = bookDoctorsForDay.find((d) => d.user_id === docId)?.staff_name || 'Doctor';
+    if (!docId || !bookTime) {
+      toast.error('Select a doctor and time slot');
+      return;
+    }
+
+    setSavingBooking(true);
+    try {
+      await createStaffAppointment({
+        clinicId: clinic.id,
+        patientId: bookPatientId,
+        patientRegNo: bookRegNo || null,
+        patientName: bookName,
+        patientPhone: bookPhone,
+        patientType: bookPatientType,
+        doctorId: docId,
+        doctorName: docName,
+        appointmentDate: bookDate,
+        slotTime: bookTime,
+        bookingSource,
+        bookedViaQr: bookViaQr,
+        notes: bookNotes,
+        createdBy: user?.id || null,
+      });
+      toast.success(`Appointment booked for ${bookName} at ${formatSlotDisplay(bookTime)}`);
+      setBookModalOpen(false);
+      setBookName('');
+      setBookPhone('');
+      setBookRegNo('');
+      setBookPatientId(null);
+      setBookViaQr(false);
+      setBookNotes('');
+      setBookTime('');
+      setSelectedDate(bookDate);
+      refetchAppts();
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not create appointment');
+    } finally {
+      setSavingBooking(false);
+    }
+  };
+
+  // Direct Check-In -> Create Visit Token -> Navigate straight to Vitals in NurseEntry
+  const checkInPatientDirectlyToVitals = async (appt: ClinicAppointment, patientId: string) => {
+    if (!clinic?.id) return;
+    setCheckInLoading(true);
+    try {
+      // Determine next token number for today
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      const { data: latestVisits } = await supabase
+        .from('visits')
+        .select('token_number')
+        .eq('clinic_id', clinic.id)
+        .gte('created_at', todayStart.toISOString())
+        .order('token_number', { ascending: false })
+        .limit(1);
+
+      const nextToken = ((latestVisits?.[0]?.token_number as number) || 0) + 1;
+
+      const { data: createdVisit, error: visitErr } = await supabase
+        .from('visits')
+        .insert({
+          clinic_id: clinic.id,
+          patient_id: patientId,
+          token_number: nextToken,
+          assigned_doctor_id: appt.doctor_id,
+          status: 'waiting',
+        })
+        .select('*')
+        .single();
+
+      if (visitErr) throw visitErr;
+
+      await updateAppointmentStatus(appt.id, 'checked_in', createdVisit.id, patientId);
+      toast.success(`Token #${nextToken} issued! Opening Vitals...`);
+      setCheckInTarget(null);
+      refetchAppts();
+      queryClient.invalidateQueries({ queryKey: ['visitQueue'] });
+      navigate(`/${slug}/nurse?patientId=${patientId}&visitId=${createdVisit.id}`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Check-in failed');
+    } finally {
+      setCheckInLoading(false);
+    }
+  };
+
+  const handleStartCheckIn = async (appt: ClinicAppointment) => {
+    if (appt.patient_id) {
+      await checkInPatientDirectlyToVitals(appt, appt.patient_id);
+      return;
+    }
+
+    // Booked without QR -> Search possible matches by phone/name so Staff can pick or register new
+    setCheckInTarget(appt);
+    setCheckInSearch(appt.patient_phone || appt.patient_name);
+    const { data } = await supabase
+      .from('patients')
+      .select('id, name, phone, registration_id, reg_no')
+      .eq('clinic_id', clinic.id)
+      .or(`phone.ilike.%${appt.patient_phone}%,name.ilike.%${appt.patient_name}%`)
+      .limit(8);
+    setCheckInMatches(data || []);
+  };
+
+  useEffect(() => {
+    if (!checkInTarget || !clinic?.id || checkInSearch.trim().length < 2) return;
+    const q = checkInSearch.trim();
+    const timer = setTimeout(async () => {
+      const { data } = await supabase
+        .from('patients')
+        .select('id, name, phone, registration_id, reg_no')
+        .eq('clinic_id', clinic.id)
+        .or(`phone.ilike.%${q}%,name.ilike.%${q}%,registration_id.ilike.%${q}%`)
+        .limit(8);
+      setCheckInMatches(data || []);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [checkInTarget, clinic?.id, checkInSearch]);
+
+  const filteredAppointments = useMemo(() => {
+    if (doctorFilter === 'all') return appointments;
+    return appointments.filter((a) => a.doctor_id === doctorFilter);
+  }, [appointments, doctorFilter]);
+
+  const handleSaveScheduleDay = async (
+    member: TeamMember,
+    dayOfWeek: number,
+    patch: Partial<ClinicStaffSchedule>
+  ) => {
+    if (!clinic?.id || !isOwner) return;
+    setSavingDay(dayOfWeek);
+    try {
+      const existing = schedules.find(
+        (s) => s.user_id === member.id && s.day_of_week === dayOfWeek
+      );
+      await upsertStaffSchedule(
+        {
+          clinic_id: clinic.id,
+          user_id: member.id,
+          staff_name: member.full_name,
+          staff_role: member.role,
+          day_of_week: dayOfWeek,
+          start_time: patch.start_time ?? existing?.start_time ?? '09:00',
+          end_time: patch.end_time ?? existing?.end_time ?? '17:00',
+          is_24_hours: patch.is_24_hours ?? existing?.is_24_hours ?? false,
+          slot_duration_mins: patch.slot_duration_mins ?? existing?.slot_duration_mins ?? 15,
+          is_active: patch.is_active ?? existing?.is_active ?? true,
+        },
+        user?.id
+      );
+      await refetchSchedules();
+      toast.success(`${DAY_SHORT[dayOfWeek]} schedule updated for ${member.full_name}`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to save schedule');
+    } finally {
+      setSavingDay(null);
+    }
+  };
+
+  return (
+    <div className="w-full space-y-6 font-jakarta-sans pb-20">
+      <PageBanner
+        title="Appointments & Shifts"
+        description="Phone, walk-in & QR self-booked appointments, two-way doctor availability, and 24/7 team shift management."
+      />
+
+      {schemaMissing ? (
+        <Card className="rounded-3xl border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20 p-6">
+          <div className="flex items-start gap-3 text-amber-800 dark:text-amber-300">
+            <AlertTriangle className="w-6 h-6 shrink-0 mt-0.5" />
+            <div className="space-y-1.5 text-sm">
+              <h3 className="font-black">Appointments Database Migration Required</h3>
+              <p className="text-xs leading-relaxed">
+                Run{' '}
+                <code className="px-1.5 py-0.5 rounded bg-amber-200/60 dark:bg-amber-900/60 font-mono">
+                  supabase/migrations/20261221010000_clinic_appointments_and_shifts.sql
+                </code>{' '}
+                in your Supabase SQL Editor to activate Appointments, 24/7 Shifts &amp; Public QR Booking.
+              </p>
+            </div>
+          </div>
+        </Card>
+      ) : (
+        <>
+          {/* Tab Switcher + Quick Actions */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab('appointments')}
+                className={cn(
+                  'px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2',
+                  activeTab === 'appointments'
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'bg-muted/60 text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                Appointments ({appointments.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('schedules')}
+                className={cn(
+                  'px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2',
+                  activeTab === 'schedules'
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'bg-muted/60 text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                Doctor &amp; Staff Shifts
+                {isOwner && pendingShiftCount > 0 && (
+                  <Badge className="bg-amber-500 text-white text-[10px] px-1.5 py-0 h-4 border-none">
+                    {pendingShiftCount}
+                  </Badge>
+                )}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setQrModalOpen(true)}
+                className="h-9 rounded-xl text-xs font-bold gap-1.5"
+              >
+                <QrCode className="w-3.5 h-3.5 text-indigo-600" /> Clinic Booking QR
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setBookDate(selectedDate);
+                  setBookModalOpen(true);
+                }}
+                className="h-9 rounded-xl text-xs font-bold gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
+              >
+                <Plus className="w-3.5 h-3.5" /> New Appointment
+              </Button>
+            </div>
+          </div>
+
+          {activeTab === 'appointments' ? (
+            <div className="space-y-4">
+              {/* Filter Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    className="w-auto h-9 rounded-xl text-xs font-bold bg-card"
+                  />
+                  <select
+                    value={doctorFilter}
+                    onChange={(e) => setDoctorFilter(e.target.value)}
+                    className="h-9 rounded-xl border border-input bg-card px-3 text-xs font-bold"
+                  >
+                    <option value="all">All Doctors</option>
+                    {doctorsList.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.full_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => refetchAppts()}
+                  className="h-9 rounded-xl text-xs font-bold gap-1.5"
+                >
+                  <RefreshCw className={cn('w-3.5 h-3.5', fetchingAppts && 'animate-spin')} />
+                  Refresh
+                </Button>
+              </div>
+
+              {/* Appointments List */}
+              {filteredAppointments.length === 0 ? (
+                <Card className="rounded-3xl p-10 text-center text-muted-foreground space-y-2">
+                  <Calendar className="w-8 h-8 mx-auto opacity-30" />
+                  <p className="text-sm font-bold">No appointments for {selectedDate}</p>
+                  <p className="text-xs">
+                    Click <strong>New Appointment</strong> for phone/walk-in bookings, or share your <strong>Clinic Booking QR</strong>.
+                  </p>
+                </Card>
+              ) : (
+                <div className="space-y-2.5">
+                  {filteredAppointments.map((appt) => (
+                    <Card key={appt.id} className="rounded-2xl border-border bg-card">
+                      <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-black text-blue-600 dark:text-blue-400">
+                              {formatSlotDisplay(appt.slot_time)}
+                            </span>
+                            <span className="font-black text-sm text-foreground truncate">
+                              {appt.patient_name}
+                            </span>
+                            <span className="text-xs font-semibold text-muted-foreground">
+                              · {appt.patient_phone}
+                            </span>
+                            <span
+                              className={cn(
+                                'text-[10px] font-black uppercase tracking-wider',
+                                appt.status === 'checked_in'
+                                  ? 'text-emerald-600'
+                                  : appt.status === 'cancelled'
+                                    ? 'text-rose-500'
+                                    : 'text-amber-600'
+                              )}
+                            >
+                              · {appt.status.replace('_', ' ')}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-2">
+                            <span className="font-bold text-foreground/80">{appt.doctor_name}</span>
+                            <span>· {appt.booking_source === 'qr_public' ? 'Public QR' : appt.booking_source === 'phone' ? 'Phone' : 'Walk-In'}</span>
+                            {appt.booked_via_qr && appt.patient_id && (
+                              <span className="text-emerald-600 font-bold">· QR Linked (Express Vitals)</span>
+                            )}
+                            {appt.notes && <span>· {appt.notes}</span>}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {appt.status === 'scheduled' && (
+                            <>
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={checkInLoading}
+                                onClick={() => handleStartCheckIn(appt)}
+                                className="h-8 rounded-xl text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                              >
+                                <UserCheck className="w-3.5 h-3.5" />
+                                {appt.patient_id ? 'Check-In → Vitals' : 'Match & Check-In'}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={async () => {
+                                  await updateAppointmentStatus(appt.id, 'cancelled');
+                                  toast.info('Appointment cancelled');
+                                  refetchAppts();
+                                }}
+                                className="h-8 rounded-xl text-xs font-bold text-rose-600"
+                              >
+                                Cancel
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            /* ── TAB 2: DOCTOR & STAFF 24/7 SHIFTS + APPROVALS ── */
+            <div className="space-y-6">
+              {/* Pending Shift Change Approvals (Owner) */}
+              {isOwner && shiftRequests.length > 0 && (
+                <Card className="rounded-3xl border-amber-300/60 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/15">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-black flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-amber-600" />
+                      Shift Change Approvals
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2.5">
+                    {shiftRequests.map((req) => (
+                      <div
+                        key={req.id}
+                        className="p-3.5 rounded-2xl border border-border bg-card flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="space-y-0.5 text-xs">
+                          <p className="font-black text-foreground">
+                            {req.requester_name}{' '}
+                            <span className="text-muted-foreground font-semibold">({req.requester_role})</span>
+                            <span
+                              className={cn(
+                                'ml-2 text-[10px] font-black uppercase',
+                                req.status === 'pending'
+                                  ? 'text-amber-600'
+                                  : req.status === 'approved'
+                                    ? 'text-emerald-600'
+                                    : 'text-rose-500'
+                              )}
+                            >
+                              · {req.status}
+                            </span>
+                          </p>
+                          <p className="text-muted-foreground">
+                            {DAY_NAMES[req.day_of_week]} →{' '}
+                            <strong>
+                              {req.requested_is_24_hours
+                                ? '24/7'
+                                : `${formatSlotDisplay(req.requested_start_time)} – ${formatSlotDisplay(req.requested_end_time)}`}
+                            </strong>
+                            {req.reason ? ` · "${req.reason}"` : ''}
+                          </p>
+                        </div>
+                        {req.status === 'pending' && (
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={async () => {
+                                await reviewShiftChangeRequest({
+                                  request: req,
+                                  decision: 'rejected',
+                                  reviewerId: user?.id,
+                                });
+                                toast.info('Shift request rejected');
+                                refetchShiftRequests();
+                              }}
+                              className="h-8 rounded-xl text-xs font-bold text-rose-600"
+                            >
+                              Reject
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={async () => {
+                                await reviewShiftChangeRequest({
+                                  request: req,
+                                  decision: 'approved',
+                                  reviewerId: user?.id,
+                                });
+                                toast.success('Shift approved & schedule updated!');
+                                refetchShiftRequests();
+                                refetchSchedules();
+                              }}
+                              className="h-8 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                            >
+                              Approve &amp; Apply
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Doctor / Staff Shift Request Button (Non-Owner or Self) */}
+              {!isOwner && (
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    onClick={() => setShiftReqOpen(true)}
+                    className="rounded-xl text-xs font-bold gap-1.5"
+                  >
+                    <Send className="w-3.5 h-3.5" /> Request Shift Change
+                  </Button>
+                </div>
+              )}
+
+              {/* Team Schedule Viewer / Owner Editor */}
+              <Card className="rounded-3xl border-border bg-card">
+                <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <CardTitle className="text-base font-black flex items-center gap-2">
+                      <Users className="w-4 h-4 text-primary" />
+                      {isOwner ? 'Configure Doctor & Staff Shifts (24/7 Supported)' : 'Clinic Duty Schedules'}
+                    </CardTitle>
+                  </div>
+                  {isOwner && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShiftReqOpen(true)}
+                      className="rounded-xl text-xs font-bold gap-1.5 self-start sm:self-auto"
+                    >
+                      <Send className="w-3.5 h-3.5" /> Test Shift Request
+                    </Button>
+                  )}
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {/* Member Pills */}
+                  <div className="flex flex-wrap gap-2">
+                    {teamMembers.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setEditingMemberId(m.id)}
+                        className={cn(
+                          'px-3.5 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5',
+                          effectiveEditMember?.id === m.id
+                            ? 'bg-primary text-primary-foreground border-primary'
+                            : 'bg-background border-border hover:bg-muted/50'
+                        )}
+                      >
+                        <Stethoscope className="w-3.5 h-3.5" />
+                        {m.full_name}
+                        <span className="text-[10px] opacity-75 uppercase">({m.role})</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {effectiveEditMember && (
+                    <div className="divide-y divide-border/60 rounded-2xl border border-border overflow-hidden">
+                      {DAY_NAMES.map((dayName, dow) => {
+                        const s = schedules.find(
+                          (item) => item.user_id === effectiveEditMember.id && item.day_of_week === dow
+                        );
+                        const isActive = s?.is_active ?? false;
+                        const is24h = s?.is_24_hours ?? false;
+                        const startT = s?.start_time ?? '09:00';
+                        const endT = s?.end_time ?? '17:00';
+                        const slotMins = s?.slot_duration_mins ?? 15;
+
+                        return (
+                          <div
+                            key={dow}
+                            className="p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-card"
+                          >
+                            <div className="flex items-center gap-3 min-w-[140px]">
+                              <Switch
+                                checked={isActive}
+                                disabled={!isOwner || savingDay === dow}
+                                onCheckedChange={(checked) =>
+                                  handleSaveScheduleDay(effectiveEditMember, dow, { is_active: checked })
+                                }
+                              />
+                              <span className={cn('text-xs font-black', !isActive && 'text-muted-foreground')}>
+                                {dayName}
+                              </span>
+                            </div>
+
+                            {isActive ? (
+                              <div className="flex flex-wrap items-center gap-2.5">
+                                <label className="flex items-center gap-1.5 text-xs font-bold cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={is24h}
+                                    disabled={!isOwner || savingDay === dow}
+                                    onChange={(e) =>
+                                      handleSaveScheduleDay(effectiveEditMember, dow, {
+                                        is_24_hours: e.target.checked,
+                                        is_active: true,
+                                      })
+                                    }
+                                  />
+                                  24/7
+                                </label>
+
+                                {!is24h && (
+                                  <>
+                                    <Input
+                                      type="time"
+                                      value={startT}
+                                      disabled={!isOwner || savingDay === dow}
+                                      onChange={(e) =>
+                                        handleSaveScheduleDay(effectiveEditMember, dow, {
+                                          start_time: e.target.value,
+                                          is_active: true,
+                                        })
+                                      }
+                                      className="w-auto h-8 rounded-lg text-xs font-bold"
+                                    />
+                                    <span className="text-xs text-muted-foreground">to</span>
+                                    <Input
+                                      type="time"
+                                      value={endT}
+                                      disabled={!isOwner || savingDay === dow}
+                                      onChange={(e) =>
+                                        handleSaveScheduleDay(effectiveEditMember, dow, {
+                                          end_time: e.target.value,
+                                          is_active: true,
+                                        })
+                                      }
+                                      className="w-auto h-8 rounded-lg text-xs font-bold"
+                                    />
+                                  </>
+                                )}
+
+                                <select
+                                  value={slotMins}
+                                  disabled={!isOwner || savingDay === dow}
+                                  onChange={(e) =>
+                                    handleSaveScheduleDay(effectiveEditMember, dow, {
+                                      slot_duration_mins: Number(e.target.value),
+                                      is_active: true,
+                                    })
+                                  }
+                                  className="h-8 rounded-lg border border-input bg-background px-2 text-xs font-bold"
+                                >
+                                  <option value={10}>10m slots</option>
+                                  <option value={15}>15m slots</option>
+                                  <option value={20}>20m slots</option>
+                                  <option value={30}>30m slots</option>
+                                </select>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground font-medium">Off Duty</span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* New Appointment Modal (Phone / Walk-In + QR Scan + Two-Way Availability) */}
+      <Dialog open={bookModalOpen} onOpenChange={setBookModalOpen}>
+        <DialogContent className="w-[95vw] max-w-xl max-h-[88dvh] overflow-y-auto rounded-3xl p-5 sm:p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-black">Book Appointment (Walk-In / Phone)</DialogTitle>
+            <DialogDescription className="text-xs">
+              Scan patient QR, pick an existing patient, or enter Name &amp; Mobile with live doctor availability.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleCreateAppointment} className="space-y-4">
+            <div className="grid grid-cols-2 gap-2">
+              {(['phone', 'walk_in'] as const).map((src) => (
+                <button
+                  key={src}
+                  type="button"
+                  onClick={() => setBookingSource(src)}
+                  className={cn(
+                    'py-2 rounded-xl border text-xs font-bold uppercase',
+                    bookingSource === src
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'bg-background border-border'
+                  )}
+                >
+                  {src === 'phone' ? 'Phone Call' : 'Walk-In Desk'}
+                </button>
+              ))}
+            </div>
+
+            {/* Search or QR Scan */}
+            <div className="flex flex-wrap gap-2">
+              <div className="relative flex-1 min-w-[180px]">
+                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                <Input
+                  value={patientSearchQuery}
+                  onChange={(e) => setPatientSearchQuery(e.target.value)}
+                  placeholder="Search existing patient (name / phone / Reg ID)..."
+                  className="pl-8 h-9 rounded-xl text-xs"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setScannerOpen(true)}
+                className="h-9 rounded-xl text-xs font-bold gap-1.5"
+              >
+                <Camera className="w-3.5 h-3.5 text-indigo-600" /> Scan QR
+              </Button>
+            </div>
+
+            {patientMatches.length > 0 && (
+              <div className="rounded-xl border border-border divide-y divide-border/50 max-h-32 overflow-y-auto">
+                {patientMatches.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setBookPatientId(p.id);
+                      setBookName(p.name);
+                      setBookPhone(p.phone || '');
+                      setBookRegNo(p.registration_id || p.reg_no || '');
+                      setBookPatientType('old');
+                      setPatientMatches([]);
+                      setPatientSearchQuery('');
+                    }}
+                    className="w-full px-3 py-2 text-left text-xs hover:bg-muted/50 flex justify-between"
+                  >
+                    <span className="font-bold">{p.name}</span>
+                    <span className="text-muted-foreground">{p.phone}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-bold">Patient Name *</Label>
+                <Input value={bookName} onChange={(e) => setBookName(e.target.value)} className="h-9 rounded-xl text-xs" required />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-bold">Mobile Number *</Label>
+                <Input
+                  value={bookPhone}
+                  onChange={(e) => setBookPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  className="h-9 rounded-xl text-xs"
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <Label className="text-xs font-bold">Date &amp; Two-Way Availability</Label>
+              <Input
+                type="date"
+                min={todayStr}
+                value={bookDate}
+                onChange={(e) => {
+                  setBookDate(e.target.value);
+                  setBookTime('');
+                }}
+                className="w-auto h-9 rounded-xl text-xs font-bold"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-muted/60">
+              <button
+                type="button"
+                onClick={() => {
+                  setPickMode('by_doctor');
+                  setBookTime('');
+                }}
+                className={cn(
+                  'py-1.5 rounded-lg text-xs font-bold',
+                  pickMode === 'by_doctor' ? 'bg-background shadow-xs' : 'text-muted-foreground'
+                )}
+              >
+                By Doctor → Free Slots
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPickMode('by_time');
+                  setBookTime('');
+                  setBookDoctorId('');
+                }}
+                className={cn(
+                  'py-1.5 rounded-lg text-xs font-bold',
+                  pickMode === 'by_time' ? 'bg-background shadow-xs' : 'text-muted-foreground'
+                )}
+              >
+                By Time → Free Doctors
+              </button>
+            </div>
+
+            {bookDoctorsForDay.length === 0 ? (
+              <p className="text-xs text-amber-600 font-semibold">
+                No doctor schedule set for {DAY_NAMES[bookDow]}. Add shifts in Doctor &amp; Staff Shifts tab first.
+              </p>
+            ) : pickMode === 'by_doctor' ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {bookDoctorsForDay.map((d) => (
+                    <button
+                      key={d.user_id}
+                      type="button"
+                      onClick={() => {
+                        setBookDoctorId(d.user_id);
+                        setBookTime('');
+                      }}
+                      className={cn(
+                        'px-3 py-1.5 rounded-xl border text-xs font-bold',
+                        effectiveBookDocId === d.user_id
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-background border-border'
+                      )}
+                    >
+                      {d.staff_name}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 max-h-40 overflow-y-auto">
+                  {bookDoctorSlots.allSlots.map((slot) => {
+                    const isBooked = bookDoctorSlots.bookedSet.has(slot);
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        disabled={isBooked}
+                        onClick={() => setBookTime(slot)}
+                        className={cn(
+                          'py-1.5 rounded-lg border text-xs font-bold',
+                          isBooked
+                            ? 'bg-muted/40 text-muted-foreground/40 line-through cursor-not-allowed'
+                            : bookTime === slot
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-background border-border'
+                        )}
+                      >
+                        {formatSlotDisplay(slot)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 max-h-36 overflow-y-auto">
+                  {bookAllTimesForDay.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        setBookTime(t);
+                        setBookDoctorId('');
+                      }}
+                      className={cn(
+                        'py-1.5 rounded-lg border text-xs font-bold',
+                        bookTime === t ? 'bg-blue-600 text-white border-blue-600' : 'bg-background border-border'
+                      )}
+                    >
+                      {formatSlotDisplay(t)}
+                    </button>
+                  ))}
+                </div>
+                {bookTime && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {bookDoctorsAtTime.map((doc) => (
+                      <button
+                        key={doc.user_id}
+                        type="button"
+                        disabled={doc.isBooked}
+                        onClick={() => setBookDoctorId(doc.user_id)}
+                        className={cn(
+                          'px-3 py-1.5 rounded-xl border text-xs font-bold',
+                          doc.isBooked
+                            ? 'bg-muted/40 text-muted-foreground/40 line-through cursor-not-allowed'
+                            : bookDoctorId === doc.user_id
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-background border-border'
+                        )}
+                      >
+                        {doc.staff_name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <DialogFooter>
+              <Button type="submit" disabled={savingBooking || !bookTime} className="w-full rounded-xl font-bold">
+                {savingBooking && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+                Save Appointment
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Check-In Patient Match Dialog (when booked without QR) */}
+      <Dialog open={!!checkInTarget} onOpenChange={(open) => !open && setCheckInTarget(null)}>
+        <DialogContent className="sm:max-w-md rounded-3xl p-5">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black">Check-In: {checkInTarget?.patient_name}</DialogTitle>
+            <DialogDescription className="text-xs">
+              Booked without QR ({checkInTarget?.patient_phone}). Pick an existing patient to go straight to Vitals, or register as a new patient.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            <Input
+              value={checkInSearch}
+              onChange={(e) => setCheckInSearch(e.target.value)}
+              placeholder="Search patient by name, phone, or Reg ID..."
+              className="h-9 rounded-xl text-xs"
+            />
+            <div className="max-h-48 overflow-y-auto space-y-1.5">
+              {checkInMatches.map((p) => (
+                <div
+                  key={p.id}
+                  className="p-2.5 rounded-xl border border-border flex items-center justify-between gap-2"
+                >
+                  <div className="text-xs min-w-0">
+                    <p className="font-bold truncate">{p.name}</p>
+                    <p className="text-muted-foreground">{p.phone} · {p.registration_id || p.reg_no || ''}</p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={checkInLoading}
+                    onClick={() => checkInTarget && checkInPatientDirectlyToVitals(checkInTarget, p.id)}
+                    className="h-8 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
+                  >
+                    Vitals →
+                  </Button>
+                </div>
+              ))}
+              {checkInMatches.length === 0 && (
+                <p className="text-xs text-muted-foreground text-center py-4">No matching existing patients found.</p>
+              )}
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                if (!checkInTarget) return;
+                const q = new URLSearchParams({
+                  prefillName: checkInTarget.patient_name,
+                  prefillPhone: checkInTarget.patient_phone,
+                  apptId: checkInTarget.id,
+                  doctorId: checkInTarget.doctor_id,
+                }).toString();
+                setCheckInTarget(null);
+                navigate(`/${slug}/nurse?${q}`);
+              }}
+              className="w-full rounded-xl font-bold text-xs"
+            >
+              Register New Patient in Entry →
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Clinic Public Booking QR Dialog */}
+      <Dialog open={qrModalOpen} onOpenChange={setQrModalOpen}>
+        <DialogContent className="sm:max-w-sm rounded-3xl p-6 text-center space-y-4">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black text-center">Clinic Appointment QR</DialogTitle>
+            <DialogDescription className="text-xs text-center">
+              Patients can scan this QR (also printed on prescriptions) to book appointments directly for {clinic?.name}.
+            </DialogDescription>
+          </DialogHeader>
+          {bookingQrDataUrl && (
+            <img src={bookingQrDataUrl} alt="Clinic Booking QR" className="w-48 h-48 mx-auto rounded-2xl border p-2 bg-white" />
+          )}
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                navigator.clipboard.writeText(publicBookingUrl);
+                toast.success('Booking link copied!');
+              }}
+              className="flex-1 rounded-xl text-xs font-bold gap-1.5"
+            >
+              <Copy className="w-3.5 h-3.5" /> Copy Link
+            </Button>
+            {bookingQrDataUrl && (
+              <a
+                href={bookingQrDataUrl}
+                download={`${slug || 'clinic'}-booking-qr.png`}
+                className="flex-1 inline-flex items-center justify-center rounded-xl text-xs font-bold gap-1.5 bg-primary text-primary-foreground h-9 px-3"
+              >
+                <Download className="w-3.5 h-3.5" /> Download QR
+              </a>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Shift Change Request Dialog */}
+      <Dialog open={shiftReqOpen} onOpenChange={setShiftReqOpen}>
+        <DialogContent className="sm:max-w-md rounded-3xl p-6">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black">Request Shift Change</DialogTitle>
+            <DialogDescription className="text-xs">
+              This will send an approval request &amp; notification to the Clinic Owner.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1">
+              <Label className="text-xs font-bold">Day of Week</Label>
+              <select
+                value={reqDay}
+                onChange={(e) => setReqDay(Number(e.target.value))}
+                className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-bold"
+              >
+                {DAY_NAMES.map((d, i) => (
+                  <option key={d} value={i}>{d}</option>
+                ))}
+              </select>
+            </div>
+            <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+              <input type="checkbox" checked={req24h} onChange={(e) => setReq24h(e.target.checked)} />
+              24/7 Availability
+            </label>
+            {!req24h && (
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-xs font-bold">From</Label>
+                  <Input type="time" value={reqStart} onChange={(e) => setReqStart(e.target.value)} className="h-9 rounded-xl text-xs" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-bold">To</Label>
+                  <Input type="time" value={reqEnd} onChange={(e) => setReqEnd(e.target.value)} className="h-9 rounded-xl text-xs" />
+                </div>
+              </div>
+            )}
+            <div className="space-y-1">
+              <Label className="text-xs font-bold">Reason (Optional)</Label>
+              <Input value={reqReason} onChange={(e) => setReqReason(e.target.value)} placeholder="Personal leave, swap, emergency..." className="h-9 rounded-xl text-xs" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              disabled={submittingReq || !clinic?.id || !user?.id}
+              onClick={async () => {
+                if (!clinic?.id || !user?.id) return;
+                setSubmittingReq(true);
+                try {
+                  await submitShiftChangeRequest({
+                    clinicId: clinic.id,
+                    clinicOwnerId: clinic.owner_id,
+                    userId: user.id,
+                    requesterName: profile?.full_name || user.email || 'Team Member',
+                    requesterRole: roles.includes('doctor') ? 'doctor' : roles.includes('owner') ? 'owner' : 'staff',
+                    dayOfWeek: reqDay,
+                    startTime: reqStart,
+                    endTime: reqEnd,
+                    is24Hours: req24h,
+                    reason: reqReason,
+                  });
+                  toast.success('Shift change request sent to Clinic Owner!');
+                  setShiftReqOpen(false);
+                  setReqReason('');
+                  refetchShiftRequests();
+                } catch (err: any) {
+                  toast.error(err?.message || 'Failed to submit request');
+                } finally {
+                  setSubmittingReq(false);
+                }
+              }}
+              className="w-full rounded-xl font-bold text-xs"
+            >
+              {submittingReq && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />}
+              Send Approval Request
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <QrCameraScannerModal
+        open={scannerOpen}
+        onOpenChange={setScannerOpen}
+        onScan={handleScannedPatientQr}
+      />
+    </div>
+  );
+}

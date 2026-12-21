@@ -9,10 +9,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
+import QRCode from 'qrcode';
 import { 
   Building2, Camera, Trash2, Loader2, Sparkles, Sliders, Stamp, 
   FileText, Check, Palette, Pipette, Eye, ArrowRight, ShieldCheck, Lock, Info, LayoutTemplate,
-  CheckCircle2, Stethoscope, ExternalLink, Settings, Shield, ChevronRight, Sun, Moon, Monitor, Wrench, Receipt, CreditCard
+  CheckCircle2, Stethoscope, ExternalLink, Settings, Shield, ChevronRight, Sun, Moon, Monitor, Wrench, Receipt, CreditCard, QrCode, Download, Globe
 } from 'lucide-react';
 import BillingSettingsTab from '@/components/billing/BillingSettingsTab';
 import SubscriptionCheckoutModal from '@/components/SubscriptionCheckoutModal';
@@ -31,7 +32,7 @@ import {
   sendClinicWelcomeEmail,
   isEmailJsConfigured,
 } from '@/lib/emailjsService';
-import { cn, isDigitalSignatureEnabled } from '@/lib/utils';
+import { cn, isDigitalSignatureEnabled, normalizeWebsiteUrl } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Clinic } from '@/types/clinic';
 import PrescriptionTemplate from '@/components/PrescriptionTemplate';
@@ -109,7 +110,29 @@ export default function ClinicSettings() {
   };
 
   // Sub-Navigation Tabs: dedicated clinic, billing, & device settings sections
-  const [activeTab, setActiveTab] = useState<'clinic_info' | 'clinic_branding' | 'prescriptions' | 'billing' | 'subscription' | 'themes'>('clinic_info');
+  const [activeTab, setActiveTab] = useState<'clinic_info' | 'prescriptions' | 'billing' | 'subscription' | 'themes'>('clinic_info');
+  const [clinicBookingQrUrl, setClinicBookingQrUrl] = useState('');
+  const [noWebsiteDialogOpen, setNoWebsiteDialogOpen] = useState(false);
+  const [clinicWebsite, setClinicWebsite] = useState(
+    clinic?.website_url ||
+    (clinic?.id ? localStorage.getItem(`prescripto_clinic_website_${clinic.id}`) : null) || ''
+  );
+  const effectiveClinicSlug = slug || clinic?.slug || '';
+  const clinicBookingLink = effectiveClinicSlug && typeof window !== 'undefined'
+    ? `${window.location.origin}/prescripto/${effectiveClinicSlug}/book`
+    : '';
+  const normalizedWebsiteUrl = normalizeWebsiteUrl(clinicWebsite);
+  const clinicQrTargetUrl = normalizedWebsiteUrl || clinicBookingLink;
+
+  useEffect(() => {
+    if (!clinicQrTargetUrl) {
+      setClinicBookingQrUrl('');
+      return;
+    }
+    QRCode.toDataURL(clinicQrTargetUrl, { width: 320, margin: 2 })
+      .then(setClinicBookingQrUrl)
+      .catch(() => setClinicBookingQrUrl(''));
+  }, [clinicQrTargetUrl]);
   const [subModalOpen, setSubModalOpen] = useState(false);
   const subSnapshot = getSubscriptionSnapshot(clinic);
 
@@ -197,10 +220,12 @@ export default function ClinicSettings() {
     const savedAddr = clinic.address || profile?.clinic_address || localStorage.getItem(`prescripto_clinic_address_${clinic.id}`) || '';
     const savedPhone = clinic.phone || profile?.clinic_phone || localStorage.getItem(`prescripto_clinic_phone_${clinic.id}`) || '';
     const savedName = clinic.name || profile?.clinic_name || localStorage.getItem(`prescripto_clinic_name_${clinic.id}`) || '';
+    const savedWebsite = clinic.website_url || localStorage.getItem(`prescripto_clinic_website_${clinic.id}`) || '';
 
     setClinicName(savedName);
     setClinicAddress(savedAddr);
     setClinicPhone(savedPhone);
+    setClinicWebsite(savedWebsite);
 
     // Check localStorage cache
     const cachedMode = localStorage.getItem(`prescripto_clinic_header_mode_${clinic.id}`);
@@ -420,15 +445,26 @@ export default function ClinicSettings() {
       }
 
       // 2. Update clinics table in database (permitted for superadmins, attempt for owner)
-      const { error: clinicErr } = await (supabase.from as any)('clinics')
-        .update({
-          name: trimmedName,
-          address: trimmedAddress,
-          phone: trimmedPhone,
-          contact_email: cleanContactEmail || null,
-          monthly_updates_opt_in: monthlyUpdatesOptIn,
-        })
+      const cleanWebsiteUrl = normalizeWebsiteUrl(clinicWebsite);
+      const clinicUpdatePayload: Record<string, any> = {
+        name: trimmedName,
+        address: trimmedAddress,
+        phone: trimmedPhone,
+        contact_email: cleanContactEmail || null,
+        monthly_updates_opt_in: monthlyUpdatesOptIn,
+        website_url: cleanWebsiteUrl || null,
+      };
+      let { error: clinicErr } = await (supabase.from as any)('clinics')
+        .update(clinicUpdatePayload)
         .eq('id', clinic.id);
+
+      if (clinicErr && String(clinicErr.message || '').toLowerCase().includes('website_url')) {
+        delete clinicUpdatePayload.website_url;
+        const retry = await (supabase.from as any)('clinics')
+          .update(clinicUpdatePayload)
+          .eq('id', clinic.id);
+        clinicErr = retry.error;
+      }
 
       if (clinicErr) {
         console.warn('[ClinicSettings] Direct clinics update notice:', clinicErr);
@@ -439,6 +475,11 @@ export default function ClinicSettings() {
       localStorage.setItem(`prescripto_clinic_name_${clinic.id}`, trimmedName);
       localStorage.setItem(`prescripto_clinic_address_${clinic.id}`, trimmedAddress);
       localStorage.setItem(`prescripto_clinic_phone_${clinic.id}`, trimmedPhone);
+      if (cleanWebsiteUrl) {
+        localStorage.setItem(`prescripto_clinic_website_${clinic.id}`, cleanWebsiteUrl);
+      } else {
+        localStorage.removeItem(`prescripto_clinic_website_${clinic.id}`);
+      }
       localStorage.setItem(`prescripto_clinic_header_mode_${clinic.id}`, headerMode);
       localStorage.setItem(`prescripto_clinic_branding_option_${clinic.id}`, brandingOption);
       localStorage.setItem(`prescripto_clinic_caption_${clinic.id}`, clinicCaption);
@@ -460,6 +501,7 @@ export default function ClinicSettings() {
             phone: trimmedPhone,
             contact_email: cleanContactEmail || null,
             monthly_updates_opt_in: monthlyUpdatesOptIn,
+            website_url: cleanWebsiteUrl || null,
           };
         });
         // Also invalidate so ClinicWrapper re-fetches and applies the profile fallback correctly
@@ -631,18 +673,10 @@ export default function ClinicSettings() {
             ownerOnly: true
           },
           { 
-            id: 'clinic_branding', 
-            label: 'Clinic Branding', 
-            shortLabel: 'Branding',
-            desc: 'Logo, watermark & header', 
-            icon: Stamp,
-            ownerOnly: true
-          },
-          { 
             id: 'prescriptions', 
-            label: 'Prescription Layout', 
+            label: 'Prescriptions & Branding', 
             shortLabel: 'Prescriptions',
-            desc: 'Template presets & style', 
+            desc: 'Templates, logo & watermark', 
             icon: FileText,
             ownerOnly: true
           },
@@ -721,6 +755,7 @@ export default function ClinicSettings() {
           
           {/* ── SUBSECTION 1: CLINIC INFORMATION (Owner Only) ── */}
           {activeTab === 'clinic_info' && (
+            <>
             <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-3">
@@ -827,6 +862,27 @@ export default function ClinicSettings() {
 
                 <div className="sm:col-span-2 space-y-2">
                   <Label className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5 text-blue-500" />
+                    <span>Official Clinic / Hospital Website (Optional)</span>
+                  </Label>
+                  <Input
+                    type="text"
+                    value={clinicWebsite}
+                    onChange={e => setClinicWebsite(e.target.value)}
+                    disabled={!isClinicOwner}
+                    placeholder="https://yourclinic.com"
+                    className={cn(
+                      "h-11 rounded-xl font-medium",
+                      !isClinicOwner && "bg-slate-50 dark:bg-slate-800/40 cursor-not-allowed"
+                    )}
+                  />
+                  <p className="text-[11px] text-muted-foreground font-medium">
+                    When added, scanning your Clinic QR redirects patients straight to your official website.
+                  </p>
+                </div>
+
+                <div className="sm:col-span-2 space-y-2">
+                  <Label className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                     <span>Official Clinic / Owner Email (Optional)</span>
                   </Label>
                   <Input
@@ -870,10 +926,93 @@ export default function ClinicSettings() {
                 </Button>
               </div>
             </Card>
+
+            {/* ── CLINIC QR CODE (Website Redirect + Booking Fallback) ── */}
+            <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
+              <div className="flex flex-col sm:flex-row items-center gap-6">
+                <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-sm shrink-0">
+                  {clinicBookingQrUrl ? (
+                    <img src={clinicBookingQrUrl} alt={`${clinic?.name || 'Clinic'} QR`} className="w-36 h-36 object-contain" />
+                  ) : (
+                    <div className="w-36 h-36 flex items-center justify-center text-muted-foreground text-xs">Generating QR...</div>
+                  )}
+                </div>
+                <div className="space-y-3 text-center sm:text-left min-w-0 flex-1">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-600">
+                      {clinic?.name || 'Clinic'} · Official QR
+                    </p>
+                    <h3 className="text-base font-black text-slate-900 dark:text-white mt-0.5">
+                      {normalizedWebsiteUrl ? 'Hospital / Clinic Website QR' : 'Clinic Self-Service QR Code'}
+                    </h3>
+                    <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                      {normalizedWebsiteUrl
+                        ? 'Scanning this QR takes patients straight to your official hospital/clinic website.'
+                        : 'Add your official website above to redirect this QR there, or use it for reception & printed prescriptions.'}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
+                    {clinicBookingQrUrl && (
+                      <a
+                        href={clinicBookingQrUrl}
+                        download={`${effectiveClinicSlug || 'clinic'}-qr.png`}
+                        className="inline-flex items-center justify-center rounded-xl text-xs font-bold gap-1.5 bg-blue-600 hover:bg-blue-700 text-white h-9 px-3.5"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Download QR
+                      </a>
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        if (normalizedWebsiteUrl) {
+                          window.open(normalizedWebsiteUrl, '_blank', 'noopener,noreferrer');
+                        } else {
+                          setNoWebsiteDialogOpen(true);
+                        }
+                      }}
+                      className="rounded-xl text-xs font-bold gap-1.5"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" /> Hospital / Clinic Link
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </Card>
+
+            {/* Cute Popup when no official website has been added yet */}
+            <Dialog open={noWebsiteDialogOpen} onOpenChange={setNoWebsiteDialogOpen}>
+              <DialogContent className="max-w-sm rounded-[2rem] p-6 text-center">
+                <div className="mx-auto w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center mb-2">
+                  <Globe className="w-7 h-7" />
+                </div>
+                <DialogHeader className="space-y-1.5 text-center">
+                  <DialogTitle className="text-lg font-black text-center">No Website Added Yet!</DialogTitle>
+                  <DialogDescription className="text-xs leading-relaxed text-center">
+                    {isClinicOwner
+                      ? 'Add your hospital or clinic’s official website link in Clinic Information above and save to connect it here.'
+                      : 'This clinic has not added an official website link yet. Ask your clinic owner to add it in Clinic Information.'}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="pt-3 flex justify-center">
+                  <Button
+                    type="button"
+                    onClick={() => setNoWebsiteDialogOpen(false)}
+                    className="rounded-xl px-6 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white"
+                  >
+                    Got It
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+            </>
           )}
 
-          {/* ── SUBSECTION 2: CLINIC BRANDING (Owner Only) ── */}
-          {activeTab === 'clinic_branding' && (
+          {/* ── SUBSECTION 2: PRESCRIPTIONS & CLINIC BRANDING (Owner Only) ── */}
+          {activeTab === 'prescriptions' && (
+            <>
             <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-3">
@@ -1155,10 +1294,6 @@ export default function ClinicSettings() {
                 </Button>
               </div>
             </Card>
-          )}
-
-          {/* ── SUBSECTION 3: PRESCRIPTIONS TEMPLATE (Owner Only) ── */}
-          {activeTab === 'prescriptions' && (
             <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-3">
@@ -1266,6 +1401,7 @@ export default function ClinicSettings() {
                 </Button>
               </div>
             </Card>
+            </>
           )}
 
           {activeTab === 'billing' && (

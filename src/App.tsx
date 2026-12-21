@@ -80,6 +80,8 @@ const NurseEntry = lazyWithRetry(() => import("@/pages/NurseEntry"));
 const DoctorConsultation = lazyWithRetry(() => import("@/pages/DoctorConsultation"));
 const PrintQueue = lazyWithRetry(() => import("@/pages/PrintQueue"));
 const Billing = lazyWithRetry(() => import("@/pages/Billing"));
+const Appointments = lazyWithRetry(() => import("@/pages/Appointments"));
+const PublicBooking = lazyWithRetry(() => import("@/pages/PublicBooking"));
 const PatientList = lazyWithRetry(() => import("@/pages/PatientList"));
 const Analytics = lazyWithRetry(() => import("@/pages/Analytics"));
 const UserManagement = lazyWithRetry(() => import("@/pages/UserManagement"));
@@ -504,6 +506,7 @@ const App = () => (
                   <Route path="/terms" element={<TermsPage />} />
                   <Route path="/refunds" element={<RefundPolicyPage />} />
                   <Route path="/rx/:visitId" element={<PublicPrescription />} />
+                  <Route path="/:slug/book" element={<PublicBooking />} />
                   <Route path="/:slug/display" element={<TVDisplay />} />
 
                   {/* 2. Root Redirector & Global Pages */}
@@ -514,6 +517,7 @@ const App = () => (
                   {/* 3. Multi-Clinic Scoped Routes */}
                   <Route path="/:slug" element={<ProtectedRoute><ClinicWrapper /></ProtectedRoute>}>
                     <Route path="dashboard" element={<Dashboard />} />
+                    <Route path="appointments" element={<ProtectedRoute allowedRoles={['staff', 'doctor', 'superadmin', 'owner']}><Appointments /></ProtectedRoute>} />
                     <Route path="nurse" element={<ProtectedRoute allowedRoles={['staff', 'doctor', 'superadmin', 'owner']}><NurseEntry /></ProtectedRoute>} />
                     <Route path="consultation" element={<ProtectedRoute allowedRoles={['doctor', 'superadmin', 'owner']}><DoctorConsultation /></ProtectedRoute>} />
                     <Route path="print" element={<ProtectedRoute allowedRoles={['staff', 'doctor', 'superadmin', 'owner']}><PrintQueue /></ProtectedRoute>} />

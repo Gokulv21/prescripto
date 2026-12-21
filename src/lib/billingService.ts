@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { sendWebPushToUsers } from '@/lib/webPush';
 import type {
   BillingCatalogItem,
   ClinicBillingSettings,
@@ -423,13 +424,21 @@ export async function requestInvoiceRevision(
   // Send in-app notification to the Clinic Owner if notifications table is available
   if (clinicOwnerId) {
     try {
+      const title = `Bill Revision Approval Needed (${invoiceNumber || 'Invoice'})`;
+      const msgBody = `${requestedByName} requested a bill revision to ₹${payload.totalAmount.toFixed(2)}. Open Billing → Approvals to review.`;
       await (supabase as any).from('notifications').insert({
         user_id: clinicOwnerId,
         clinic_id: payload.clinicId,
-        title: `Bill Revision Approval Needed (${invoiceNumber || 'Invoice'})`,
-        message: `${requestedByName} requested a bill revision to ₹${payload.totalAmount.toFixed(2)}. Open Billing → Approvals to review.`,
+        title,
+        message: msgBody,
         type: 'billing_approval',
         is_read: false,
+      });
+      void sendWebPushToUsers({
+        userIds: [clinicOwnerId],
+        title,
+        body: msgBody,
+        tag: `prescripto-bill-rev-${payload.invoiceId}`,
       });
     } catch {
       // Non-fatal if notifications schema differs

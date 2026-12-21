@@ -13,6 +13,7 @@ import {
   isSoundEnabledForUser,
   setSoundEnabledForUser,
 } from '@/lib/pwaNotifications';
+import { subscribeBrowserToWebPush } from '@/lib/webPush';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -197,13 +198,21 @@ export default function NotificationCenter() {
     }
   };
 
-  // Auto-ask Notification permission on installed PWA launch (no promotional notifications on login)
+  // Auto-ask Notification permission on installed PWA launch & sync Web Push (VAPID) subscription
   useEffect(() => {
     if (!user?.id) return;
-    if (isRunningAsInstalledPwa() && getNotificationPermissionState() === 'default') {
-      requestPwaNotificationPermission().then((perm) => setNotifPerm(perm));
+    const perm = getNotificationPermissionState();
+    if (isRunningAsInstalledPwa() && perm === 'default') {
+      requestPwaNotificationPermission().then((nextPerm) => {
+        setNotifPerm(nextPerm);
+        if (nextPerm === 'granted' && isPushEnabledForUser(user.id)) {
+          void subscribeBrowserToWebPush({ userId: user.id, clinicId: profile?.clinic_id || undefined });
+        }
+      });
+    } else if (perm === 'granted' && pushEnabled) {
+      void subscribeBrowserToWebPush({ userId: user.id, clinicId: profile?.clinic_id || undefined });
     }
-  }, [user?.id]);
+  }, [user?.id, profile?.clinic_id, pushEnabled]);
 
   const fetchPendingRevisions = async () => {
     if ((!isOwner && !isSuper) || !clinicId) return;
@@ -304,7 +313,9 @@ export default function NotificationCenter() {
           const nType = payload.new?.type;
           const targetRoute = nType === 'billing_approval'
             ? (slug ? `${slug}/billing?tab=approvals` : 'billing?tab=approvals')
-            : (slug ? `${slug}/dashboard` : 'dashboard');
+            : nType === 'shift_approval'
+              ? (slug ? `${slug}/appointments?tab=schedules` : 'appointments?tab=schedules')
+              : (slug ? `${slug}/dashboard` : 'dashboard');
           triggerNativePwaNotification({
             title: nTitle,
             body: nMsg,
@@ -521,6 +532,7 @@ export default function NotificationCenter() {
                   if (p === 'granted') {
                     setPushEnabled(true);
                     setPushEnabledForUser(user?.id, true);
+                    void subscribeBrowserToWebPush({ userId: user?.id, clinicId: profile?.clinic_id || undefined });
                     playChime();
                     toast.success('Phone notifications enabled!');
                   }

@@ -111,6 +111,39 @@ export default function NurseEntry() {
   const cbgRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const pid = params.get('patientId');
+    const preName = params.get('prefillName');
+    const prePhone = params.get('prefillPhone');
+    const docId = params.get('doctorId');
+
+    if (docId) setSelectedDoctorId(docId);
+
+    if (preName || prePhone) {
+      setForm((f) => ({
+        ...f,
+        name: preName || f.name,
+        phone: prePhone || f.phone,
+      }));
+    }
+
+    if (pid && clinic?.id) {
+      supabase
+        .from('patients')
+        .select('*')
+        .eq('id', pid)
+        .eq('clinic_id', clinic.id)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data) {
+            setSelectedPatient(data);
+            setTimeout(() => weightRef.current?.focus(), 150);
+          }
+        });
+    }
+  }, [clinic?.id]);
+
+  useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
         setShowSearch(false);

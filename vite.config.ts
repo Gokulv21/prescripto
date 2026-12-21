@@ -21,11 +21,12 @@ export default defineConfig(({ mode }) => ({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
       strategies: 'generateSW',
-      includeAssets: ['favicon.ico', 'prescriptionLogo.png', 'logo.png', 'badge-icon.png'],
+      includeAssets: ['favicon.ico', 'prescriptionLogo.png', 'logo.png', 'badge-icon.png', 'push-sw.js'],
       workbox: {
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
+        importScripts: ['push-sw.js'],
         maximumFileSizeToCacheInBytes: 5000000,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,jpeg,webmanifest}']
       },
@@ -68,6 +69,8 @@ export default defineConfig(({ mode }) => ({
       'recharts',
       'framer-motion',
       'lucide-react',
+      'jsqr',
+      'qrcode',
     ],
   },
   resolve: {
