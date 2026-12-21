@@ -35,6 +35,7 @@ import {
     Dialog, DialogContent, DialogHeader, DialogTitle,
     DialogDescription, DialogFooter
 } from '@/components/ui/dialog';
+import { HoldToDeleteButton } from '@/components/ui/HoldToDeleteButton';
 import {
     Popover,
     PopoverContent,
@@ -1193,15 +1194,22 @@ export default function DoctorProfile() {
         setShowAddProtocolDialog(true);
     };
 
-    const handleDeleteProtocol = async (id: string) => {
-        if (!window.confirm('Are you sure you want to delete this protocol?')) return;
+    const [deleteProtocolTarget, setDeleteProtocolTarget] = useState<{ id: string; name: string } | null>(null);
+    const [deletingProtocol, setDeletingProtocol] = useState(false);
+
+    const confirmDeleteProtocol = async () => {
+        if (!deleteProtocolTarget) return;
+        setDeletingProtocol(true);
         try {
-            const { error } = await supabase.from('medicine_protocols').delete().eq('id', id);
+            const { error } = await supabase.from('medicine_protocols').delete().eq('id', deleteProtocolTarget.id);
             if (error) throw error;
             toast.success('Protocol deleted');
+            setDeleteProtocolTarget(null);
             fetchProtocols();
         } catch (err: any) {
             toast.error(err.message);
+        } finally {
+            setDeletingProtocol(false);
         }
     };
 
@@ -1714,7 +1722,7 @@ export default function DoctorProfile() {
                                                 <Button 
                                                     variant="ghost" 
                                                     size="icon" 
-                                                    onClick={() => handleDeleteProtocol(p.id)}
+                                                    onClick={() => setDeleteProtocolTarget({ id: p.id, name: p.name })}
                                                     className="h-8 w-8 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-full"
                                                     title="Delete Protocol"
                                                 >
@@ -2224,6 +2232,43 @@ export default function DoctorProfile() {
                             <X className="w-6 h-6 group-hover:rotate-90 transition-transform duration-300" />
                         </button>
                     </div>
+                </DialogContent>
+            </Dialog>
+
+            {/* Hold-to-Delete Medicine Protocol Dialog */}
+            <Dialog open={!!deleteProtocolTarget} onOpenChange={open => !open && !deletingProtocol && setDeleteProtocolTarget(null)}>
+                <DialogContent className="sm:max-w-md rounded-3xl p-6">
+                    <DialogHeader className="space-y-2">
+                        <div className="w-11 h-11 rounded-2xl bg-red-500/15 text-red-600 flex items-center justify-center">
+                            <Trash2 className="w-5 h-5" />
+                        </div>
+                        <DialogTitle className="text-lg font-black text-foreground">
+                            Delete Protocol &quot;{deleteProtocolTarget?.name}&quot;?
+                        </DialogTitle>
+                        <DialogDescription className="text-xs leading-relaxed">
+                            This will permanently delete this saved medicine protocol from your consultation templates.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="py-2">
+                        <HoldToDeleteButton
+                            loading={deletingProtocol}
+                            durationMs={1500}
+                            idleLabel="Hold 1.5s to Delete Protocol"
+                            holdingLabel="Deleting protocol..."
+                            onConfirm={confirmDeleteProtocol}
+                        />
+                    </div>
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={deletingProtocol}
+                            onClick={() => setDeleteProtocolTarget(null)}
+                            className="w-full rounded-xl font-bold text-xs"
+                        >
+                            Cancel
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
         </div>

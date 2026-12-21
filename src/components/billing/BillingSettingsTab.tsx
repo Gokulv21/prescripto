@@ -7,6 +7,15 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { HoldToDeleteButton } from '@/components/ui/HoldToDeleteButton';
 import { toast } from 'sonner';
 import {
   Receipt, Plus, Trash2, Loader2, Save, Lock, AlertTriangle, Sparkles, IndianRupee
@@ -57,6 +66,8 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
   const [newName, setNewName] = useState('');
   const [newPrice, setNewPrice] = useState('');
   const [addingItem, setAddingItem] = useState(false);
+  const [deleteItemTarget, setDeleteItemTarget] = useState<{ id: string; name: string } | null>(null);
+  const [deletingItem, setDeletingItem] = useState(false);
 
   useEffect(() => {
     if (settingsRes?.settings) {
@@ -113,14 +124,18 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
     }
   };
 
-  const handleDeleteItem = async (id: string) => {
-    if (!isClinicOwner) return;
+  const confirmDeleteItem = async () => {
+    if (!isClinicOwner || !deleteItemTarget) return;
+    setDeletingItem(true);
     try {
-      await deleteBillingCatalogItem(id);
+      await deleteBillingCatalogItem(deleteItemTarget.id);
       await refetchCatalog();
       toast.success('Removed from catalog');
+      setDeleteItemTarget(null);
     } catch (err: any) {
       toast.error(err?.message || 'Could not remove item');
+    } finally {
+      setDeletingItem(false);
     }
   };
 
@@ -412,7 +427,7 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
                       type="button"
                       variant="ghost"
                       size="icon"
-                      onClick={() => handleDeleteItem(item.id)}
+                      onClick={() => setDeleteItemTarget({ id: item.id, name: item.name })}
                       className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive rounded-lg"
                       title="Remove item"
                     >
@@ -425,6 +440,43 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
           </div>
         )}
       </Card>
+
+      {/* Hold-to-Delete Catalog Item Dialog */}
+      <Dialog open={!!deleteItemTarget} onOpenChange={(open) => !open && !deletingItem && setDeleteItemTarget(null)}>
+        <DialogContent className="sm:max-w-md rounded-3xl p-6">
+          <DialogHeader className="space-y-2">
+            <div className="w-11 h-11 rounded-2xl bg-red-500/15 text-red-600 flex items-center justify-center">
+              <Trash2 className="w-5 h-5" />
+            </div>
+            <DialogTitle className="text-lg font-black text-foreground">
+              Delete &quot;{deleteItemTarget?.name}&quot;?
+            </DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed">
+              This will remove this service/fee from your clinic quick-add catalog. Existing invoices will not be affected.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-2">
+            <HoldToDeleteButton
+              loading={deletingItem}
+              durationMs={1500}
+              idleLabel="Hold 1.5s to Delete Fee Item"
+              holdingLabel="Deleting item..."
+              onConfirm={confirmDeleteItem}
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deletingItem}
+              onClick={() => setDeleteItemTarget(null)}
+              className="w-full rounded-xl font-bold text-xs"
+            >
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
