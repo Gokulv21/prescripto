@@ -77,6 +77,29 @@ export default function PrintQueue() {
 
   const [activeTab, setActiveTab] = useState<'queue' | 'printed'>('queue');
   const isReprintRef = useRef(false);
+  const sortStorageKey = `prescripto_checkout_sort_${user?.id || clinic?.id || 'default'}`;
+  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>(() => {
+    try {
+      const saved = localStorage.getItem(sortStorageKey);
+      return saved === 'oldest' ? 'oldest' : 'newest';
+    } catch {
+      return 'newest';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(sortStorageKey);
+      if (saved === 'oldest' || saved === 'newest') setSortOrder(saved);
+    } catch {}
+  }, [sortStorageKey]);
+
+  const handleSortOrderChange = (next: 'newest' | 'oldest') => {
+    setSortOrder(next);
+    try {
+      localStorage.setItem(sortStorageKey, next);
+    } catch {}
+  };
 
   // 1. Fetch ALL Today's Prescriptions (single query powers both Ready & Completed/Revise tabs)
   const { data: todayPrescriptions = [], isLoading, isFetching, refetch: refetchPrescriptions } = useQuery({
@@ -135,26 +158,33 @@ export default function PrintQueue() {
   const canBillNow = billingUnlocked && Boolean(billingSettings?.is_enabled);
 
   const readyPrescriptions = useMemo(() => {
-    return todayPrescriptions.filter((rx: any) => {
+    const filtered = todayPrescriptions.filter((rx: any) => {
       const visitId = rx.visit_id || rx.visits?.id;
       const isBilled = Boolean(visitId && invoiceByVisitId.has(visitId));
       if (!canBillNow) return !rx.is_printed;
       // Stay in Ready until BOTH Rx is printed AND Bill is created
       return !(rx.is_printed && isBilled);
     });
-  }, [todayPrescriptions, invoiceByVisitId, canBillNow]);
+    return filtered.slice().sort((a: any, b: any) => {
+      const aTime = new Date(a.created_at || 0).getTime();
+      const bTime = new Date(b.created_at || 0).getTime();
+      return sortOrder === 'newest' ? bTime - aTime : aTime - bTime;
+    });
+  }, [todayPrescriptions, invoiceByVisitId, canBillNow, sortOrder]);
 
   const completedPrescriptions = useMemo(() => {
-    return todayPrescriptions
-      .filter((rx: any) => {
-        const visitId = rx.visit_id || rx.visits?.id;
-        const isBilled = Boolean(visitId && invoiceByVisitId.has(visitId));
-        if (!canBillNow) return Boolean(rx.is_printed);
-        return Boolean(rx.is_printed) && isBilled;
-      })
-      .slice()
-      .reverse();
-  }, [todayPrescriptions, invoiceByVisitId, canBillNow]);
+    const filtered = todayPrescriptions.filter((rx: any) => {
+      const visitId = rx.visit_id || rx.visits?.id;
+      const isBilled = Boolean(visitId && invoiceByVisitId.has(visitId));
+      if (!canBillNow) return Boolean(rx.is_printed);
+      return Boolean(rx.is_printed) && isBilled;
+    });
+    return filtered.slice().sort((a: any, b: any) => {
+      const aTime = new Date(a.created_at || 0).getTime();
+      const bTime = new Date(b.created_at || 0).getTime();
+      return sortOrder === 'newest' ? bTime - aTime : aTime - bTime;
+    });
+  }, [todayPrescriptions, invoiceByVisitId, canBillNow, sortOrder]);
 
   const handleOpenBillForRx = (rx: any, existingInv: ClinicInvoice | null, editMode = false) => {
     if (!billingUnlocked) {
@@ -656,6 +686,15 @@ export default function PrintQueue() {
                 Completed &amp; Revise
               </TabsTrigger>
             </TabsList>
+            <select
+              value={sortOrder}
+              onChange={(e) => handleSortOrderChange(e.target.value as 'newest' | 'oldest')}
+              aria-label="Sort prescriptions"
+              className="h-9 px-2.5 rounded-xl border border-border/60 bg-background/80 text-xs font-bold text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/20"
+            >
+              <option value="newest">Newest First</option>
+              <option value="oldest">Oldest First</option>
+            </select>
             <Button
               variant="outline"
               size="sm"

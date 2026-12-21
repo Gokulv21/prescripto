@@ -92,6 +92,27 @@ export default function Billing() {
   });
 
   const [searchTerm, setSearchTerm] = useState('');
+  const sortStorageKey = `prescripto_billing_sort_${user?.id || clinic?.id || 'default'}`;
+  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>(() => {
+    if (typeof window === 'undefined') return 'newest';
+    const saved = localStorage.getItem(sortStorageKey);
+    return saved === 'oldest' ? 'oldest' : 'newest';
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const saved = localStorage.getItem(sortStorageKey);
+    if (saved === 'newest' || saved === 'oldest') {
+      setSortOrder(saved);
+    }
+  }, [sortStorageKey]);
+
+  const handleSortOrderChange = (next: 'newest' | 'oldest') => {
+    setSortOrder(next);
+    try {
+      localStorage.setItem(sortStorageKey, next);
+    } catch {}
+  };
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<ClinicInvoice | null>(null);
   const [openInEditMode, setOpenInEditMode] = useState(false);
@@ -151,13 +172,20 @@ export default function Billing() {
 
   const filteredInvoices = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    if (!q) return invoices;
-    return invoices.filter((inv) =>
-      inv.invoice_number.toLowerCase().includes(q) ||
-      (inv.patients?.name || '').toLowerCase().includes(q) ||
-      String(inv.visits?.token_number || '').includes(q)
-    );
-  }, [invoices, searchTerm]);
+    const list = !q
+      ? [...invoices]
+      : invoices.filter((inv) =>
+          inv.invoice_number.toLowerCase().includes(q) ||
+          (inv.patients?.name || '').toLowerCase().includes(q) ||
+          String(inv.visits?.token_number || '').includes(q)
+        );
+    list.sort((a, b) => {
+      const ta = new Date(a.created_at).getTime();
+      const tb = new Date(b.created_at).getTime();
+      return sortOrder === 'newest' ? tb - ta : ta - tb;
+    });
+    return list;
+  }, [invoices, searchTerm, sortOrder]);
 
   const billedVisitIds = useMemo(
     () => new Set(invoices.map(i => i.visit_id).filter(Boolean)),
@@ -479,6 +507,15 @@ export default function Billing() {
               />
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Sort invoices"
+                value={sortOrder}
+                onChange={(e) => handleSortOrderChange(e.target.value as 'newest' | 'oldest')}
+                className="h-9 rounded-xl border border-input bg-card px-3 text-xs font-bold"
+              >
+                <option value="newest">Newest First</option>
+                <option value="oldest">Oldest First</option>
+              </select>
               <Button
                 variant="outline"
                 size="sm"
