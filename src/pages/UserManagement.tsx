@@ -9,10 +9,19 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { HoldToDeleteButton } from '@/components/ui/HoldToDeleteButton';
 import { toast } from 'sonner';
 import { 
   Users, UserPlus, Trash2, Eye, EyeOff, Loader2, Shield, RefreshCw, 
-  Stethoscope, ClipboardList, Crown, CheckCircle2, Sparkles, ShieldCheck, HeartHandshake, Check, AlertTriangle
+  Stethoscope, ClipboardList, Crown, CheckCircle2, Sparkles, ShieldCheck, HeartHandshake, Check, AlertTriangle, RotateCcw
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
@@ -38,6 +47,12 @@ export default function UserManagement() {
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [selectedRoleFilter, setSelectedRoleFilter] = useState<'all' | 'owner' | 'doctor' | 'staff'>('all');
+  const [teamTab, setTeamTab] = useState<'active' | 'former'>('active');
+  const [removeDialog, setRemoveDialog] = useState<{
+    open: boolean;
+    user: ClinicUser | null;
+    processing: boolean;
+  }>({ open: false, user: null, processing: false });
 
   // Dynamic page title
   useEffect(() => {
@@ -74,12 +89,18 @@ export default function UserManagement() {
       };
 
       const combined: ClinicUser[] = (profilesData || [])
-        .map(p => ({
-          id: p.user_id || p.id,
-          email: p.email || '',
-          full_name: p.full_name || '',
-          role: roleMap[p.user_id || p.id] || p.role || '',
-        }))
+        .map(p => {
+          const profRole = p.role || '';
+          const resolvedRole = profRole.startsWith('former_')
+            ? profRole
+            : (roleMap[p.user_id || p.id] || profRole);
+          return {
+            id: p.user_id || p.id,
+            email: p.email || '',
+            full_name: p.full_name || '',
+            role: resolvedRole,
+          };
+        })
         .filter(u => !isSuperAdminAccount(u.email, u.role));
 
       setUsers(combined);
@@ -181,18 +202,56 @@ export default function UserManagement() {
     }
   };
 
-  const deleteUserAccount = async (userId: string, name: string) => {
-    if (!window.confirm(`Remove ${name} from this clinic?`)) return;
-    const t = toast.loading(`Removing ${name}...`);
+  const executeArchiveUser = async () => {
+    const target = removeDialog.user;
+    if (!target) return;
+
+    setRemoveDialog(d => ({ ...d, processing: true }));
+    const t = toast.loading(`Moving ${target.full_name || 'member'} to Former Staff...`);
     try {
-      const { error: profileError } = await supabase.from('profiles').delete().eq('id', userId);
-      if (profileError) throw profileError;
-      const { error: roleError } = await supabase.from('user_roles').delete().eq('user_id', userId);
+      const baseRole = (target.role || 'staff').replace(/^former_/, '');
+      const archivedRole = `former_${baseRole}`;
+
+      // Revoke active login role while preserving profile & all historical prescriptions/visits
+      const { error: roleError } = await supabase.from('user_roles').delete().eq('user_id', target.id);
       if (roleError) throw roleError;
-      toast.success(`${name} removed`);
+
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .update({ role: archivedRole })
+        .eq('user_id', target.id);
+      if (profileError) throw profileError;
+
+      toast.success(`${target.full_name || 'Member'} moved to Former Staff. Historical records preserved.`);
+      setRemoveDialog({ open: false, user: null, processing: false });
       fetchUsers();
     } catch (err: any) {
       toast.error(`Failed: ${err.message}`);
+      setRemoveDialog(d => ({ ...d, processing: false }));
+    } finally {
+      toast.dismiss(t);
+    }
+  };
+
+  const handleRestoreFormerUser = async (u: ClinicUser) => {
+    const restoredRole = (u.role.replace(/^former_/, '') || 'staff') as AppRole;
+    const t = toast.loading(`Restoring ${u.full_name || 'member'} to Active Team...`);
+    try {
+      const { error: roleError } = await supabase
+        .from('user_roles')
+        .upsert({ user_id: u.id, role: restoredRole }, { onConflict: 'user_id,role' });
+      if (roleError) throw roleError;
+
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .update({ role: restoredRole })
+        .eq('user_id', u.id);
+      if (profileError) throw profileError;
+
+      toast.success(`${u.full_name || 'Member'} restored to Active Team!`);
+      fetchUsers();
+    } catch (err: any) {
+      toast.error(`Failed to restore: ${err.message}`);
     } finally {
       toast.dismiss(t);
     }
@@ -204,15 +263,31 @@ export default function UserManagement() {
     staff: { label: 'Staff', icon: ClipboardList, color: 'text-emerald-600', bg: 'bg-emerald-50 dark:bg-emerald-950/30', border: 'border-emerald-200 dark:border-emerald-800/50' },
   };
 
-  const getRoleConfig = (r: string) => roleConfig[r] || { label: r, icon: Users, color: 'text-slate-500', bg: 'bg-slate-50', border: 'border-slate-200' };
+  const getRoleConfig = (r: string) => {
+    if (r.startsWith('former_')) {
+      const prev = r.replace(/^former_/, '');
+      const prevLabel = prev.charAt(0).toUpperCase() + prev.slice(1);
+      return {
+        label: `Former ${prevLabel}`,
+        icon: Users,
+        color: 'text-slate-500',
+        bg: 'bg-slate-100 dark:bg-slate-800',
+        border: 'border-slate-200 dark:border-slate-700',
+      };
+    }
+    return roleConfig[r] || { label: r, icon: Users, color: 'text-slate-500', bg: 'bg-slate-50', border: 'border-slate-200' };
+  };
 
-  const filteredUsers = selectedRoleFilter === 'all' 
-    ? users 
-    : users.filter(u => u.role === selectedRoleFilter);
+  const activeUsers = users.filter(u => !u.role.startsWith('former_'));
+  const formerUsers = users.filter(u => u.role.startsWith('former_'));
 
-  const ownerCount = users.filter(u => u.role === 'owner').length;
-  const doctorCount = users.filter(u => u.role === 'doctor').length;
-  const staffCount = users.filter(u => u.role === 'staff' || u.role === 'nurse').length;
+  const filteredUsers = teamTab === 'former'
+    ? formerUsers
+    : (selectedRoleFilter === 'all' ? activeUsers : activeUsers.filter(u => u.role === selectedRoleFilter));
+
+  const ownerCount = activeUsers.filter(u => u.role === 'owner').length;
+  const doctorCount = activeUsers.filter(u => u.role === 'doctor').length;
+  const staffCount = activeUsers.filter(u => u.role === 'staff' || u.role === 'nurse').length;
 
   const currentPlan = String(clinic?.subscription_plan || 'pro').toLowerCase();
   const planLimits = getPlanLimits(currentPlan);
@@ -409,25 +484,55 @@ export default function UserManagement() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                {/* Role quick filter pills */}
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Active Team vs Former Staff Switcher */}
                 <div className="flex items-center bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl p-0.5 rounded-xl border border-slate-200 dark:border-slate-700 text-[10px] font-bold">
-                  {(['all', 'owner', 'doctor', 'staff'] as const).map(tab => (
-                    <button
-                      key={tab}
-                      type="button"
-                      onClick={() => setSelectedRoleFilter(tab)}
-                      className={cn(
-                        "px-2.5 py-1 rounded-lg uppercase tracking-wider transition-all",
-                        selectedRoleFilter === tab 
-                          ? "bg-blue-600 text-white font-black shadow-xs" 
-                          : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
-                      )}
-                    >
-                      {tab}
-                    </button>
-                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setTeamTab('active')}
+                    className={cn(
+                      "px-2.5 py-1 rounded-lg uppercase tracking-wider transition-all",
+                      teamTab === 'active'
+                        ? "bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-black shadow-xs"
+                        : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                    )}
+                  >
+                    Active ({activeUsers.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTeamTab('former')}
+                    className={cn(
+                      "px-2.5 py-1 rounded-lg uppercase tracking-wider transition-all",
+                      teamTab === 'former'
+                        ? "bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-black shadow-xs"
+                        : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                    )}
+                  >
+                    Former Staff ({formerUsers.length})
+                  </button>
                 </div>
+
+                {/* Role quick filter pills (Active Tab Only) */}
+                {teamTab === 'active' && (
+                  <div className="flex items-center bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl p-0.5 rounded-xl border border-slate-200 dark:border-slate-700 text-[10px] font-bold">
+                    {(['all', 'owner', 'doctor', 'staff'] as const).map(tab => (
+                      <button
+                        key={tab}
+                        type="button"
+                        onClick={() => setSelectedRoleFilter(tab)}
+                        className={cn(
+                          "px-2.5 py-1 rounded-lg uppercase tracking-wider transition-all",
+                          selectedRoleFilter === tab 
+                            ? "bg-blue-600 text-white font-black shadow-xs" 
+                            : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                        )}
+                      >
+                        {tab}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 <Button
                   variant="ghost"
@@ -497,15 +602,27 @@ export default function UserManagement() {
                             <CheckCircle2 className="w-3 h-3 mr-1" />Activate
                           </Button>
                         )}
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-8 w-8 rounded-xl text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 opacity-0 group-hover:opacity-100 transition-all"
-                          onClick={() => deleteUserAccount(u.id, u.full_name)}
-                          title="Remove from clinic"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
+                        {teamTab === 'former' ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2.5 rounded-xl text-[10px] font-black text-emerald-600 border-emerald-200 hover:bg-emerald-50 gap-1"
+                            onClick={() => handleRestoreFormerUser(u)}
+                            title="Restore to Active Team"
+                          >
+                            <RotateCcw className="w-3 h-3" /> Restore
+                          </Button>
+                        ) : (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 rounded-xl text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 sm:opacity-0 sm:group-hover:opacity-100 transition-all"
+                            onClick={() => setRemoveDialog({ open: true, user: u, processing: false })}
+                            title="Move to Former Staff"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        )}
                       </div>
                     </motion.div>
                   );
@@ -629,6 +746,50 @@ export default function UserManagement() {
         </div>
 
       </div>
+
+      {/* Hold-to-Remove Staff Confirmation Dialog (Preserves Historical Data) */}
+      <Dialog
+        open={removeDialog.open}
+        onOpenChange={(open) =>
+          !removeDialog.processing && setRemoveDialog((d) => ({ ...d, open }))
+        }
+      >
+        <DialogContent className="sm:max-w-md rounded-3xl p-6">
+          <DialogHeader className="space-y-2">
+            <div className="w-11 h-11 rounded-2xl bg-red-500/15 text-red-600 flex items-center justify-center">
+              <Trash2 className="w-5 h-5" />
+            </div>
+            <DialogTitle className="text-lg font-black text-foreground">
+              Move &quot;{removeDialog.user?.full_name || 'Member'}&quot; to Former Staff?
+            </DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed">
+              This will immediately revoke their login access to {clinic?.name || 'this clinic'}, while preserving all their past consultations, prescriptions, and clinical records under <strong>Former Staff</strong>.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="py-2">
+            <HoldToDeleteButton
+              loading={removeDialog.processing}
+              durationMs={1500}
+              idleLabel="Hold 1.5s to Move to Former Staff"
+              holdingLabel="Moving to Former Staff..."
+              onConfirm={executeArchiveUser}
+            />
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={removeDialog.processing}
+              onClick={() => setRemoveDialog((d) => ({ ...d, open: false }))}
+              className="w-full rounded-xl font-bold text-xs"
+            >
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -7,9 +7,11 @@ import { registerClient } from "@/lib/supabase-auth-admin";
 import {
   Building2, Plus, LogOut, ArrowRight, Loader2,
   ShieldCheck, User, Mail, Lock, Globe, Sparkles, Trash2,
-  ShieldX, History, AlertCircle, Bot, Search, RefreshCw, Clock, MessageSquare, Filter, Crown
+  ShieldX, History, AlertCircle, Bot, Search, RefreshCw, Clock, MessageSquare, Filter, Crown, RotateCcw
 } from "lucide-react";
+import { HoldToDeleteButton } from "@/components/ui/HoldToDeleteButton";
 import { getSubscriptionSnapshot, SUBSCRIPTION_PLANS, type PaidPlanId } from "@/lib/subscriptionService";
+import { sendClinicWelcomeEmail } from "@/lib/emailjsService";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -34,6 +36,20 @@ export default function ClinicSelection() {
   const [blockDialogOpen, setBlockDialogOpen] = useState<{ open: boolean, clinic: any | null }>({ open: false, clinic: null });
   const [blockReason, setBlockReason] = useState("");
   const [historyOpen, setHistoryOpen] = useState<{ open: boolean, clinic: any | null }>({ open: false, clinic: null });
+  const [trashModalOpen, setTrashModalOpen] = useState(false);
+  const [deleteDialog, setDeleteDialog] = useState<{
+    open: boolean;
+    clinic: any | null;
+    mode: 'soft' | 'permanent';
+    confirmText: string;
+    processing: boolean;
+  }>({
+    open: false,
+    clinic: null,
+    mode: 'soft',
+    confirmText: '',
+    processing: false,
+  });
 
   // ぴこ AI Chat History State (SuperAdmin Only)
   const [pikoModalOpen, setPikoModalOpen] = useState(false);
@@ -44,6 +60,7 @@ export default function ClinicSelection() {
   const [formData, setFormData] = useState({
     clinicName: "",
     ownerName: "",
+    ownerUsername: "",
     ownerEmail: "",
     password: "",
     plan: "pro" as PaidPlanId,
@@ -279,10 +296,21 @@ export default function ClinicSelection() {
 
   const handleAddClinic = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.clinicName || !formData.ownerName || !formData.ownerEmail || !formData.password) {
-      toast.error("Please fill all fields");
+    if (!formData.clinicName.trim() || !formData.ownerName.trim() || !formData.ownerUsername.trim() || !formData.password) {
+      toast.error("Please fill Clinic Name, Owner Name, Username, and Password");
       return;
     }
+
+    const officialEmail = formData.ownerEmail.trim();
+    if (officialEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(officialEmail)) {
+      toast.error("Please enter a valid official email address (or leave it blank)");
+      return;
+    }
+
+    const cleanUsername = formData.ownerUsername.trim().toLowerCase().replace(/\s+/g, '');
+    const loginEmail = cleanUsername.includes('@') && cleanUsername.includes('.')
+      ? cleanUsername
+      : `${cleanUsername.replace(/@.*/, '')}@prescripto.app`;
 
     setIsCreating(true);
     const loadingToast = toast.loading("Provisioning new clinic environment...");
@@ -297,12 +325,12 @@ export default function ClinicSelection() {
         throw new Error("A clinic with a similar name already exists. Please choose a different name.");
       }
 
-      // 2. Create Auth User for Owner
+      // 2. Create Auth User for Owner using Username credential
       const { data: authData, error: authError } = await registerClient.auth.signUp({
-        email: formData.ownerEmail,
+        email: loginEmail,
         password: formData.password,
         options: {
-          data: { full_name: formData.ownerName }
+          data: { full_name: formData.ownerName.trim(), username: cleanUsername }
         }
       });
 
@@ -318,13 +346,14 @@ export default function ClinicSelection() {
       const { data: newClinic, error: clinicError } = await supabase
         .from('clinics')
         .insert({
-          name: formData.clinicName,
+          name: formData.clinicName.trim(),
           slug: slug,
           owner_id: authData.user.id,
+          contact_email: officialEmail || null,
           subscription_plan: formData.plan,
           subscription_status: 'active',
           subscription_expires_at: expiresAt,
-        })
+        } as any)
         .select()
         .single();
 
@@ -335,8 +364,8 @@ export default function ClinicSelection() {
         .from('profiles')
         .upsert({
           user_id: authData.user.id,
-          full_name: formData.ownerName,
-          email: formData.ownerEmail,
+          full_name: formData.ownerName.trim(),
+          email: loginEmail,
           clinic_id: newClinic.id,
           role: 'owner'
         }, { onConflict: 'user_id' });
@@ -370,7 +399,7 @@ export default function ClinicSelection() {
             user_id: user.id,
             clinic_id: newClinic.id,
             title: "New Clinic Created",
-            message: `Clinic "${newClinic.name}" was onboarded successfully with owner ${formData.ownerEmail}.`,
+            message: `Clinic "${newClinic.name}" was onboarded successfully with owner ${cleanUsername}${officialEmail ? ` (${officialEmail})` : ''}.`,
             type: "success",
             is_read: false
           });
@@ -380,9 +409,25 @@ export default function ClinicSelection() {
         console.error("Non-fatal: failed to create clinic onboarding notifications", notifErr);
       }
 
-      toast.success("Clinic created successfully!");
+      if (officialEmail) {
+        const mailRes = await sendClinicWelcomeEmail({
+          toEmail: officialEmail,
+          clinicName: formData.clinicName.trim(),
+          ownerName: formData.ownerName.trim(),
+          planName: formData.plan,
+          validityLabel: durationNum > 0 ? `${durationNum} Days` : 'Lifetime',
+          slug,
+        });
+        if (!mailRes.ok) {
+          toast.warning(`Clinic created, but welcome email failed: ${mailRes.error || 'EmailJS error'}`);
+        } else {
+          toast.success(`Onboarding welcome email sent to ${officialEmail}`);
+        }
+      }
+
+      toast.success(`Clinic created! Login username: ${cleanUsername}`);
       setIsAddClinicOpen(false);
-      setFormData({ clinicName: "", ownerName: "", ownerEmail: "", password: "" });
+      setFormData({ clinicName: "", ownerName: "", ownerUsername: "", ownerEmail: "", password: "", plan: "pro", durationDays: "0" });
       queryClient.invalidateQueries({ queryKey: ['available-clinics'] });
 
     } catch (err: any) {
@@ -394,38 +439,108 @@ export default function ClinicSelection() {
     }
   };
 
-  const handleDeleteClinic = async (clinicId: string, clinicName: string) => {
-    const confirmDelete = window.confirm(`⚠️ ARE YOU ABSOLUTELY SURE? This will permanently delete the clinic "${clinicName}" and ALL associated patient data, prescriptions, and visits. This cannot be undone.`);
+  const isClinicTrashed = (c: any) =>
+    Boolean(c?.is_blocked && String(c?.block_reason || '').startsWith('__TRASHED__:'));
 
-    if (!confirmDelete) return;
+  const activeClinics = (clinics || []).filter((c: any) => !isClinicTrashed(c));
+  const trashedClinics = (clinics || []).filter((c: any) => isClinicTrashed(c));
 
-    const loadingToast = toast.loading(`Deleting ${clinicName}...`);
+  const openDeleteDialog = (clinic: any, mode: 'soft' | 'permanent') => {
+    setDeleteDialog({
+      open: true,
+      clinic,
+      mode,
+      confirmText: '',
+      processing: false,
+    });
+  };
+
+  const handleRestoreClinic = async (clinic: any) => {
+    const loadingToast = toast.loading(`Restoring ${clinic.name}...`);
     try {
-      // 1. Delete linked data first (due to foreign keys)
-      const tables = ['prescriptions', 'visits', 'patients', 'profiles'];
-
-      for (const table of tables) {
-        const { error: delError } = await supabase
-          .from(table)
-          .delete()
-          .eq('clinic_id', clinicId);
-
-        if (delError) console.warn(`Note: Deletion from ${table} returned: ${delError.message}`);
-      }
-
-      // 2. Finally delete the clinic
-      const { error: clinicError } = await supabase
+      const { error } = await supabase
         .from('clinics')
-        .delete()
-        .eq('id', clinicId);
-
-      if (clinicError) throw clinicError;
-
-      toast.success("Clinic and all data deleted successfully");
+        .update({
+          is_blocked: false,
+          block_reason: null,
+          blocked_at: null,
+        })
+        .eq('id', clinic.id);
+      if (error) throw error;
+      toast.success(`${clinic.name} restored! All patient & billing data is back online.`);
       queryClient.invalidateQueries({ queryKey: ['available-clinics'] });
     } catch (err: any) {
+      toast.error(err?.message || 'Failed to restore clinic');
+    } finally {
+      toast.dismiss(loadingToast);
+    }
+  };
+
+  const executeClinicDelete = async () => {
+    const target = deleteDialog.clinic;
+    if (!target) return;
+
+    setDeleteDialog((d) => ({ ...d, processing: true }));
+    const isPermanent = deleteDialog.mode === 'permanent';
+    const loadingToast = toast.loading(
+      isPermanent ? `Permanently deleting ${target.name}...` : `Moving ${target.name} to Trash...`
+    );
+
+    try {
+      if (!isPermanent) {
+        // Soft Delete: Archive to Trash (all patient, visit, Rx & billing data stays preserved)
+        const { error } = await supabase
+          .from('clinics')
+          .update({
+            is_blocked: true,
+            block_reason: `__TRASHED__:${new Date().toISOString()}`,
+            blocked_at: new Date().toISOString(),
+          })
+          .eq('id', target.id);
+        if (error) throw error;
+
+        toast.success(`${target.name} moved to Trash. You can restore it anytime from Trash.`);
+      } else {
+        // Permanent Delete from Trash
+        const tables = [
+          'clinic_invoice_revision_requests',
+          'clinic_invoice_items',
+          'clinic_invoices',
+          'clinic_billing_catalog',
+          'clinic_billing_settings',
+          'prescriptions',
+          'visits',
+          'patients',
+          'notifications',
+          'clinic_block_history',
+          'profiles',
+        ];
+
+        for (const table of tables) {
+          const { error: delError } = await (supabase as any)
+            .from(table)
+            .delete()
+            .eq('clinic_id', target.id);
+
+          if (delError) console.warn(`Note: Deletion from ${table} returned: ${delError.message}`);
+        }
+
+        const { error: clinicError } = await supabase
+          .from('clinics')
+          .delete()
+          .eq('id', target.id);
+
+        if (clinicError) throw clinicError;
+
+        toast.success(`${target.name} and all its data were permanently deleted.`);
+      }
+
+      queryClient.invalidateQueries({ queryKey: ['available-clinics'] });
+      setDeleteDialog({ open: false, clinic: null, mode: 'soft', confirmText: '', processing: false });
+    } catch (err: any) {
       console.error(err);
-      toast.error(err.message || "Failed to delete clinic");
+      toast.error(err?.message || 'Failed to delete clinic');
+      setDeleteDialog((d) => ({ ...d, processing: false }));
     } finally {
       toast.dismiss(loadingToast);
     }
@@ -529,7 +644,7 @@ export default function ClinicSelection() {
                     <Plus className="w-5 h-5" /> Add New Clinic
                   </Button>
                 </DialogTrigger>
-              <DialogContent className="max-w-md rounded-[2rem] p-8">
+              <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto rounded-[2rem] p-6 sm:p-8">
                 <DialogHeader>
                   <DialogTitle className="text-2xl font-black tracking-tight">Onboard New Clinic</DialogTitle>
                   <DialogDescription>
@@ -563,15 +678,16 @@ export default function ClinicSelection() {
                       </div>
                     </div>
                     <div className="space-y-2">
-                      <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Login Email (Owner ID)</Label>
+                      <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Owner Username (Login ID)</Label>
                       <div className="relative">
-                        <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                        <User className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                         <Input
-                          type="email"
-                          placeholder="doctor@example.com"
+                          type="text"
+                          placeholder="e.g. dr.aravind"
                           className="pl-12 h-12 rounded-xl border-slate-200"
-                          value={formData.ownerEmail}
-                          onChange={e => setFormData({ ...formData, ownerEmail: e.target.value })}
+                          value={formData.ownerUsername}
+                          onChange={e => setFormData({ ...formData, ownerUsername: e.target.value })}
+                          autoComplete="off"
                         />
                       </div>
                     </div>
@@ -585,6 +701,21 @@ export default function ClinicSelection() {
                           className="pl-12 h-12 rounded-xl border-slate-200"
                           value={formData.password}
                           onChange={e => setFormData({ ...formData, password: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                        Official Email <span className="text-slate-400/70">(Optional · Sends Welcome Mail)</span>
+                      </Label>
+                      <div className="relative">
+                        <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                        <Input
+                          type="email"
+                          placeholder="owner@clinic.com (optional)"
+                          className="pl-12 h-12 rounded-xl border-slate-200"
+                          value={formData.ownerEmail}
+                          onChange={e => setFormData({ ...formData, ownerEmail: e.target.value })}
                         />
                       </div>
                     </div>
@@ -676,10 +807,25 @@ export default function ClinicSelection() {
           </motion.div>
         )}
 
-        {clinics && clinics.length > 0 ? (
+        {isSuperAdmin && trashedClinics.length > 0 && (
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setTrashModalOpen(true)}
+              className="rounded-xl gap-2 text-xs font-bold border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Deleted Clinics / Trash ({trashedClinics.length})
+            </Button>
+          </div>
+        )}
+
+        {activeClinics.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             <AnimatePresence mode="popLayout">
-              {clinics.map((clinic: any, i: number) => (
+              {activeClinics.map((clinic: any, i: number) => (
                 <motion.div
                   key={clinic.id}
                   initial={{ opacity: 0, scale: 0.9, y: 20 }}
@@ -763,6 +909,7 @@ export default function ClinicSelection() {
                                 variant="ghost"
                                 size="icon"
                                 title={`Manage Subscription Plan for ${clinic.name}`}
+                                aria-label="Manage Subscription Plan"
                                 className="h-8 w-8 text-amber-600 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition-all z-20"
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -783,19 +930,8 @@ export default function ClinicSelection() {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                title={`View ぴこ AI searches for ${clinic.name}`}
-                                className="h-8 w-8 text-purple-600 hover:text-purple-700 hover:bg-purple-50 rounded-lg transition-all z-20"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedClinicFilter(clinic.id);
-                                  setPikoModalOpen(true);
-                                }}
-                              >
-                                <Bot className="w-4 h-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
+                                title="View Suspension / Block History"
+                                aria-label="View Suspension / Block History"
                                 className="h-8 w-8 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all z-20"
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -807,6 +943,8 @@ export default function ClinicSelection() {
                               <Button
                                 variant="ghost"
                                 size="icon"
+                                title={clinic.is_blocked ? "Unblock Clinic" : "Suspend / Block Clinic"}
+                                aria-label={clinic.is_blocked ? "Unblock Clinic" : "Suspend / Block Clinic"}
                                 className={cn(
                                   "h-8 w-8 rounded-lg transition-all z-20",
                                   clinic.is_blocked 
@@ -824,9 +962,11 @@ export default function ClinicSelection() {
                                 variant="ghost"
                                 size="icon"
                                 className="h-8 w-8 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all z-20"
+                                title="Move Clinic to Trash"
+                                aria-label="Move Clinic to Trash"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  handleDeleteClinic(clinic.id, clinic.name);
+                                  openDeleteDialog(clinic, 'soft');
                                 }}
                               >
                                 <Trash2 className="w-4 h-4" />
@@ -1256,6 +1396,142 @@ export default function ClinicSelection() {
               Save Plan
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Type-to-Confirm + Hold-to-Delete Safeguard Dialog */}
+      <Dialog
+        open={deleteDialog.open}
+        onOpenChange={(open) =>
+          !deleteDialog.processing && setDeleteDialog((d) => ({ ...d, open }))
+        }
+      >
+        <DialogContent className="sm:max-w-md rounded-3xl p-6">
+          <DialogHeader className="space-y-2">
+            <div className="w-11 h-11 rounded-2xl bg-red-500/15 text-red-600 flex items-center justify-center">
+              <Trash2 className="w-5 h-5" />
+            </div>
+            <DialogTitle className="text-lg font-black text-foreground">
+              {deleteDialog.mode === 'permanent'
+                ? `Permanently Delete "${deleteDialog.clinic?.name}"?`
+                : `Move "${deleteDialog.clinic?.name}" to Trash?`}
+            </DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed">
+              {deleteDialog.mode === 'permanent'
+                ? 'This will permanently erase the clinic and ALL patients, visits, prescriptions, and billing records. This cannot be undone.'
+                : 'All patients, visits, prescriptions, and billing records will be safely preserved in Trash so you can restore this clinic anytime in 1 click.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold">
+                Type <span className="font-mono text-red-600 select-all">{deleteDialog.clinic?.slug}</span> to unlock delete
+              </Label>
+              <Input
+                value={deleteDialog.confirmText}
+                onChange={(e) =>
+                  setDeleteDialog((d) => ({ ...d, confirmText: e.target.value }))
+                }
+                placeholder={deleteDialog.clinic?.slug || 'clinic-slug'}
+                className="h-10 rounded-xl font-mono text-xs"
+                autoComplete="off"
+              />
+            </div>
+
+            <HoldToDeleteButton
+              disabled={
+                deleteDialog.confirmText.trim().toLowerCase() !==
+                String(deleteDialog.clinic?.slug || '').trim().toLowerCase()
+              }
+              loading={deleteDialog.processing}
+              durationMs={2000}
+              idleLabel={
+                deleteDialog.mode === 'permanent'
+                  ? 'Hold 2s to Delete Forever'
+                  : 'Hold 2s to Move to Trash'
+              }
+              holdingLabel={
+                deleteDialog.mode === 'permanent' ? 'Deleting forever...' : 'Moving to Trash...'
+              }
+              onConfirm={executeClinicDelete}
+            />
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deleteDialog.processing}
+              onClick={() => setDeleteDialog((d) => ({ ...d, open: false }))}
+              className="w-full rounded-xl font-bold text-xs"
+            >
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Deleted Clinics / Trash & Restore Modal */}
+      <Dialog open={trashModalOpen} onOpenChange={setTrashModalOpen}>
+        <DialogContent className="sm:max-w-xl max-h-[85dvh] overflow-y-auto rounded-3xl p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-black flex items-center gap-2">
+              <Trash2 className="w-5 h-5 text-red-500" />
+              Deleted Clinics (Trash)
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Trashed clinics are safely suspended with all patient &amp; billing records preserved. Restore anytime or permanently delete.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2">
+            {trashedClinics.length === 0 ? (
+              <p className="text-xs text-muted-foreground text-center py-8">
+                Trash is empty.
+              </p>
+            ) : (
+              trashedClinics.map((tc: any) => {
+                const trashedIso = String(tc.block_reason || '').replace('__TRASHED__:', '');
+                const trashedDate = trashedIso && !isNaN(Date.parse(trashedIso))
+                  ? format(new Date(trashedIso), 'PPP')
+                  : tc.blocked_at
+                    ? format(new Date(tc.blocked_at), 'PPP')
+                    : 'Recently';
+                return (
+                  <div
+                    key={tc.id}
+                    className="p-4 rounded-2xl border border-border bg-muted/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-0.5 min-w-0">
+                      <p className="text-sm font-black text-foreground truncate">{tc.name}</p>
+                      <p className="text-[11px] font-mono text-muted-foreground">prescripto/{tc.slug}</p>
+                      <p className="text-[10px] text-muted-foreground">Moved to Trash: {trashedDate}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => handleRestoreClinic(tc)}
+                        className="h-8 rounded-xl gap-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> Restore
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openDeleteDialog(tc, 'permanent')}
+                        className="h-8 rounded-xl gap-1 text-xs font-bold text-red-600 border-red-200 hover:bg-red-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Delete Forever
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </div>
