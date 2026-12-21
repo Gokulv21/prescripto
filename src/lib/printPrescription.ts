@@ -106,24 +106,54 @@ function waitForMetadataReady(container: Element, timeoutMs = 3500): Promise<voi
             await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 350))]);
         }
 
-        // Final buffer for layout/paint engine
-        await new Promise(r => setTimeout(r, 250));
+        // Final buffer for layout/paint engine (ensure clone is painted before print snapshot)
+        void printMount.offsetHeight;
+        await new Promise<void>(resolve =>
+            requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 200)))
+        );
         if (jobId !== activePrintJobId) return;
 
-        // No more flaky 'afterprint' or short timeouts.
-        // The aggressive CSS shield in index.css handles hiding the background 
-        // as long as #print-mount is not empty.
-        window.print();
-
-        // ── 3. Immediate PHI Cleanup ────────────────────────────────────
-        // Purge cloned clinical content immediately after window.print() returns
-        // (and on afterprint) so patient data never lingers in shared workstation DOM.
+        // ── 3. Print & Safe PHI Cleanup ─────────────────────────────────
+        // Register afterprint BEFORE window.print() and NEVER purge synchronously
+        // right after window.print() — in async print-preview browsers/PWAs,
+        // window.print() can return before the print spooler snapshots #print-mount,
+        // which previously caused intermittent blank pages.
         const currentMount = printMount;
+        let cleaned = false;
         const purgeMount = () => {
+            if (cleaned) return;
+            cleaned = true;
             if (jobId === activePrintJobId && currentMount && currentMount.innerHTML !== '') {
                 currentMount.innerHTML = '';
             }
         };
-        window.addEventListener('afterprint', purgeMount, { once: true });
-        purgeMount();
+
+        await new Promise<void>((resolve) => {
+            let resolved = false;
+            const finishResolve = () => {
+                if (resolved) return;
+                resolved = true;
+                resolve();
+            };
+
+            const onAfterPrint = () => {
+                purgeMount();
+                finishResolve();
+            };
+
+            window.addEventListener('afterprint', onAfterPrint, { once: true });
+            window.print();
+
+            // Desktop browsers block during window.print() and fire afterprint shortly after;
+            // allow a 1500ms grace window after window.print() returns before resolving,
+            // while keeping a 30s safety cleanup if afterprint never fires.
+            setTimeout(() => {
+                finishResolve();
+            }, 1500);
+            setTimeout(() => {
+                window.removeEventListener('afterprint', onAfterPrint);
+                purgeMount();
+                finishResolve();
+            }, 30000);
+        });
     }

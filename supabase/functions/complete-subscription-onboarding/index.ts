@@ -82,6 +82,7 @@ serve(async (req) => {
       clinicName,
       clinicAddress,
       clinicPhone,
+      clinicWebsite,
       ownerName,
       ownerRegId,
       username,
@@ -270,6 +271,17 @@ serve(async (req) => {
         status: provisionErr?.code === '23505' ? 409 : 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
+    }
+
+    const rawWebsite = String(clinicWebsite || '').trim()
+    if (rawWebsite) {
+      const normalizedWebsite = /^https?:\/\//i.test(rawWebsite) ? rawWebsite : `https://${rawWebsite}`
+      try {
+        await adminClient
+          .from('clinics')
+          .update({ website_url: normalizedWebsite })
+          .eq('id', provisioned.clinicId)
+      } catch {}
     }
 
     return new Response(

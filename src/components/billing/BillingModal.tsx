@@ -97,6 +97,12 @@ export default function BillingModal({
   const notesRef = useRef<HTMLInputElement>(null);
   const submitBtnRef = useRef<HTMLButtonElement>(null);
   const itemPriceRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const hasAutoFocusedRef = useRef(false);
+  const draftLoadedRef = useRef(false);
+  const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
+  const [catalogDropdownOpen, setCatalogDropdownOpen] = useState(false);
+  const [highlightedCatalogIdx, setHighlightedCatalogIdx] = useState(0);
+  const [selectedCatalogItem, setSelectedCatalogItem] = useState<BillingCatalogItem | null>(null);
   const { user, roles, profile } = useAuth();
   const isClinicOwner = roles.includes('owner') || clinic?.owner_id === user?.id;
   const [saving, setSaving] = useState(false);
@@ -120,16 +126,36 @@ export default function BillingModal({
   }, [open, clinic?.id, (clinic as any)?.photo_url, (clinic as any)?.clinic_photo, showLogoOnBill]);
 
   const activeReceipt = existingInvoice || createdInvoice;
+  const draftStorageKey = `prescripto_bill_draft_${clinic.id}_${visit?.id || patient?.id || 'walkin'}`;
 
-  // Initialize line items when opening in Create mode
+  const matchingCatalogItems = useMemo(() => {
+    const q = customName.trim().toLowerCase();
+    if (!q || !Array.isArray(catalog) || catalog.length === 0) return [];
+    const scoreMatch = (name: string) => {
+      const lower = name.toLowerCase();
+      if (lower.startsWith(q)) return 0;
+      if (lower.split(/\s+/).some((w) => w.startsWith(q))) return 1;
+      return 2;
+    };
+    return catalog
+      .filter((c) => c.name.toLowerCase().includes(q))
+      .sort((a, b) => scoreMatch(a.name) - scoreMatch(b.name) || a.name.localeCompare(b.name))
+      .slice(0, 8);
+  }, [catalog, customName]);
+
+  // Initialize line items when opening in Create mode (restoring saved draft if present)
   useEffect(() => {
     if (!open) {
       setCreatedInvoice(null);
       setIsEditingExisting(false);
+      setCatalogDropdownOpen(false);
+      draftLoadedRef.current = false;
       return;
     }
     if (existingInvoice) {
       setCreatedInvoice(null);
+      setHasRestoredDraft(false);
+      draftLoadedRef.current = false;
       if (initialEditMode) {
         const srcItems: InvoiceLineItem[] = (existingInvoice.clinic_invoice_items || []).map((it: any) => ({
           item_name: it.item_name,
@@ -156,10 +182,38 @@ export default function BillingModal({
 
     let cancelled = false;
     setCreatedInvoice(null);
+
+    try {
+      const rawDraft = localStorage.getItem(draftStorageKey);
+      if (rawDraft) {
+        const parsed = JSON.parse(rawDraft);
+        if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
+          setItems(parsed.items);
+          setIsFollowup(Boolean(parsed.isFollowup));
+          setDiscountPercent(Number(parsed.discountPercent) || 0);
+          setPaymentMode((parsed.paymentMode as PaymentMode) || 'cash');
+          setPaymentStatus((parsed.paymentStatus as PaymentStatus) || 'paid');
+          setSplitCash(String(parsed.splitCash ?? '0'));
+          setSplitUpi(String(parsed.splitUpi ?? '0'));
+          setNotes(String(parsed.notes || ''));
+          setCustomName(String(parsed.customName || ''));
+          setCustomPrice(String(parsed.customPrice || ''));
+          setHasRestoredDraft(true);
+          draftLoadedRef.current = true;
+          return () => { cancelled = true; };
+        }
+      }
+    } catch {}
+
+    setHasRestoredDraft(false);
     setDiscountPercent(0);
     setPaymentMode('cash');
     setPaymentStatus('paid');
+    setSplitCash('0');
+    setSplitUpi('0');
     setNotes('');
+    setCustomName('');
+    setCustomPrice('');
 
     const initDraft = async () => {
       const effectiveDocId = doctorId || visit?.assigned_doctor_id || null;
@@ -206,11 +260,70 @@ export default function BillingModal({
       }
 
       setItems(initialItems);
+      draftLoadedRef.current = true;
     };
 
     initDraft();
     return () => { cancelled = true; };
-  }, [open, existingInvoice, clinic.id, patient?.id, visit?.id, doctorId, settings, catalog]);
+  }, [open, existingInvoice, clinic.id, patient?.id, visit?.id, doctorId, settings, catalog, draftStorageKey]);
+
+  // Persist billing draft to localStorage so switching patients/tabs/apps never loses progress
+  useEffect(() => {
+    if (!open || existingInvoice || createdInvoice || !draftLoadedRef.current) return;
+    try {
+      localStorage.setItem(
+        draftStorageKey,
+        JSON.stringify({
+          items,
+          isFollowup,
+          discountPercent,
+          paymentMode,
+          paymentStatus,
+          splitCash,
+          splitUpi,
+          notes,
+          customName,
+          customPrice,
+          updatedAt: Date.now(),
+        })
+      );
+    } catch {}
+  }, [
+    open,
+    existingInvoice,
+    createdInvoice,
+    draftStorageKey,
+    items,
+    isFollowup,
+    discountPercent,
+    paymentMode,
+    paymentStatus,
+    splitCash,
+    splitUpi,
+    notes,
+    customName,
+    customPrice,
+  ]);
+
+  // Auto-focus the first editable input field whenever the billing editor opens
+  useEffect(() => {
+    if (!open) {
+      hasAutoFocusedRef.current = false;
+      return;
+    }
+    const isEditorVisible = !activeReceipt || isEditingExisting;
+    if (!isEditorVisible || hasAutoFocusedRef.current) return;
+
+    const timer = setTimeout(() => {
+      const firstInput = itemPriceRefs.current[0] || customNameRef.current;
+      if (firstInput) {
+        firstInput.focus();
+        firstInput.select();
+        hasAutoFocusedRef.current = true;
+      }
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [open, activeReceipt, isEditingExisting, items.length]);
 
   const subtotal = useMemo(
     () => items.reduce((sum, it) => sum + Number(it.line_total || 0), 0),
@@ -251,6 +364,17 @@ export default function BillingModal({
     });
   };
 
+  const selectCatalogItemForRate = (cat: BillingCatalogItem) => {
+    setSelectedCatalogItem(cat);
+    setCustomName(cat.name);
+    setCustomPrice(String(cat.unit_price));
+    setCatalogDropdownOpen(false);
+    requestAnimationFrame(() => {
+      customPriceRef.current?.focus();
+      customPriceRef.current?.select();
+    });
+  };
+
   const addCustomLine = () => {
     const name = customName.trim();
     const price = parseFloat(customPrice);
@@ -262,16 +386,41 @@ export default function BillingModal({
       toast.error('Enter a valid price');
       return;
     }
-    setItems(prev => [
-      ...prev,
-      {
-        item_name: name,
-        category: 'procedure',
-        quantity: 1,
-        unit_price: price,
-        line_total: Math.round(price * 100) / 100,
-      },
-    ]);
+    const matchedCatalog =
+      selectedCatalogItem && selectedCatalogItem.name.trim().toLowerCase() === name.toLowerCase()
+        ? selectedCatalogItem
+        : null;
+    const roundedPrice = Math.round(price * 100) / 100;
+
+    setItems(prev => {
+      if (matchedCatalog) {
+        const idx = prev.findIndex(
+          p => p.catalog_id === matchedCatalog.id && Number(p.unit_price) === roundedPrice
+        );
+        if (idx >= 0) {
+          const next = [...prev];
+          const newQty = next[idx].quantity + 1;
+          next[idx] = {
+            ...next[idx],
+            quantity: newQty,
+            line_total: Math.round(newQty * roundedPrice * 100) / 100,
+          };
+          return next;
+        }
+      }
+      return [
+        ...prev,
+        {
+          ...(matchedCatalog ? { catalog_id: matchedCatalog.id } : {}),
+          item_name: name,
+          category: matchedCatalog ? matchedCatalog.category : 'procedure',
+          quantity: 1,
+          unit_price: roundedPrice,
+          line_total: roundedPrice,
+        },
+      ];
+    });
+    setSelectedCatalogItem(null);
     setCustomName('');
     setCustomPrice('');
     requestAnimationFrame(() => customNameRef.current?.focus());
@@ -416,6 +565,10 @@ export default function BillingModal({
       };
 
       setCreatedInvoice(hydratedInvoice);
+      try {
+        localStorage.removeItem(draftStorageKey);
+      } catch {}
+      setHasRestoredDraft(false);
       onInvoiceCreated?.(hydratedInvoice);
       toast.success(`Invoice ${inv.invoice_number} saved!`);
 
@@ -441,7 +594,22 @@ export default function BillingModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] max-w-3xl max-h-[85dvh] overflow-y-auto p-0 rounded-3xl">
+      <DialogContent
+        onOpenAutoFocus={(e) => {
+          if (!activeReceipt || isEditingExisting) {
+            e.preventDefault();
+            requestAnimationFrame(() => {
+              const firstInput = itemPriceRefs.current[0] || customNameRef.current;
+              if (firstInput) {
+                firstInput.focus();
+                firstInput.select();
+                hasAutoFocusedRef.current = true;
+              }
+            });
+          }
+        }}
+        className="w-[95vw] max-w-3xl max-h-[85dvh] overflow-y-auto p-0 rounded-3xl"
+      >
         <DialogHeader className="px-6 pt-6 pb-4 border-b border-border bg-muted/20">
           <div className="flex items-center justify-between pr-8 gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -688,9 +856,59 @@ export default function BillingModal({
 
             {/* Line Items Table */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="text-[11px] font-black uppercase tracking-wider text-muted-foreground">Bill Line Items</Label>
-                <span className="text-[10px] font-semibold text-muted-foreground">Tip: Use Tab or Enter to move fields</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Label className="text-[11px] font-black uppercase tracking-wider text-muted-foreground">Bill Line Items</Label>
+                  {!existingInvoice && hasRestoredDraft && (
+                    <Badge variant="outline" className="text-[10px] font-bold border-amber-400/60 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                      Draft Restored
+                    </Badge>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {!existingInvoice && hasRestoredDraft && (
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={async () => {
+                        try {
+                          localStorage.removeItem(draftStorageKey);
+                        } catch {}
+                        setHasRestoredDraft(false);
+                        setDiscountPercent(0);
+                        setPaymentMode('cash');
+                        setPaymentStatus('paid');
+                        setSplitCash('0');
+                        setSplitUpi('0');
+                        setNotes('');
+                        setCustomName('');
+                        setCustomPrice('');
+                        const effectiveDocId = doctorId || visit?.assigned_doctor_id || null;
+                        const { amount, isFollowup: followup } = await resolveConsultationFeeForVisit({
+                          clinicId: clinic.id,
+                          patientId: patient?.id,
+                          visitId: visit?.id,
+                          doctorId: effectiveDocId,
+                          settings,
+                          catalog,
+                        });
+                        setIsFollowup(followup);
+                        setItems([{
+                          item_name: followup ? 'Follow-Up Consultation' : 'Consultation Fee',
+                          category: 'consultation',
+                          quantity: 1,
+                          unit_price: amount,
+                          line_total: amount,
+                        }]);
+                        toast.info('Draft cleared');
+                      }}
+                      className="text-[10px] font-bold text-rose-600 hover:underline"
+                    >
+                      Discard Draft
+                    </button>
+                  )}
+                  <span className="text-[10px] font-semibold text-muted-foreground">Tip: Use Tab or Enter to move fields</span>
+                </div>
               </div>
               <div className="rounded-2xl border border-border overflow-hidden divide-y divide-border/60">
                 {items.map((it, idx) => (
@@ -738,15 +956,52 @@ export default function BillingModal({
               </div>
             </div>
 
-            {/* Add Service / Charge (Name + Rate + Add — Tab/Enter friendly) */}
+            {/* Add Service / Charge (Name + Rate + Add — Tab/Enter + Catalog Autocomplete) */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end bg-muted/40 p-3 rounded-2xl border border-border/60">
-              <div className="sm:col-span-7 space-y-1">
+              <div className="sm:col-span-7 space-y-1 relative">
                 <Label className="text-[10px] font-bold">Service / Charge / Medicine</Label>
                 <Input
                   ref={customNameRef}
                   value={customName}
-                  onChange={(e) => setCustomName(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSelectedCatalogItem(null);
+                    setCustomName(val);
+                    setCatalogDropdownOpen(Boolean(val.trim()));
+                    setHighlightedCatalogIdx(0);
+                  }}
+                  onFocus={() => {
+                    if (customName.trim()) setCatalogDropdownOpen(true);
+                  }}
+                  onBlur={() => {
+                    setTimeout(() => setCatalogDropdownOpen(false), 120);
+                  }}
                   onKeyDown={(e) => {
+                    if (catalogDropdownOpen && matchingCatalogItems.length > 0) {
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        setHighlightedCatalogIdx((prev) => (prev + 1) % matchingCatalogItems.length);
+                        return;
+                      }
+                      if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        setHighlightedCatalogIdx((prev) => (prev - 1 + matchingCatalogItems.length) % matchingCatalogItems.length);
+                        return;
+                      }
+                      if (e.key === 'Escape') {
+                        e.preventDefault();
+                        setCatalogDropdownOpen(false);
+                        return;
+                      }
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const chosen = matchingCatalogItems[highlightedCatalogIdx] || matchingCatalogItems[0];
+                        if (chosen) {
+                          selectCatalogItemForRate(chosen);
+                        }
+                        return;
+                      }
+                    }
                     if (e.key === 'Enter') {
                       e.preventDefault();
                       if (customName.trim()) {
@@ -759,6 +1014,37 @@ export default function BillingModal({
                   placeholder="Dressing, ECG, Injection, Medicines..."
                   className="h-9 text-xs rounded-xl bg-background"
                 />
+                {catalogDropdownOpen && matchingCatalogItems.length > 0 && (
+                  <div className="absolute left-0 right-0 top-full mt-1 z-50 rounded-xl border border-border bg-popover shadow-lg overflow-hidden max-h-52 overflow-y-auto">
+                    {matchingCatalogItems.map((cat, idx) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          selectCatalogItemForRate(cat);
+                        }}
+                        className={cn(
+                          'w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors',
+                          idx === highlightedCatalogIdx
+                            ? 'bg-primary/10 text-primary font-bold'
+                            : 'hover:bg-muted/80 text-foreground'
+                        )}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Plus className="w-3 h-3 text-primary shrink-0" />
+                          <span className="truncate">{cat.name}</span>
+                          <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-semibold shrink-0">
+                            {cat.category}
+                          </span>
+                        </div>
+                        <span className="font-black text-emerald-600 dark:text-emerald-400 shrink-0">
+                          ₹{cat.unit_price}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="sm:col-span-3 space-y-1">
                 <Label className="text-[10px] font-bold">Rate (₹)</Label>

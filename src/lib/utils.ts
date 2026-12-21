@@ -237,3 +237,13 @@ export function isDigitalSignatureEnabled(
   return false;
 }
 
+/**
+ * Normalizes a clinic or hospital website URL, auto-prefixing https:// when omitted.
+ */
+export function normalizeWebsiteUrl(raw?: string | null): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+

@@ -65,6 +65,7 @@ export default function PricingOnboarding() {
   const [clinicName, setClinicName] = useState('');
   const [clinicAddress, setClinicAddress] = useState('');
   const [clinicPhone, setClinicPhone] = useState('');
+  const [clinicWebsite, setClinicWebsite] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [ownerRegId, setOwnerRegId] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -250,6 +251,7 @@ export default function PricingOnboarding() {
           clinicName,
           clinicAddress,
           clinicPhone,
+          clinicWebsite,
           ownerName,
           ownerRegId,
           username: username.trim().toLowerCase(),
@@ -490,6 +492,16 @@ export default function PricingOnboarding() {
                           value={ownerRegId}
                           onChange={(e) => setOwnerRegId(e.target.value)}
                           placeholder="e.g. MED-2026-8410"
+                          className="rounded-xl"
+                        />
+                      </div>
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <Label className="text-xs font-bold">Clinic / Hospital Website (Optional)</Label>
+                        <Input
+                          type="text"
+                          value={clinicWebsite}
+                          onChange={(e) => setClinicWebsite(e.target.value)}
+                          placeholder="https://yourclinic.com (links your clinic QR)"
                           className="rounded-xl"
                         />
                       </div>

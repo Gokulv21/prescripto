@@ -14,7 +14,7 @@ import { getSubscriptionSnapshot, SUBSCRIPTION_PLANS, type PaidPlanId } from "@/
 import { sendClinicWelcomeEmail } from "@/lib/emailjsService";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+import { cn, normalizeWebsiteUrl } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -62,6 +62,7 @@ export default function ClinicSelection() {
     ownerName: "",
     ownerUsername: "",
     ownerEmail: "",
+    websiteUrl: "",
     password: "",
     plan: "pro" as PaidPlanId,
     durationDays: "0", // 0 = Lifetime (No Expiry)
@@ -343,19 +344,34 @@ export default function ClinicSelection() {
         ? new Date(Date.now() + durationNum * 86_400_000).toISOString()
         : null;
 
-      const { data: newClinic, error: clinicError } = await supabase
+      const cleanWebsiteUrl = normalizeWebsiteUrl(formData.websiteUrl);
+      const clinicInsertPayload: Record<string, any> = {
+        name: formData.clinicName.trim(),
+        slug: slug,
+        owner_id: authData.user.id,
+        contact_email: officialEmail || null,
+        subscription_plan: formData.plan,
+        subscription_status: 'active',
+        subscription_expires_at: expiresAt,
+      };
+      if (cleanWebsiteUrl) clinicInsertPayload.website_url = cleanWebsiteUrl;
+
+      let { data: newClinic, error: clinicError } = await supabase
         .from('clinics')
-        .insert({
-          name: formData.clinicName.trim(),
-          slug: slug,
-          owner_id: authData.user.id,
-          contact_email: officialEmail || null,
-          subscription_plan: formData.plan,
-          subscription_status: 'active',
-          subscription_expires_at: expiresAt,
-        } as any)
+        .insert(clinicInsertPayload as any)
         .select()
         .single();
+
+      if (clinicError && cleanWebsiteUrl && String(clinicError.message || '').toLowerCase().includes('website_url')) {
+        delete clinicInsertPayload.website_url;
+        const retry = await supabase
+          .from('clinics')
+          .insert(clinicInsertPayload as any)
+          .select()
+          .single();
+        newClinic = retry.data;
+        clinicError = retry.error;
+      }
 
       if (clinicError) throw clinicError;
 
@@ -716,6 +732,21 @@ export default function ClinicSelection() {
                           className="pl-12 h-12 rounded-xl border-slate-200"
                           value={formData.ownerEmail}
                           onChange={e => setFormData({ ...formData, ownerEmail: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                        Clinic / Hospital Website <span className="text-slate-400/70">(Optional · QR Redirect)</span>
+                      </Label>
+                      <div className="relative">
+                        <Globe className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                        <Input
+                          type="text"
+                          placeholder="https://yourclinic.com (optional)"
+                          className="pl-12 h-12 rounded-xl border-slate-200"
+                          value={formData.websiteUrl}
+                          onChange={e => setFormData({ ...formData, websiteUrl: e.target.value })}
                         />
                       </div>
                     </div>

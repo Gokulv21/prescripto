@@ -16,6 +16,7 @@ export interface Clinic {
   owner_id: string | null;
   address: string | null;
   phone: string | null;
+  website_url?: string | null;
   photo_url: string | null;
   is_blocked: boolean;
   block_reason: string | null;
