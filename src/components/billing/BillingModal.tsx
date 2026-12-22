@@ -103,6 +103,33 @@ export default function BillingModal({
   const [catalogDropdownOpen, setCatalogDropdownOpen] = useState(false);
   const [highlightedCatalogIdx, setHighlightedCatalogIdx] = useState(0);
   const [selectedCatalogItem, setSelectedCatalogItem] = useState<BillingCatalogItem | null>(null);
+  const [catalogExpanded, setCatalogExpanded] = useState(false);
+  const [catalogFreqMap, setCatalogFreqMap] = useState<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem(`prescripto_catalog_freq_${clinic.id}`);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const recordCatalogUsage = (catalogId?: string) => {
+    if (!catalogId || !clinic?.id) return;
+    setCatalogFreqMap((prev) => {
+      const next = { ...prev, [catalogId]: (prev[catalogId] || 0) + 1 };
+      try {
+        localStorage.setItem(`prescripto_catalog_freq_${clinic.id}`, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const quickCatalogItems = useMemo(() => {
+    const nonConsult = (catalog || []).filter((c) => c.category !== 'consultation');
+    return nonConsult
+      .slice()
+      .sort((a, b) => (catalogFreqMap[b.id] || 0) - (catalogFreqMap[a.id] || 0));
+  }, [catalog, catalogFreqMap]);
   const { user, roles, profile } = useAuth();
   const isClinicOwner = roles.includes('owner') || clinic?.owner_id === user?.id;
   const [saving, setSaving] = useState(false);
@@ -338,6 +365,7 @@ export default function BillingModal({
   const totalAmount = Math.round((taxableBase + taxAmount) * 100) / 100;
 
   const addCatalogLine = (catItem: BillingCatalogItem) => {
+    recordCatalogUsage(catItem.id);
     setItems(prev => {
       const idx = prev.findIndex(p => p.catalog_id === catItem.id);
       if (idx >= 0) {
@@ -394,6 +422,7 @@ export default function BillingModal({
 
     setItems(prev => {
       if (matchedCatalog) {
+        recordCatalogUsage(matchedCatalog.id);
         const idx = prev.findIndex(
           p => p.catalog_id === matchedCatalog.id && Number(p.unit_price) === roundedPrice
         );
@@ -831,14 +860,26 @@ export default function BillingModal({
         ) : (
           /* ── BILL DRAFTING & CHECKOUT FORM ── */
           <div className="p-6 space-y-5">
-            {/* Quick Add from Owner Catalog */}
-            {catalog.length > 0 && (
+            {/* Quick Add from Owner Catalog (Top 5 Frequently Used + Expand) */}
+            {quickCatalogItems.length > 0 && (
               <div className="space-y-2">
-                <Label className="text-[11px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-primary" /> Quick Add from Clinic Fee Catalog
-                </Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-[11px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-primary" /> Quick Add from Clinic Fee Catalog
+                  </Label>
+                  {quickCatalogItems.length > 5 && (
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={() => setCatalogExpanded((v) => !v)}
+                      className="text-[10px] font-bold text-primary hover:underline"
+                    >
+                      {catalogExpanded ? 'Show top 5' : `Show all (${quickCatalogItems.length})`}
+                    </button>
+                  )}
+                </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {catalog.filter(c => c.category !== 'consultation').map(cat => (
+                  {(catalogExpanded ? quickCatalogItems : quickCatalogItems.slice(0, 5)).map(cat => (
                     <button
                       key={cat.id}
                       type="button"

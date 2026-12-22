@@ -8,6 +8,8 @@ import {
   Calendar,
   Camera,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Copy,
   Download,
@@ -42,7 +44,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { cn } from '@/lib/utils';
+import { cn, isPlatformSuperadminUser } from '@/lib/utils';
+import { Calendar as DateCalendar } from '@/components/ui/calendar';
+import type { DateRange } from 'react-day-picker';
 import type { Clinic } from '@/types/clinic';
 import QrCameraScannerModal from '@/components/QrCameraScannerModal';
 import {
@@ -80,15 +84,27 @@ export default function Appointments() {
   const { user, profile, roles } = useAuth();
   const [searchParams] = useSearchParams();
 
-  const isOwner = roles.includes('owner') || roles.includes('superadmin') || clinic?.owner_id === user?.id;
+  const isOwner = Boolean(clinic?.id && user?.id && clinic.owner_id === user.id);
   const todayStr = format(new Date(), 'yyyy-MM-dd');
+  const tabStorageKey = `prescripto_appointments_tab_${clinic?.id || 'default'}`;
 
-  const [activeTab, setActiveTab] = useState<'appointments' | 'schedules'>(() =>
-    searchParams.get('tab') === 'schedules' ? 'schedules' : 'appointments'
-  );
+  const [activeTab, setActiveTab] = useState<'appointments' | 'schedules'>(() => {
+    if (searchParams.get('tab') === 'schedules') return 'schedules';
+    try {
+      const saved = localStorage.getItem(tabStorageKey);
+      return saved === 'schedules' ? 'schedules' : 'appointments';
+    } catch {
+      return 'appointments';
+    }
+  });
   useEffect(() => {
     if (searchParams.get('tab') === 'schedules') setActiveTab('schedules');
   }, [searchParams]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(tabStorageKey, activeTab);
+    } catch {}
+  }, [activeTab, tabStorageKey]);
 
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [doctorFilter, setDoctorFilter] = useState('all');
@@ -122,8 +138,12 @@ export default function Appointments() {
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [bookingQrDataUrl, setBookingQrDataUrl] = useState('');
 
-  // Shift Change Request Modal (Staff/Doctor)
+  // Shift Change / Leave / Permission Request Modal (Staff/Doctor)
   const [shiftReqOpen, setShiftReqOpen] = useState(false);
+  const [reqType, setReqType] = useState<'shift_change' | 'leave' | 'permission'>('shift_change');
+  const [reqDateMode, setReqDateMode] = useState<'multiple' | 'range'>('multiple');
+  const [reqDates, setReqDates] = useState<Date[]>([new Date()]);
+  const [reqRange, setReqRange] = useState<DateRange | undefined>({ from: new Date(), to: new Date() });
   const [reqDay, setReqDay] = useState<number>(new Date().getDay());
   const [reqStart, setReqStart] = useState('09:00');
   const [reqEnd, setReqEnd] = useState('17:00');
@@ -131,9 +151,14 @@ export default function Appointments() {
   const [reqReason, setReqReason] = useState('');
   const [submittingReq, setSubmittingReq] = useState(false);
 
-  // Owner Schedule Editor state
+  // Owner Schedule Editor state (grouped & collapsible by role)
   const [editingMemberId, setEditingMemberId] = useState('');
   const [savingDay, setSavingDay] = useState<number | null>(null);
+  const [expandedRoles, setExpandedRoles] = useState<Record<'owner' | 'doctor' | 'staff', boolean>>({
+    owner: true,
+    doctor: true,
+    staff: false,
+  });
 
   const publicBookingUrl = slug
     ? `${window.location.origin}/prescripto/${slug}/book`
@@ -146,18 +171,18 @@ export default function Appointments() {
       .catch(() => {});
   }, [qrModalOpen, publicBookingUrl]);
 
-  // Load clinic active team members (Doctors + Staff + Owner)
+  // Load clinic active team members (Doctors + Staff + Owner; NEVER platform superadmin)
   const { data: teamMembers = [] } = useQuery<TeamMember[]>({
     queryKey: ['clinicTeamForAppointments', clinic?.id],
     enabled: !!clinic?.id,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('profiles')
-        .select('user_id, id, full_name, role')
+        .select('user_id, id, full_name, role, email, is_superadmin')
         .eq('clinic_id', clinic.id);
       if (error) throw error;
       return (data || [])
-        .filter((p: any) => p.role && !String(p.role).startsWith('former_') && p.role !== 'superadmin')
+        .filter((p: any) => p.role && !String(p.role).startsWith('former_') && !isPlatformSuperadminUser(p))
         .map((p: any) => ({
           id: p.user_id || p.id,
           full_name: p.full_name || 'Member',
@@ -188,6 +213,24 @@ export default function Appointments() {
     enabled: !!clinic?.id && !schemaMissing,
     queryFn: () => fetchClinicAppointments(clinic?.id, selectedDate),
   });
+
+  // Realtime listener: public QR bookings from patients' devices appear immediately
+  useEffect(() => {
+    if (!clinic?.id || schemaMissing) return;
+    const channel = supabase
+      .channel(`clinic-appointments-rt-${clinic.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'clinic_appointments', filter: `clinic_id=eq.${clinic.id}` },
+        () => {
+          refetchAppts();
+        }
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [clinic?.id, schemaMissing, refetchAppts]);
 
   const { data: bookDateAppts = [] } = useQuery({
     queryKey: ['clinicAppointments', clinic?.id, bookDate],
@@ -761,7 +804,7 @@ export default function Appointments() {
                 </Card>
               )}
 
-              {/* Doctor / Staff Shift Request Button (Non-Owner or Self) */}
+              {/* Doctor / Staff Change Shift Request Button (Non-Owner) */}
               {!isOwner && (
                 <div className="flex justify-end">
                   <Button
@@ -769,7 +812,7 @@ export default function Appointments() {
                     onClick={() => setShiftReqOpen(true)}
                     className="rounded-xl text-xs font-bold gap-1.5"
                   >
-                    <Send className="w-3.5 h-3.5" /> Request Shift Change
+                    <Send className="w-3.5 h-3.5" /> Change Shift Request
                   </Button>
                 </div>
               )}
@@ -783,38 +826,68 @@ export default function Appointments() {
                       {isOwner ? 'Configure Doctor & Staff Shifts (24/7 Supported)' : 'Clinic Duty Schedules'}
                     </CardTitle>
                   </div>
-                  {isOwner && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setShiftReqOpen(true)}
-                      className="rounded-xl text-xs font-bold gap-1.5 self-start sm:self-auto"
-                    >
-                      <Send className="w-3.5 h-3.5" /> Test Shift Request
-                    </Button>
-                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShiftReqOpen(true)}
+                    className="rounded-xl text-xs font-bold gap-1.5 self-start sm:self-auto"
+                  >
+                    <Send className="w-3.5 h-3.5" /> Change Shift Request
+                  </Button>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  {/* Member Pills */}
-                  <div className="flex flex-wrap gap-2">
-                    {teamMembers.map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => setEditingMemberId(m.id)}
-                        className={cn(
-                          'px-3.5 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5',
-                          effectiveEditMember?.id === m.id
-                            ? 'bg-primary text-primary-foreground border-primary'
-                            : 'bg-background border-border hover:bg-muted/50'
-                        )}
-                      >
-                        <Stethoscope className="w-3.5 h-3.5" />
-                        {m.full_name}
-                        <span className="text-[10px] opacity-75 uppercase">({m.role})</span>
-                      </button>
-                    ))}
+                  {/* Role-Organized Collapsible Member Groups */}
+                  <div className="space-y-2">
+                    {([
+                      { key: 'owner' as const, label: 'Clinic Owner' },
+                      { key: 'doctor' as const, label: 'Doctors' },
+                      { key: 'staff' as const, label: 'Staff & Nurses' },
+                    ]).map((group) => {
+                      const membersInRole = teamMembers.filter((m) => m.role === group.key);
+                      if (membersInRole.length === 0) return null;
+                      const isExpanded = expandedRoles[group.key];
+                      return (
+                        <div key={group.key} className="rounded-2xl border border-border/70 bg-muted/20 overflow-hidden">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedRoles((prev) => ({ ...prev, [group.key]: !prev[group.key] }))}
+                            className="w-full px-3.5 py-2 flex items-center justify-between text-xs font-black text-foreground hover:bg-muted/40 transition-colors"
+                          >
+                            <span className="flex items-center gap-2">
+                              {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                              {group.label}
+                              <Badge variant="secondary" className="text-[10px] font-bold px-1.5 py-0">
+                                {membersInRole.length}
+                              </Badge>
+                            </span>
+                            <span className="text-[10px] font-semibold text-muted-foreground">
+                              {isExpanded ? 'Collapse' : 'Expand'}
+                            </span>
+                          </button>
+                          {isExpanded && (
+                            <div className="px-3 pb-3 pt-1 flex flex-wrap gap-2">
+                              {membersInRole.map((m) => (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  onClick={() => setEditingMemberId(m.id)}
+                                  className={cn(
+                                    'px-3.5 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5',
+                                    effectiveEditMember?.id === m.id
+                                      ? 'bg-primary text-primary-foreground border-primary'
+                                      : 'bg-background border-border hover:bg-muted/50'
+                                  )}
+                                >
+                                  <Stethoscope className="w-3.5 h-3.5" />
+                                  {m.full_name}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
 
                   {effectiveEditMember && (
@@ -1267,47 +1340,117 @@ export default function Appointments() {
         </DialogContent>
       </Dialog>
 
-      {/* Shift Change Request Dialog */}
+      {/* Change Shift / Leave / Permission Request Dialog */}
       <Dialog open={shiftReqOpen} onOpenChange={setShiftReqOpen}>
-        <DialogContent className="sm:max-w-md rounded-3xl p-6">
+        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-3xl p-6">
           <DialogHeader>
-            <DialogTitle className="text-base font-black">Request Shift Change</DialogTitle>
+            <DialogTitle className="text-base font-black">Change Shift / Leave Request</DialogTitle>
             <DialogDescription className="text-xs">
-              This will send an approval request &amp; notification to the Clinic Owner.
+              Select specific dates or a continuous date range and send for Clinic Owner approval.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
-            <div className="space-y-1">
-              <Label className="text-xs font-bold">Day of Week</Label>
-              <select
-                value={reqDay}
-                onChange={(e) => setReqDay(Number(e.target.value))}
-                className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-bold"
-              >
-                {DAY_NAMES.map((d, i) => (
-                  <option key={d} value={i}>{d}</option>
-                ))}
-              </select>
+            <div className="grid grid-cols-3 gap-1.5">
+              {([
+                { id: 'shift_change' as const, label: 'Shift Change' },
+                { id: 'leave' as const, label: 'Leave' },
+                { id: 'permission' as const, label: 'Permission' },
+              ]).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setReqType(t.id)}
+                  className={cn(
+                    'py-2 px-2 rounded-xl border text-xs font-bold transition-colors',
+                    reqType === t.id
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'bg-background border-border hover:bg-muted/50'
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
-            <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
-              <input type="checkbox" checked={req24h} onChange={(e) => setReq24h(e.target.checked)} />
-              24/7 Availability
-            </label>
-            {!req24h && (
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <Label className="text-xs font-bold">From</Label>
-                  <Input type="time" value={reqStart} onChange={(e) => setReqStart(e.target.value)} className="h-9 rounded-xl text-xs" />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs font-bold">To</Label>
-                  <Input type="time" value={reqEnd} onChange={(e) => setReqEnd(e.target.value)} className="h-9 rounded-xl text-xs" />
-                </div>
-              </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setReqDateMode('multiple')}
+                className={cn(
+                  'py-1.5 px-2.5 rounded-xl border text-[11px] font-bold transition-colors',
+                  reqDateMode === 'multiple'
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-background border-border hover:bg-muted/50'
+                )}
+              >
+                Specific / Multiple Dates
+              </button>
+              <button
+                type="button"
+                onClick={() => setReqDateMode('range')}
+                className={cn(
+                  'py-1.5 px-2.5 rounded-xl border text-[11px] font-bold transition-colors',
+                  reqDateMode === 'range'
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-background border-border hover:bg-muted/50'
+                )}
+              >
+                Continuous Date Range
+              </button>
+            </div>
+
+            <div className="flex justify-center rounded-2xl border border-border bg-muted/20 p-2">
+              {reqDateMode === 'multiple' ? (
+                <DateCalendar
+                  mode="multiple"
+                  selected={reqDates}
+                  onSelect={(dates) => {
+                    const list = dates || [];
+                    setReqDates(list);
+                    if (list[0]) setReqDay(list[0].getDay());
+                  }}
+                />
+              ) : (
+                <DateCalendar
+                  mode="range"
+                  selected={reqRange}
+                  onSelect={(range) => {
+                    setReqRange(range);
+                    if (range?.from) setReqDay(range.from.getDay());
+                  }}
+                />
+              )}
+            </div>
+
+            {reqType !== 'leave' && (
+              <>
+                <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                  <input type="checkbox" checked={req24h} onChange={(e) => setReq24h(e.target.checked)} />
+                  24/7 Availability
+                </label>
+                {!req24h && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <Label className="text-xs font-bold">From</Label>
+                      <Input type="time" value={reqStart} onChange={(e) => setReqStart(e.target.value)} className="h-9 rounded-xl text-xs" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs font-bold">To</Label>
+                      <Input type="time" value={reqEnd} onChange={(e) => setReqEnd(e.target.value)} className="h-9 rounded-xl text-xs" />
+                    </div>
+                  </div>
+                )}
+              </>
             )}
+
             <div className="space-y-1">
               <Label className="text-xs font-bold">Reason (Optional)</Label>
-              <Input value={reqReason} onChange={(e) => setReqReason(e.target.value)} placeholder="Personal leave, swap, emergency..." className="h-9 rounded-xl text-xs" />
+              <Input
+                value={reqReason}
+                onChange={(e) => setReqReason(e.target.value)}
+                placeholder="Personal leave, swap, emergency, short permission..."
+                className="h-9 rounded-xl text-xs"
+              />
             </div>
           </div>
           <DialogFooter>
@@ -1316,6 +1459,24 @@ export default function Appointments() {
               disabled={submittingReq || !clinic?.id || !user?.id}
               onClick={async () => {
                 if (!clinic?.id || !user?.id) return;
+                const dateLabel =
+                  reqDateMode === 'range'
+                    ? reqRange?.from
+                      ? `${format(reqRange.from, 'dd MMM yyyy')}${reqRange.to ? ` – ${format(reqRange.to, 'dd MMM yyyy')}` : ''}`
+                      : ''
+                    : reqDates
+                        .slice()
+                        .sort((a, b) => a.getTime() - b.getTime())
+                        .map((d) => format(d, 'dd MMM yyyy'))
+                        .join(', ');
+                if (!dateLabel) {
+                  toast.error('Please select at least one date on the calendar.');
+                  return;
+                }
+                const typeLabel =
+                  reqType === 'leave' ? 'LEAVE' : reqType === 'permission' ? 'PERMISSION' : 'SHIFT CHANGE';
+                const formattedReason = `[${typeLabel} · ${dateLabel}]${reqReason.trim() ? ` ${reqReason.trim()}` : ''}`;
+
                 setSubmittingReq(true);
                 try {
                   await submitShiftChangeRequest({
@@ -1325,12 +1486,12 @@ export default function Appointments() {
                     requesterName: profile?.full_name || user.email || 'Team Member',
                     requesterRole: roles.includes('doctor') ? 'doctor' : roles.includes('owner') ? 'owner' : 'staff',
                     dayOfWeek: reqDay,
-                    startTime: reqStart,
-                    endTime: reqEnd,
-                    is24Hours: req24h,
-                    reason: reqReason,
+                    startTime: reqType === 'leave' ? '00:00' : reqStart,
+                    endTime: reqType === 'leave' ? '00:00' : reqEnd,
+                    is24Hours: reqType === 'leave' ? false : req24h,
+                    reason: formattedReason,
                   });
-                  toast.success('Shift change request sent to Clinic Owner!');
+                  toast.success(`${typeLabel} request sent to Clinic Owner!`);
                   setShiftReqOpen(false);
                   setReqReason('');
                   refetchShiftRequests();

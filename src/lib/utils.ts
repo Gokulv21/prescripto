@@ -247,3 +247,19 @@ export function normalizeWebsiteUrl(raw?: string | null): string {
   return `https://${trimmed}`;
 }
 
+/**
+ * GLOBAL ARCHITECTURAL RULE:
+ * Platform Superadmin ("Admin", is_superadmin = true, role = 'superadmin', doctor@clinic.com)
+ * is a platform-level administrator and MUST NEVER be listed as a clinic's staff,
+ * doctor, or employee in any organization (Appointments, Shifts, Nurse Entry, User Management, etc.).
+ */
+export function isPlatformSuperadminUser(
+  u?: { is_superadmin?: boolean | null; role?: string | null; email?: string | null } | null
+): boolean {
+  if (!u) return false;
+  if (u.is_superadmin === true) return true;
+  if (String(u.role || '').trim().toLowerCase() === 'superadmin') return true;
+  if (String(u.email || '').trim().toLowerCase() === 'doctor@clinic.com') return true;
+  return false;
+}
+

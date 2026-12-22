@@ -611,27 +611,31 @@ useEffect(() => {
     return;
   }
   let cancelled = false;
-  // Only render the appointment booking QR on printed Rx once Appointments schedules are active in DB
+  const pathSlug = window.location.pathname.match(/^\/prescripto\/([^/]+)\//)?.[1];
+  const generateQrForSlug = (clinicSlug?: string | null) => {
+    const cleanSlug = String(clinicSlug || '').trim();
+    if (!cleanSlug || cancelled) {
+      if (!cancelled) setBookingQrUrl(null);
+      return;
+    }
+    const bookingLink = `${window.location.origin}/prescripto/${cleanSlug}/book`;
+    QRCode.toDataURL(bookingLink, { width: 140, margin: 1 })
+      .then((url) => { if (!cancelled) setBookingQrUrl(url); })
+      .catch(() => { if (!cancelled) setBookingQrUrl(null); });
+  };
+
+  if (pathSlug && pathSlug !== 'rx') {
+    generateQrForSlug(pathSlug);
+    return () => { cancelled = true; };
+  }
+
   (supabase as any)
-    .from('clinic_staff_schedules')
-    .select('id, clinics(slug)')
-    .eq('clinic_id', targetClinicId)
-    .eq('is_active', true)
-    .limit(1)
-    .then(({ data, error }: any) => {
-      if (cancelled || error || !data || data.length === 0) {
-        if (!cancelled) setBookingQrUrl(null);
-        return;
-      }
-      const clinicSlug = data[0]?.clinics?.slug || window.location.pathname.match(/^\/prescripto\/([^/]+)\//)?.[1];
-      if (!clinicSlug) {
-        if (!cancelled) setBookingQrUrl(null);
-        return;
-      }
-      const bookingLink = `${window.location.origin}/prescripto/${clinicSlug}/book`;
-      QRCode.toDataURL(bookingLink, { width: 120, margin: 1 })
-        .then((url) => { if (!cancelled) setBookingQrUrl(url); })
-        .catch(() => { if (!cancelled) setBookingQrUrl(null); });
+    .from('clinics')
+    .select('slug')
+    .eq('id', targetClinicId)
+    .maybeSingle()
+    .then(({ data }: any) => {
+      generateQrForSlug(data?.slug);
     })
     .catch(() => {
       if (!cancelled) setBookingQrUrl(null);
@@ -1252,31 +1256,37 @@ return (
             {hideBranding ? (
                 <div style={{ height: '22mm', flexShrink: 0, background: '#fff' }} />
             ) : (
-                <div style={{ background: '#fff', borderTop: '2px solid #0f172a', padding: '1em 2em', display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, position: 'relative' }}>
-                    {patientQrUrl && (
-                        <div style={{ position: 'absolute', left: '2em', top: '50%', transform: 'translateY(-50%)', textAlign: 'center' }}>
-                            <img src={patientQrUrl} alt="Patient QR" style={{ width: '3.2em', height: '3.2em', display: 'block', border: '1px solid #e2e8f0', borderRadius: '0.3em' }} />
-                            <div style={{ fontSize: '0.45em', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', marginTop: '0.15em' }}>Patient ID</div>
-                        </div>
-                    )}
-                    {bookingQrUrl && (
-                        <div style={{ position: 'absolute', right: '2em', top: '50%', transform: 'translateY(-50%)', textAlign: 'center' }}>
-                            <img src={bookingQrUrl} alt="Book Appointment QR" style={{ width: '3.2em', height: '3.2em', display: 'block', border: '1px solid #e2e8f0', borderRadius: '0.3em' }} />
-                            <div style={{ fontSize: '0.45em', fontWeight: 800, color: '#2563eb', textTransform: 'uppercase', marginTop: '0.15em' }}>Book Visit</div>
-                        </div>
-                    )}
+                <div style={{ background: '#fff', borderTop: '2px solid #0f172a', padding: '0.8em 1.8em', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1em', flexShrink: 0, position: 'relative' }}>
                     {doctorSignature && !isWritingMode && (
-                        <div style={{ position: 'absolute', right: '3.5em', bottom: '4.5em', textAlign: 'center' }}>
+                        <div style={{ position: 'absolute', right: '3.5em', bottom: '5.2em', textAlign: 'center' }}>
                             <img src={doctorSignature} alt="Signature" style={{ maxHeight: '10em', width: 'auto', marginBottom: '0.3em', mixBlendMode: 'multiply' }} />
                             <div style={{ fontSize: '0.75em', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Digital Signature</div>
                         </div>
                     )}
-                    <span style={{ color: '#475569', fontSize: '1em', fontWeight: 700, letterSpacing: '0.02em', textAlign: 'center' }}>
-                        அடுத்த முறை வரும்போது இந்த மருந்துச்சீட்டை கொண்டு வரவும்
-                    </span>
-                    <span style={{ color: '#94a3b8', fontSize: '0.6em', fontWeight: 600, letterSpacing: '0.2em', textTransform: 'uppercase', alignSelf: 'flex-end', marginTop: '0.3em' }}>
-                        Developed by Prescripto
-                    </span>
+                    <div style={{ minWidth: '3.8em', display: 'flex', justifyContent: 'flex-start', flexShrink: 0 }}>
+                        {patientQrUrl && (
+                            <div style={{ textAlign: 'center' }}>
+                                <img src={patientQrUrl} alt="Patient QR" style={{ width: '3.2em', height: '3.2em', display: 'block', margin: '0 auto', border: '1px solid #e2e8f0', borderRadius: '0.3em' }} />
+                                <div style={{ fontSize: '0.45em', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', marginTop: '0.15em' }}>Patient ID</div>
+                            </div>
+                        )}
+                    </div>
+                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', minWidth: 0 }}>
+                        <span style={{ color: '#475569', fontSize: '0.95em', fontWeight: 700, letterSpacing: '0.02em', textAlign: 'center' }}>
+                            அடுத்த முறை வரும்போது இந்த மருந்துச்சீட்டை கொண்டு வரவும்
+                        </span>
+                        <span style={{ color: '#94a3b8', fontSize: '0.58em', fontWeight: 600, letterSpacing: '0.2em', textTransform: 'uppercase', marginTop: '0.35em' }}>
+                            Developed by Prescripto
+                        </span>
+                    </div>
+                    <div style={{ minWidth: '3.8em', display: 'flex', justifyContent: 'flex-end', flexShrink: 0 }}>
+                        {bookingQrUrl && (
+                            <div style={{ textAlign: 'center' }}>
+                                <img src={bookingQrUrl} alt="Appointment QR" style={{ width: '3.2em', height: '3.2em', display: 'block', margin: '0 auto', border: '1px solid #e2e8f0', borderRadius: '0.3em' }} />
+                                <div style={{ fontSize: '0.45em', fontWeight: 800, color: '#2563eb', textTransform: 'uppercase', marginTop: '0.15em' }}>Appointment QR</div>
+                            </div>
+                        )}
+                    </div>
                 </div>
             )}
         </div>
