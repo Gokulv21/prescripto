@@ -1,0 +1,1 @@
+import{s as o,t as r}from"./startOfDay-BRYZsaos.js";function c(e,n){const t=o(e),a=o(n);return+t==+a}function d(e,n){const t=r(e),a=r(n),f=t.getFullYear()-a.getFullYear(),s=t.getMonth()-a.getMonth();return f*12+s}export{d,c as i};

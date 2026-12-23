@@ -1,0 +1,1 @@
+import{t as a}from"./startOfDay-BRYZsaos.js";import{c as e}from"./format-CsUvAe8c.js";function o(r,t){const s=a(r);return isNaN(t)?e(r,NaN):(t&&s.setDate(s.getDate()+t),s)}function c(r,t){return o(r,-t)}export{o as a,c as s};
