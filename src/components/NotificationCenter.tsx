@@ -212,7 +212,26 @@ export default function NotificationCenter() {
     } else if (perm === 'granted' && pushEnabled) {
       void subscribeBrowserToWebPush({ userId: user.id, clinicId: profile?.clinic_id || undefined });
     }
-  }, [user?.id, profile?.clinic_id, pushEnabled]);
+
+    // One-time Piko AI v1.6 release notification per user (never repeats)
+    const pikoNotifKey = `prescripto_piko_v16_release_notif_${user.id}`;
+    try {
+      if (localStorage.getItem(pikoNotifKey) !== 'true') {
+        localStorage.setItem(pikoNotifKey, 'true');
+        const targetUrl = slug ? `/prescripto/${slug}/about` : '/prescripto/';
+        void triggerNativePwaNotification({
+          title: '✨ New ぴこ AI Features Live!',
+          body: 'Surgery & treatment copilot, X-Ray/Lab Vision tables, realtime patient fetch & 7-day history are now live.',
+          tag: 'prescripto-piko-v16',
+          userId: user.id,
+          url: targetUrl,
+        });
+        toast.info('✨ New ぴこ AI Features Live!', {
+          description: 'Surgery & treatment copilot, X-Ray/Lab Vision tables & 7-day history are ready.',
+        });
+      }
+    } catch {}
+  }, [user?.id, profile?.clinic_id, pushEnabled, slug]);
 
   const fetchPendingRevisions = async () => {
     if ((!isOwner && !isSuper) || !clinicId) return;

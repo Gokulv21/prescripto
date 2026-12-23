@@ -7,6 +7,7 @@ import {
   LayoutGrid, Smartphone, Volume2, ShieldCheck, Mail, Palette, FileSignature, BrainCircuit, PlayCircle, BookOpen, Pill, Receipt, Tv, ArrowRight
 } from 'lucide-react';
 import ReleaseVideoModal from '@/components/ReleaseVideoModal';
+import pikoLogo from '@/assets/piko-logo.png';
 import { Button } from '@/components/ui/button';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import {
@@ -90,23 +91,24 @@ const problemSolutionFeatures: ProblemSolutionFeature[] = [
     id: 'piko-ai',
     icon: BrainCircuit,
     iconColor: 'text-indigo-600 dark:text-indigo-400',
-    iconBg: 'bg-indigo-500/15',
-    title: 'ぴこ AI (Piko AI) — Doctor Copilot & Business Intelligence',
-    tagline: 'Clinical dictionary for doctors + revenue & disease insights for owners',
+    iconBg: 'bg-white border border-slate-200/80 shadow-xs p-1',
+    title: 'ぴこ AI (Piko AI) — Doctor Copilot, Staff Assistant & Business Intelligence',
+    tagline: 'Surgery & treatment doubts, X-ray/lab analysis, realtime patient fetch & owner BI',
     problem:
-      'Doctors waste consultation time flipping through textbooks or websites for clinical doubts, while clinic owners lack instant answers on period revenue, disease trends, and specific patient records.',
+      'Doctors waste consultation time checking textbooks for surgery steps, treatment protocols, or lab interpretations, while clinic staff and owners struggle to pull realtime patient records, disease trends, or revenue summaries quickly.',
     solution:
-      'ぴこ AI acts as both a point-of-care medical dictionary for doctors (dosing, interactions, rare/unique diseases) and a business & patient intelligence assistant for owners (revenue by period, top diseases, and instant patient record lookup) in English, Tamil, or Tanglish.',
+      'ぴこ AI works as a Doctor’s Clinical Copilot (clarifying surgery doubts, treatment plans, dosing, and analyzing uploaded/captured X-rays & lab reports in clean comparison tables), a Staff Assistant (fetching realtime patient visits & vitals by name/ID), and an Owner Business Analyst — with 7-day cross-device history, Pin, Archive, Delete & Full-Screen view.',
     highlights: [
-      'Doctor Copilot: medical dictionary, dosing & rare disease guidance',
-      'Owner BI: track clinic earnings (today, 7d, month) & pending dues',
-      'Disease trends & instant patient history/vitals retrieval',
+      'Doctor Copilot: surgery doubts, treatment protocols & dosing',
+      'X-Ray & Lab Vision: upload or camera capture with tabular analysis',
+      'Staff Assistant: realtime patient data, visits & vitals lookup',
+      '7-Day History: cross-device sync, Pin, Archive, Delete & Full Screen',
     ],
     examples: [
+      '"Post-op laparoscopic cholecystectomy discharge protocol?"',
+      '"Upload CBC / LFT report → tabular High/Low breakdown"',
+      '"Baby Sarvesh id 2605166 avangaloda visit & reason sollu"',
       '"How much did our clinic earn this week & month?"',
-      '"What are the top diseases seen this month?"',
-      '"Amoxicillin-Clavulanate pediatric dose per kg?"',
-      '"Show patient Ram\'s last visit & vitals"',
     ],
   },
   {
@@ -432,7 +434,11 @@ export default function About() {
                   <AccordionTrigger className="w-full min-w-0 px-4 sm:px-5 py-3.5 sm:py-4 gap-3 hover:no-underline hover:bg-muted/30 transition-colors [&>svg]:shrink-0">
                     <div className="flex flex-1 items-center gap-3 sm:gap-3.5 text-left min-w-0">
                       <div className={cn('w-10 h-10 rounded-2xl flex items-center justify-center shrink-0', feat.iconBg)}>
-                        <Icon className={cn('w-5 h-5', feat.iconColor)} />
+                        {feat.id === 'piko-ai' ? (
+                          <img src={pikoLogo} alt="ぴこ AI" className="w-full h-full object-contain" />
+                        ) : (
+                          <Icon className={cn('w-5 h-5', feat.iconColor)} />
+                        )}
                       </div>
                       <div className="flex-1 min-w-0 space-y-0.5">
                         <p className="text-[13px] sm:text-base font-black text-foreground leading-snug break-words">
@@ -628,29 +634,40 @@ export default function About() {
         <DialogContent className="max-w-2xl max-h-[88dvh] overflow-y-auto rounded-3xl p-5 sm:p-7">
           <DialogHeader className="space-y-2 text-left">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-600 to-sky-500 text-white flex items-center justify-center shadow-md shrink-0">
-                <BrainCircuit className="w-6 h-6" />
+              <div className="w-12 h-12 rounded-2xl bg-white border border-slate-200/80 flex items-center justify-center shadow-sm p-1.5 shrink-0">
+                <img src={pikoLogo} alt="ぴこ AI" className="w-full h-full object-contain" />
               </div>
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <DialogTitle className="text-lg sm:text-xl font-black text-foreground">
-                    ぴこ AI (Piko AI) — Doctor Copilot &amp; Owner Business Intelligence
+                    ぴこ AI (Piko AI) — Doctor Copilot, Staff Assistant &amp; Owner BI
                   </DialogTitle>
                   <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider">
                     Pro Hospital
                   </span>
                 </div>
                 <DialogDescription className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                  Clinical Dictionary for Doctors · Revenue, Disease Trends &amp; Patient Lookup for Owners
+                  Surgery &amp; Treatment Copilot · X-Ray/Lab Vision · Realtime Staff Patient Lookup · Owner BI
                 </DialogDescription>
               </div>
             </div>
           </DialogHeader>
 
           <div className="space-y-4 pt-2">
-            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed font-medium">
-              For <strong className="text-foreground">Doctors</strong>, ぴこ AI replaces heavy MBBS/MD textbooks (like <strong className="text-foreground">Harrison&apos;s</strong>, <strong className="text-foreground">KD Tripathi</strong>, or <strong className="text-foreground">Nelson</strong>), scattered medical websites, and external AI tabs with an instant point-of-care medical dictionary for dosing, interactions, and rare or unique diseases. For <strong className="text-foreground">Clinic Owners</strong>, it acts as a live business &amp; operations analyst — tracking period revenue, pending dues, clinic disease trends, and specific patient records on demand.
-            </p>
+            <div className="space-y-2.5 text-xs sm:text-sm text-muted-foreground leading-relaxed font-medium">
+              <p>
+                <strong className="text-foreground">1. For Doctors (Clinical &amp; Surgery Copilot):</strong> ぴこ AI replaces heavy MBBS/MD textbooks (like <strong className="text-foreground">Harrison&apos;s</strong>, <strong className="text-foreground">KD Tripathi</strong>, or <strong className="text-foreground">Nelson</strong>), scattered websites, and external AI tabs — clarifying everything from <strong className="text-foreground">surgery doubts &amp; operative steps</strong> to <strong className="text-foreground">treatment protocols, drug dosing, interactions, and rare diseases</strong> at the point of care.
+              </p>
+              <p>
+                <strong className="text-foreground">2. X-Ray, Lab Report &amp; Prescription Vision:</strong> Upload an image or capture directly with your camera to get structured <strong className="text-foreground">High (↑) / Low (↓) comparison tables</strong> for lab reports (CBC, LFT, RFT, Lipid) and systematic clinical observations for X-rays &amp; ECGs.
+              </p>
+              <p>
+                <strong className="text-foreground">3. For Clinic Staff (Realtime Patient Assistant):</strong> Staff can ask in natural English, Tamil, or Tanglish to instantly fetch any patient&apos;s <strong className="text-foreground">realtime visit history, vitals, and diagnosis</strong> by name, phone, or Registration ID.
+              </p>
+              <p>
+                <strong className="text-foreground">4. For Clinic Owners (Business &amp; Disease Intelligence):</strong> Track live revenue (today, 7-day, monthly), pending dues, and top diagnosed diseases across your clinic — backed by <strong className="text-foreground">7-day cross-device history, Pin, Archive, Delete &amp; Full-Screen mode</strong>.
+              </p>
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="rounded-2xl border border-indigo-200/60 dark:border-indigo-800/40 bg-indigo-50/50 dark:bg-indigo-950/20 p-4 flex items-start gap-3">
@@ -660,7 +677,7 @@ export default function About() {
                 <div className="space-y-1">
                   <h3 className="text-xs font-black text-foreground">Doctor Copilot &amp; Medical Dictionary</h3>
                   <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    Clarify rare or unique diseases, differential diagnoses, drug mechanisms, pediatric/renal dosing, and pregnancy safety in seconds.
+                    Clarify surgical steps, treatment plans, rare or unique diseases, differential diagnoses, pediatric/renal dosing, and pregnancy safety in seconds.
                   </p>
                 </div>
               </div>
@@ -682,9 +699,9 @@ export default function About() {
                   <Activity className="w-4 h-4" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-xs font-black text-foreground">Disease Trends &amp; Patient Data Fetch</h3>
+                  <h3 className="text-xs font-black text-foreground">Staff Assistant, Disease Trends &amp; Vision</h3>
                   <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    See which diseases are trending in your clinic this month and pull any specific patient&apos;s vitals, visits, and prescriptions instantly.
+                    Pull realtime patient records, vitals &amp; visits, check monthly disease trends, or upload/capture X-rays &amp; lab reports for tabular analysis.
                   </p>
                 </div>
               </div>
@@ -694,9 +711,9 @@ export default function About() {
                   <Zap className="w-4 h-4" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-xs font-black text-foreground">Queue, Triage &amp; Multilingual Chat</h3>
+                  <h3 className="text-xs font-black text-foreground">Queue, 7-Day History &amp; Multilingual Chat</h3>
                   <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    Check live waiting room status or ask clinical &amp; business questions naturally in English, Tamil, or Tanglish.
+                    Check live waiting room status, pin or archive 7-day cross-device chats, expand full screen, and chat in English, Tamil, or Tanglish.
                   </p>
                 </div>
               </div>

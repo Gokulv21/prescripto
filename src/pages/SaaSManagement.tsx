@@ -1,6 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CreditCard, Activity, ShieldAlert, Wrench, Shield, Clock, User, Fingerprint, Bot, Search, MessageSquare } from "lucide-react";
+import pikoLogo from "@/assets/piko-logo.png";
+import { CreditCard, Activity, ShieldAlert, Wrench, Shield, Clock, User, Fingerprint, Search, MessageSquare } from "lucide-react";
 import PageBanner from "@/components/PageBanner";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -106,7 +107,7 @@ export default function SaaSManagement() {
                  <Activity className="w-4 h-4" /> Usage Limits
                </TabsTrigger>
                <TabsTrigger value="piko" className="flex-1 py-3 text-xs md:text-sm font-bold gap-2 data-[state=active]:bg-emerald-500/10 data-[state=active]:text-emerald-600 rounded-xl">
-                 <Bot className="w-4 h-4" /> ぴこ AI Searches
+                 <img src={pikoLogo} alt="ぴこ AI" className="w-4 h-4 object-contain" /> ぴこ AI Searches
                </TabsTrigger>
                <TabsTrigger value="audit" className="flex-1 py-3 text-xs md:text-sm font-bold gap-2 data-[state=active]:bg-amber-500/10 data-[state=active]:text-amber-600 rounded-xl">
                  <ShieldAlert className="w-4 h-4" /> Audit Logs
@@ -224,7 +225,7 @@ export default function SaaSManagement() {
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div>
                                 <CardTitle className="text-xl font-black flex items-center gap-2">
-                                    <Bot className="w-5 h-5 text-emerald-500" /> ぴこ AI Search History
+                                    <img src={pikoLogo} alt="ぴこ AI" className="w-6 h-6 object-contain" /> ぴこ AI Search History
                                 </CardTitle>
                                 <CardDescription className="font-semibold text-xs mt-1">
                                     Real-time audit of questions, clinical searches, and queries asked by clinic doctors and staff.
@@ -288,7 +289,7 @@ export default function SaaSManagement() {
                                 ) : (
                                     <TableRow>
                                         <TableCell colSpan={4} className="h-28 text-center font-medium text-muted-foreground">
-                                            <Bot className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
+                                            <img src={pikoLogo} alt="ぴこ AI" className="w-9 h-9 object-contain mx-auto mb-2 opacity-60" />
                                             {pikoSearchTerm ? "No queries matched your search filter." : "No queries recorded yet. As users interact with ぴこ AI, their questions will show here live."}
                                         </TableCell>
                                     </TableRow>

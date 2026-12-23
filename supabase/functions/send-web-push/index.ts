@@ -41,15 +41,20 @@ Deno.serve(async (req) => {
       })
     }
 
-    const callerClient = createClient(supabaseUrl, anonKey, {
-      global: { headers: { Authorization: authHeader } },
-    })
-    const { data: { user }, error: authErr } = await callerClient.auth.getUser()
-    if (authErr || !user) {
-      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-        status: 401,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim()
+    const isServiceRole = token === serviceRoleKey
+
+    if (!isServiceRole) {
+      const callerClient = createClient(supabaseUrl, anonKey, {
+        global: { headers: { Authorization: authHeader } },
       })
+      const { data: { user }, error: authErr } = await callerClient.auth.getUser()
+      if (authErr || !user) {
+        return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+          status: 401,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        })
+      }
     }
 
     const body = await req.json()

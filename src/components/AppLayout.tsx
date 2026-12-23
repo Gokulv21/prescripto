@@ -149,7 +149,11 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
     const isTargetDashboard = targetPath === '/' || fullPath === dashboardPath || fullPath.endsWith('/dashboard');
 
     if (isTargetDashboard) {
-      navigate(dashboardPath, { replace: isSittingOnModalEntry });
+      if (!isCurrentlyDashboard && !isSittingOnModalEntry && window.history.length > 1) {
+        window.history.back();
+      } else {
+        navigate(dashboardPath, { replace: true });
+      }
     } else {
       if (!isCurrentlyDashboard || isSittingOnModalEntry) {
         navigate(fullPath, { replace: true });
@@ -544,7 +548,15 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
               </div>
             </div>
           )}
-          {children}
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+            style={{ willChange: 'transform, opacity' }}
+          >
+            {children}
+          </motion.div>
         </div>
       </main>
 

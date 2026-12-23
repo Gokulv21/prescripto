@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
@@ -32,6 +32,7 @@ import {
   getAvailableDoctorsForTime,
   getAvailableSlotsForDoctor,
   getDayOfWeekFromDateStr,
+  isDoctorOnApprovedLeave,
 } from '@/lib/appointmentService';
 
 export default function PublicBooking() {
@@ -78,20 +79,35 @@ export default function PublicBooking() {
   const clinic = info?.found ? info.clinic : null;
   const schedules: ClinicStaffSchedule[] = info?.schedules || [];
   const bookedSlots: Array<{ doctor_id: string; slot_time: string }> = info?.booked_slots || [];
+  const approvedOverrides = info?.approved_overrides || [];
+
+  // Realtime sync: reflect shift toggles, approved leave/permission, and new bookings immediately
+  useEffect(() => {
+    if (!clinic?.id) return;
+    const ch = supabase
+      .channel(`public-booking-rt-${clinic.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments', filter: `clinic_id=eq.${clinic.id}` }, () => refetch())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'clinic_staff_schedules', filter: `clinic_id=eq.${clinic.id}` }, () => refetch())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'clinic_shift_change_requests', filter: `clinic_id=eq.${clinic.id}` }, () => refetch())
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [clinic?.id, refetch]);
 
   const dow = getDayOfWeekFromDateStr(selectedDate);
 
   const doctorsForDay = useMemo(() => {
     const map = new Map<string, { user_id: string; staff_name: string }>();
     schedules
-      .filter((s) => s.day_of_week === dow && s.is_active)
+      .filter((s) => s.day_of_week === dow && s.is_active && !isDoctorOnApprovedLeave(approvedOverrides, s.user_id, selectedDate))
       .forEach((s) => {
         if (!map.has(s.user_id)) {
           map.set(s.user_id, { user_id: s.user_id, staff_name: s.staff_name });
         }
       });
     return Array.from(map.values());
-  }, [schedules, dow]);
+  }, [schedules, dow, approvedOverrides, selectedDate]);
 
   const effectiveDoctorId =
     selectedDoctorId && doctorsForDay.some((d) => d.user_id === selectedDoctorId)
@@ -105,18 +121,19 @@ export default function PublicBooking() {
       bookedSlots,
       doctorId: effectiveDoctorId,
       dateStr: selectedDate,
+      approvedOverrides,
     });
-  }, [schedules, bookedSlots, effectiveDoctorId, selectedDate]);
+  }, [schedules, bookedSlots, effectiveDoctorId, selectedDate, approvedOverrides]);
 
   const allTimesForDay = useMemo(() => {
     const set = new Set<string>();
     schedules
-      .filter((s) => s.day_of_week === dow && s.is_active)
+      .filter((s) => s.day_of_week === dow && s.is_active && !isDoctorOnApprovedLeave(approvedOverrides, s.user_id, selectedDate))
       .forEach((s) => {
         generateTimeSlotsForSchedule(s).forEach((t) => set.add(t));
       });
     return Array.from(set).sort();
-  }, [schedules, dow]);
+  }, [schedules, dow, approvedOverrides, selectedDate]);
 
   const doctorsAtSelectedTime = useMemo(() => {
     if (!selectedTime) return [];
@@ -125,8 +142,9 @@ export default function PublicBooking() {
       bookedSlots,
       dateStr: selectedDate,
       targetTime: selectedTime,
+      approvedOverrides,
     });
-  }, [schedules, bookedSlots, selectedDate, selectedTime]);
+  }, [schedules, bookedSlots, selectedDate, selectedTime, approvedOverrides]);
 
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();

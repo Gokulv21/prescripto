@@ -4,10 +4,11 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { registerClient } from "@/lib/supabase-auth-admin";
+import pikoLogo from "@/assets/piko-logo.png";
 import {
   Building2, Plus, LogOut, ArrowRight, Loader2,
   ShieldCheck, User, Mail, Lock, Globe, Sparkles, Trash2,
-  ShieldX, History, AlertCircle, Bot, Search, RefreshCw, Clock, MessageSquare, Filter, Crown, RotateCcw
+  ShieldX, History, AlertCircle, Search, RefreshCw, Clock, MessageSquare, Filter, Crown, RotateCcw
 } from "lucide-react";
 import { HoldToDeleteButton } from "@/components/ui/HoldToDeleteButton";
 import { getSubscriptionSnapshot, SUBSCRIPTION_PLANS, type PaidPlanId } from "@/lib/subscriptionService";
@@ -647,7 +648,7 @@ export default function ClinicSelection() {
                 }}
                 className="h-14 px-6 rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white font-extrabold uppercase text-xs tracking-wider gap-2.5 shadow-xl hover:scale-105 transition-all active:scale-95 border-0"
               >
-                <Bot className="w-5 h-5 text-white" />
+                <img src={pikoLogo} alt="ぴこ AI" className="w-6 h-6 object-contain" />
                 <span>ぴこ AI Chat History</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/20 text-white font-black">
                   {pikoQueries.length}
@@ -813,8 +814,8 @@ export default function ClinicSelection() {
             className="p-4 rounded-2xl bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-blue-500/10 border border-purple-500/20 hover:border-purple-500/40 cursor-pointer transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm overflow-hidden"
           >
             <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-              <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-purple-600/30">
-                <Bot className="w-5 h-5" />
+              <div className="w-9 h-9 rounded-xl bg-white dark:bg-slate-900 border border-purple-500/20 flex items-center justify-center shrink-0 shadow-sm p-1">
+                <img src={pikoLogo} alt="ぴこ AI" className="w-full h-full object-contain" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
@@ -1179,8 +1180,8 @@ export default function ClinicSelection() {
           <DialogHeader className="p-5 sm:p-6 pb-4 border-b bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-blue-500/10">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pr-6">
               <div className="flex items-start sm:items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-purple-600 text-white flex items-center justify-center shadow-md shadow-purple-600/30 shrink-0">
-                  <Bot className="w-5 h-5" />
+                <div className="w-10 h-10 rounded-2xl bg-white dark:bg-slate-900 border border-purple-500/20 flex items-center justify-center shadow-sm shrink-0 p-1.5">
+                  <img src={pikoLogo} alt="ぴこ AI" className="w-full h-full object-contain" />
                 </div>
                 <div className="min-w-0">
                   <DialogTitle className="text-lg sm:text-xl font-black tracking-tight text-slate-900 dark:text-white leading-tight">
@@ -1275,8 +1276,8 @@ export default function ClinicSelection() {
               if (filtered.length === 0) {
                 return (
                   <div className="py-16 text-center space-y-3">
-                    <div className="w-12 h-12 rounded-2xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 mx-auto flex items-center justify-center">
-                      <Bot className="w-6 h-6" />
+                    <div className="w-12 h-12 rounded-2xl bg-purple-50 dark:bg-purple-950/40 mx-auto flex items-center justify-center p-2">
+                      <img src={pikoLogo} alt="ぴこ AI" className="w-full h-full object-contain" />
                     </div>
                     <div className="space-y-1">
                       <p className="text-sm font-bold text-slate-800 dark:text-slate-200">No ぴこ AI queries recorded</p>

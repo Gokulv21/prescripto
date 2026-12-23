@@ -1,10 +1,11 @@
 import { useAuth } from '@/lib/auth';
 import { useNavigate, useParams, useOutletContext, Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
+import pikoLogo from '@/assets/piko-logo.png';
 import {
   ClipboardPlus, Stethoscope, Printer, Users, Activity,
   ArrowUpRight, UserPlus, CheckCircle2, Tv, Sparkles, Clock, CalendarX,
-  Edit, Eye, Plus, ChevronRight, Loader2, CheckCircle, Bot, MessageSquare, RefreshCw, X
+  Edit, Eye, Plus, ChevronRight, Loader2, CheckCircle, MessageSquare, RefreshCw, X
 } from 'lucide-react';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { startOfDay, endOfDay, formatDistanceToNow } from 'date-fns';
@@ -807,8 +808,8 @@ export default function Dashboard() {
         <div className="space-y-3 pt-2">
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                <Bot className="w-4 h-4" />
+              <div className="w-8 h-8 rounded-xl bg-white dark:bg-slate-900 border border-emerald-500/20 flex items-center justify-center p-1 shadow-xs">
+                <img src={pikoLogo} alt="ぴこ AI" className="w-full h-full object-contain" />
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -882,7 +883,7 @@ export default function Dashboard() {
               </div>
             ) : (
               <div className="py-8 text-center px-4">
-                <Bot className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
+                <img src={pikoLogo} alt="ぴこ AI" className="w-9 h-9 object-contain mx-auto mb-2 opacity-60" />
                 <p className="text-xs font-bold text-foreground">No queries in the last 24 hours</p>
                 <p className="text-[11px] text-muted-foreground mt-0.5 max-w-sm mx-auto">
                   When doctors or staff search for patients or ask questions to ぴこ AI, their queries will appear here in real time for 24 hours.

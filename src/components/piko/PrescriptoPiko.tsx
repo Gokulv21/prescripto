@@ -1,18 +1,41 @@
 import React, { useState, useRef, useEffect } from 'react';
+import pikoLogo from '@/assets/piko-logo.png';
 import { 
-  Bot, 
   X, 
   Send, 
   Trash2, 
   ArrowRight,
   Lock,
   Sparkles,
-  CheckCircle2
+  CheckCircle2,
+  ImagePlus,
+  History,
+  Maximize2,
+  Minimize2,
+  Camera,
+  Upload,
+  Plus,
+  Pin,
+  Archive,
+  ArchiveRestore,
+  MoreVertical
 } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { toast } from 'sonner';
+import {
+  uploadPikoChatImage,
+  loadPikoChatHistory,
+  savePikoChatMessage,
+  updatePikoChatItemState,
+  deletePikoChatItem,
+  clearPikoChatHistory
+} from '@/lib/piko/pikoHistoryService';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
+import { useModalBackHandler } from '@/lib/backNavigation';
 import SubscriptionCheckoutModal from '@/components/SubscriptionCheckoutModal';
 import { Button } from '@/components/ui/button';
 import { 
@@ -29,15 +52,6 @@ interface PrescriptoPikoProps {
   clinic?: any;
   isUnlocked?: boolean;
 }
-
-const QUICK_PROMPTS = [
-  { label: 'Search Patient', prompt: 'Search patient ' },
-  { label: 'Forgot Password?', prompt: 'What to do if a staff forgot the password?' },
-  { label: 'Theme & Colors', prompt: 'How to change theme color and dark mode?' },
-  { label: 'Print Guide', prompt: 'How to print a prescription from print queue?' },
-  { label: 'TV Display Chime', prompt: 'How does TV display token chime work?' },
-  { label: 'Register Patient', prompt: 'How to register a new patient?' },
-];
 
 const STORAGE_SESSION_KEY = 'prescripto_piko_active_session';
 const STORAGE_OPEN_KEY = 'prescripto_piko_active_open';
@@ -110,11 +124,126 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
 
   const [inputValue, setInputValue] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [pendingImage, setPendingImage] = useState<{ file: File; previewUrl: string } | null>(null);
+  const [historyItems, setHistoryItems] = useState<PikoMessage[]>([]);
+  const [historyFilter, setHistoryFilter] = useState<'active' | 'archived'>('active');
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [isFullScreen, setIsFullScreen] = useState(false);
+  const [photoMenuOpen, setPhotoMenuOpen] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const photoMenuRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
   const activeClinicId = clinicId || profile?.clinic_id;
+
+  // Mobile/Browser Back button closes Piko overlays one-by-one (History -> FullScreen -> Piko)
+  useModalBackHandler(isOpen, () => setIsOpen(false));
+  useModalBackHandler(isOpen && isFullScreen, () => setIsFullScreen(false));
+  useModalBackHandler(isOpen && showHistory, () => setShowHistory(false));
+
+  // Close photo menu or 3-dot chat menu when clicking outside
+  useEffect(() => {
+    if (!photoMenuOpen && !openMenuId) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (photoMenuOpen && photoMenuRef.current && !photoMenuRef.current.contains(e.target as Node)) {
+        setPhotoMenuOpen(false);
+      }
+      if (openMenuId && !(e.target as HTMLElement)?.closest('[data-piko-chat-menu]')) {
+        setOpenMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [photoMenuOpen, openMenuId]);
+
+  // Start/stop camera stream when Capture Photo modal opens/closes (prompts OS permission first time)
+  useEffect(() => {
+    if (!cameraOpen) {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+      return;
+    }
+
+    let cancelled = false;
+    setCameraError(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Camera access is not supported on this browser.');
+      return;
+    }
+
+    navigator.mediaDevices
+      .getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+      .then((stream) => {
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setCameraError(err?.message || 'Camera permission denied. Please allow camera access in browser settings.');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+    };
+  }, [cameraOpen]);
+
+  const handleCapturePhoto = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        const file = new File([blob], `piko-capture-${Date.now()}.jpg`, { type: 'image/jpeg' });
+        if (pendingImage) URL.revokeObjectURL(pendingImage.previewUrl);
+        setPendingImage({ file, previewUrl: URL.createObjectURL(file) });
+        setCameraOpen(false);
+      },
+      'image/jpeg',
+      0.9
+    );
+  };
+
+  // Load 7-day cross-device Piko chat history from Supabase (and auto-purge >7d rows & storage images)
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    loadPikoChatHistory(user.id, activeClinicId).then((rows) => {
+      if (cancelled || !rows) return;
+      setHistoryItems(rows);
+      if (rows.length > 0) {
+        setMessages([initialGreeting, ...rows]);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, activeClinicId]);
 
   // Persist session to sessionStorage across in-app navigation
   useEffect(() => {
@@ -141,33 +270,75 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
   }, [isOpen, messages]);
 
   const handleSendMessage = async (textToSend?: string) => {
-    const text = (textToSend || inputValue).trim();
-    if (!text || isTyping) return;
+    const rawText = (textToSend || inputValue).trim();
+    const attached = pendingImage;
+    if ((!rawText && !attached) || isTyping) return;
 
-    const userMsg: PikoMessage = {
-      id: `usr-${Date.now()}`,
-      sender: 'user',
-      text,
-      timestamp: new Date()
-    };
+    const text = rawText || 'Please analyze this clinical image.';
+    let uploadedImageUrl: string | undefined;
+    let uploadedImagePath: string | undefined;
+    let imageBase64: string | undefined;
+    let imageMimeType: string | undefined;
 
-    setMessages(prev => [...prev, userMsg]);
     setInputValue('');
+    setPendingImage(null);
     setIsTyping(true);
 
     try {
-      const response = await sendPikoMessage(
+      if (attached && user?.id) {
+        try {
+          const uploaded = await uploadPikoChatImage(attached.file, user.id, activeClinicId);
+          uploadedImageUrl = uploaded.imageUrl;
+          uploadedImagePath = uploaded.imagePath;
+          imageBase64 = uploaded.base64;
+          imageMimeType = uploaded.mimeType;
+        } catch (upErr: any) {
+          toast.error(upErr?.message || 'Image upload failed');
+          setIsTyping(false);
+          return;
+        } finally {
+          URL.revokeObjectURL(attached.previewUrl);
+        }
+      }
+
+      const msgUuid =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `usr-${Date.now()}`;
+      const userMsg: PikoMessage = {
+        id: msgUuid,
+        sender: 'user',
+        text,
+        timestamp: new Date(),
+        imageUrl: uploadedImageUrl,
+        imagePath: uploadedImagePath,
+      };
+
+      setMessages(prev => [...prev, userMsg]);
+      setHistoryItems(prev => [...prev, userMsg]);
+      void savePikoChatMessage({ userId: user?.id, clinicId: activeClinicId, message: userMsg });
+
+      const rawResponse = await sendPikoMessage(
         text,
         {
           clinicId: activeClinicId,
           slug,
           userRole: profile?.role || roles[0],
-          doctorName: profile?.full_name
+          doctorName: profile?.full_name,
+          imageBase64,
+          imageMimeType,
         },
         messages
       );
+      const responseUuid =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : rawResponse.id;
+      const response: PikoMessage = { ...rawResponse, id: responseUuid };
 
       setMessages(prev => [...prev, response]);
+      setHistoryItems(prev => [...prev, response]);
+      void savePikoChatMessage({ userId: user?.id, clinicId: activeClinicId, message: response });
     } catch (err) {
       console.error('[ぴこ AI UI] Error sending query:', err);
       setMessages(prev => [
@@ -189,6 +360,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
     try {
       const response = await selectPatientProfile(patientId, activeClinicId, slug);
       setMessages(prev => [...prev, response]);
+      void savePikoChatMessage({ userId: user?.id, clinicId: activeClinicId, message: response });
     } catch (err) {
       console.error('[ぴこ AI UI] Error selecting patient:', err);
     } finally {
@@ -206,49 +378,62 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
       }
     ];
     setMessages(freshInit);
+    setHistoryItems([]);
+    void clearPikoChatHistory(user?.id, activeClinicId);
     try {
       sessionStorage.removeItem(STORAGE_SESSION_KEY);
     } catch {}
   };
 
   return (
-    <>
+    <TooltipProvider delayDuration={150}>
       {/* Floating Action Button (FAB) - Clean ぴこ AI by Zevox with generous edge margin */}
       <div className="fixed bottom-24 right-6 sm:right-10 md:bottom-8 md:right-16 lg:right-24 xl:right-28 z-40 select-none">
         <motion.button
-          whileHover={{ scale: 1.04 }}
+          whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.96 }}
           onClick={() => setIsOpen(prev => !prev)}
           aria-label="Open ぴこ AI by Zevox"
-          className="relative group flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xl border border-slate-700/50 dark:border-slate-200/50 backdrop-blur-xl"
+          className="relative group flex items-center gap-2.5 pl-2 pr-3.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white shadow-xl border border-slate-200/90 dark:border-slate-700/80 backdrop-blur-xl ring-1 ring-slate-900/5 dark:ring-white/10"
         >
-          <div className="relative flex items-center justify-center">
-            <Bot className="w-4 h-4" />
+          <div className="relative w-7 h-7 rounded-xl bg-white flex items-center justify-center shadow-xs border border-slate-100 p-0.5 shrink-0">
+            <img src={pikoLogo} alt="ぴこ AI" className="w-full h-full object-contain" />
           </div>
-          <span className="text-xs font-bold tracking-tight">
+          <span className="text-xs font-extrabold tracking-tight">
             ぴこ AI
           </span>
           {!isUnlocked && (
-            <Lock className="w-3 h-3 text-amber-400 shrink-0" />
+            <Lock className="w-3 h-3 text-amber-500 shrink-0" />
           )}
         </motion.button>
       </div>
 
-      {/* Slide-out Window with generous breathing room from right edge */}
+      {/* Slide-out Window with smooth 60fps expand/collapse */}
       <AnimatePresence>
         {isOpen && (
           <motion.div
+            layout
             initial={{ opacity: 0, scale: 0.94, y: 24 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 24 }}
-            transition={{ type: 'spring', damping: 28, stiffness: 340 }}
-            className="fixed bottom-24 right-6 sm:right-10 md:right-16 lg:right-24 xl:right-28 md:bottom-22 z-50 w-[calc(100vw-3rem)] sm:w-[395px] max-w-[420px] h-[580px] max-h-[80vh] flex flex-col rounded-3xl bg-white/98 dark:bg-slate-950/98 backdrop-blur-2xl border border-slate-200/90 dark:border-slate-800/90 shadow-2xl ring-1 ring-slate-900/5 dark:ring-white/10 overflow-hidden font-sans"
+            transition={{
+              layout: { duration: 0.26, ease: [0.22, 1, 0.36, 1] },
+              opacity: { duration: 0.18 },
+              scale: { duration: 0.22, ease: [0.22, 1, 0.36, 1] },
+              y: { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+            }}
+            style={{ willChange: 'transform, opacity, width, height' }}
+            className={
+              isFullScreen
+                ? "fixed inset-0 md:inset-6 z-[70] md:max-w-6xl md:mx-auto flex flex-col rounded-none md:rounded-3xl bg-white/98 dark:bg-slate-950/98 backdrop-blur-2xl border-0 md:border border-slate-200/90 dark:border-slate-800/90 shadow-2xl ring-1 ring-slate-900/5 dark:ring-white/10 overflow-hidden font-sans"
+                : "fixed bottom-24 right-4 sm:right-10 md:right-16 lg:right-24 xl:right-28 md:bottom-22 z-50 w-[calc(100vw-2rem)] sm:w-[395px] max-w-[420px] h-[580px] max-h-[80vh] flex flex-col rounded-3xl bg-white/98 dark:bg-slate-950/98 backdrop-blur-2xl border border-slate-200/90 dark:border-slate-800/90 shadow-2xl ring-1 ring-slate-900/5 dark:ring-white/10 overflow-hidden font-sans"
+            }
           >
             {/* Header: Clean ぴこ AI by Zevox Branding */}
             <div className="px-4 py-3 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 flex items-center justify-center font-bold">
-                  <Bot className="w-4 h-4" />
+                <div className="w-8 h-8 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center overflow-hidden p-1 shadow-xs">
+                  <img src={pikoLogo} alt="ぴこ AI" className="w-full h-full object-contain" />
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5">
@@ -265,24 +450,72 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                 </div>
               </div>
 
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
                 {isUnlocked && (
-                  <button
-                    onClick={handleClearChat}
-                    title="Clear Chat History"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          onClick={() => setShowHistory((v) => !v)}
+                          className={`p-1.5 rounded-xl border transition-all active:scale-95 ${
+                            showHistory
+                              ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                              : 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-200/70 dark:border-blue-800/50 hover:bg-blue-100 dark:hover:bg-blue-900/50'
+                          }`}
+                        >
+                          <History className="w-3.5 h-3.5" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom" className="text-[10px] font-bold">7-Day History</TooltipContent>
+                    </Tooltip>
+
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          onClick={handleClearChat}
+                          className="p-1.5 rounded-xl border bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200/70 dark:border-rose-800/50 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-all active:scale-95"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom" className="text-[10px] font-bold">Clear All Chats</TooltipContent>
+                    </Tooltip>
+                  </>
                 )}
 
-                <button
-                  onClick={() => setIsOpen(false)}
-                  title="Close ぴこ AI"
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={() => setIsFullScreen((v) => !v)}
+                      className={`p-1.5 rounded-xl border transition-all active:scale-95 ${
+                        isFullScreen
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                          : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200/70 dark:border-emerald-800/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                      }`}
+                    >
+                      {isFullScreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" className="text-[10px] font-bold">
+                    {isFullScreen ? 'Exit Full Screen' : 'Expand Full Screen'}
+                  </TooltipContent>
+                </Tooltip>
+
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={() => setIsOpen(false)}
+                      className="p-1.5 rounded-xl border bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all active:scale-95"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" className="text-[10px] font-bold">Close</TooltipContent>
+                </Tooltip>
               </div>
             </div>
 
@@ -328,32 +561,240 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                 </Button>
               </div>
             ) : (
-            <>
-            {/* Quick Prompt Suggestions - Scrollbar fully hidden */}
-            <div className="px-3 py-2 border-b border-slate-200/50 dark:border-slate-800/50 bg-slate-50/50 dark:bg-slate-950/40 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] flex items-center gap-1.5 shrink-0">
-              {QUICK_PROMPTS.map((qp, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => {
-                    if (qp.prompt.endsWith(' ')) {
-                      setInputValue(qp.prompt);
-                      inputRef.current?.focus();
-                    } else {
-                      handleSendMessage(qp.prompt);
-                    }
-                  }}
-                  className="text-[10px] font-semibold px-2.5 py-1 rounded-xl whitespace-nowrap bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700/70 hover:border-slate-400 dark:hover:border-slate-500 transition-all active:scale-95 shrink-0"
-                >
-                  {qp.label}
-                </button>
-              ))}
-            </div>
+            <div className="flex-1 flex min-h-0 relative overflow-hidden">
+              {/* Click-outside backdrop when History Sidebar is open (overlay on compact & mobile fullscreen) */}
+              <AnimatePresence>
+                {showHistory && (
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.18, ease: 'easeOut' }}
+                    onClick={() => setShowHistory(false)}
+                    className={`${isFullScreen ? 'md:hidden' : ''} absolute inset-0 z-10 bg-slate-900/20 backdrop-blur-[1px]`}
+                  />
+                )}
+              </AnimatePresence>
+
+              {/* 7-Day Chat History Sidebar (Smooth 60fps GPU slide animation; overlay on mobile even in Full Screen) */}
+              <AnimatePresence initial={false}>
+                {showHistory && (
+                  <motion.div
+                    initial={{ x: -260, opacity: 0 }}
+                    animate={{ x: 0, opacity: 1 }}
+                    exit={{ x: -260, opacity: 0 }}
+                    transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                    style={{ willChange: 'transform, opacity' }}
+                    className={`${isFullScreen ? 'absolute md:relative inset-y-0 left-0 z-20 w-72 max-w-[82vw] md:w-64 shadow-2xl md:shadow-none' : 'absolute inset-y-0 left-0 z-20 w-64 shadow-2xl'} bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-r border-slate-200/80 dark:border-slate-800/80 flex flex-col shrink-0`}
+                  >
+                    <div className="px-3 py-2.5 border-b border-slate-200/70 dark:border-slate-800/70 flex items-center justify-between">
+                      <div>
+                        <p className="text-[11px] font-black text-slate-900 dark:text-white">7-Day History</p>
+                        <p className="text-[9px] text-slate-500">Auto-clears after 7 days</p>
+                      </div>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMessages([initialGreeting]);
+                              if (!isFullScreen) setShowHistory(false);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold shadow-xs transition-all active:scale-95"
+                          >
+                            <Plus className="w-3 h-3" /> New
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom" className="text-[10px] font-bold">Start New Chat</TooltipContent>
+                      </Tooltip>
+                    </div>
+                    {/* Active / Archived Filter Tabs */}
+                    <div className="px-2.5 pt-2 pb-1 flex items-center gap-1 border-b border-slate-200/50 dark:border-slate-800/50">
+                      <button
+                        type="button"
+                        onClick={() => setHistoryFilter('active')}
+                        className={`flex-1 py-1 rounded-lg text-[10px] font-bold transition-colors ${
+                          historyFilter === 'active'
+                            ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                            : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        Chats ({historyItems.filter((m) => m.sender === 'user' && !m.isArchived).length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setHistoryFilter('archived')}
+                        className={`flex-1 py-1 rounded-lg text-[10px] font-bold transition-colors ${
+                          historyFilter === 'archived'
+                            ? 'bg-indigo-600 text-white'
+                            : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        Archived ({historyItems.filter((m) => m.sender === 'user' && m.isArchived).length})
+                      </button>
+                    </div>
+                    <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+                      {(() => {
+                        const filteredHistory = historyItems
+                          .filter((m) => m.sender === 'user' && (historyFilter === 'archived' ? Boolean(m.isArchived) : !m.isArchived))
+                          .slice()
+                          .sort((a, b) => {
+                            if (Boolean(b.isPinned) !== Boolean(a.isPinned)) {
+                              return b.isPinned ? 1 : -1;
+                            }
+                            return b.timestamp.getTime() - a.timestamp.getTime();
+                          });
+
+                        if (filteredHistory.length === 0) {
+                          return (
+                            <p className="text-[11px] text-slate-400 text-center py-6 px-2">
+                              {historyFilter === 'archived' ? 'No archived chats.' : 'No past searches in the last 7 days yet.'}
+                            </p>
+                          );
+                        }
+
+                        return filteredHistory.map((m) => {
+                          const isMenuOpen = openMenuId === m.id;
+                          return (
+                          <div
+                            key={m.id}
+                            className={`relative group rounded-xl p-2 transition-colors border ${
+                              m.isPinned
+                                ? 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-200/80 dark:border-amber-800/40'
+                                : 'border-transparent hover:bg-blue-50/70 dark:hover:bg-slate-800/70 hover:border-blue-200/70 dark:hover:border-slate-700'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const alreadyInView = messages.some((cur) => cur.id === m.id);
+                                  if (!alreadyInView && historyItems.length > 0) {
+                                    setMessages([initialGreeting, ...historyItems]);
+                                  }
+                                  setTimeout(() => {
+                                    document.getElementById(`piko-msg-${m.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                  }, 80);
+                                  if (!isFullScreen) setShowHistory(false);
+                                }}
+                                className="flex-1 text-left min-w-0"
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 truncate flex items-center gap-1">
+                                    {m.isPinned && <Pin className="w-2.5 h-2.5 text-amber-500 shrink-0" />}
+                                    {m.text}
+                                  </span>
+                                  {m.imageUrl && <ImagePlus className="w-3 h-3 text-blue-500 shrink-0" />}
+                                </div>
+                                <span className="text-[9px] text-slate-400">
+                                  {m.timestamp.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} · {m.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                              </button>
+
+                              {/* 3-Dots Action Menu */}
+                              <div data-piko-chat-menu className="relative shrink-0">
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setOpenMenuId((cur) => (cur === m.id ? null : m.id));
+                                      }}
+                                      className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors"
+                                    >
+                                      <MoreVertical className="w-3.5 h-3.5" />
+                                    </button>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="bottom" className="text-[10px] font-bold">Options</TooltipContent>
+                                </Tooltip>
+
+                                <AnimatePresence>
+                                  {isMenuOpen && (
+                                    <motion.div
+                                      initial={{ opacity: 0, scale: 0.92, y: -4 }}
+                                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                                      exit={{ opacity: 0, scale: 0.92, y: -4 }}
+                                      transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                                      style={{ willChange: 'transform, opacity' }}
+                                      className="absolute right-0 top-7 z-30 w-36 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-1 space-y-0.5"
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const nextPinned = !m.isPinned;
+                                          setOpenMenuId(null);
+                                          setHistoryItems((prev) =>
+                                            prev.map((it) => (it.id === m.id ? { ...it, isPinned: nextPinned } : it))
+                                          );
+                                          void updatePikoChatItemState(m.id, user?.id, { is_pinned: nextPinned });
+                                          toast.success(nextPinned ? 'Chat pinned' : 'Chat unpinned');
+                                        }}
+                                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors"
+                                      >
+                                        <Pin className="w-3 h-3" />
+                                        {m.isPinned ? 'Unpin' : 'Pin'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const nextArchived = !m.isArchived;
+                                          setOpenMenuId(null);
+                                          setHistoryItems((prev) =>
+                                            prev.map((it) => (it.id === m.id ? { ...it, isArchived: nextArchived } : it))
+                                          );
+                                          void updatePikoChatItemState(m.id, user?.id, { is_archived: nextArchived });
+                                          toast.success(nextArchived ? 'Chat archived' : 'Unarchived');
+                                        }}
+                                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"
+                                      >
+                                        {m.isArchived ? <ArchiveRestore className="w-3 h-3" /> : <Archive className="w-3 h-3" />}
+                                        {m.isArchived ? 'Unarchive' : 'Archive'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenMenuId(null);
+                                          // Delete user message AND its paired assistant reply completely from Supabase
+                                          const idx = historyItems.findIndex((it) => it.id === m.id);
+                                          const nextItem = idx >= 0 ? historyItems[idx + 1] : undefined;
+                                          const pairedAssistant = nextItem && nextItem.sender === 'assistant' ? nextItem : undefined;
+                                          const idsToRemove = new Set([m.id, ...(pairedAssistant ? [pairedAssistant.id] : [])]);
+                                          setHistoryItems((prev) => prev.filter((it) => !idsToRemove.has(it.id)));
+                                          setMessages((prev) => prev.filter((it) => !idsToRemove.has(it.id)));
+                                          void deletePikoChatItem(m.id, user?.id, m.imagePath);
+                                          if (pairedAssistant) {
+                                            void deletePikoChatItem(pairedAssistant.id, user?.id, pairedAssistant.imagePath);
+                                          }
+                                          toast.success('Chat deleted permanently');
+                                        }}
+                                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                        Delete
+                                      </button>
+                                    </motion.div>
+                                  )}
+                                </AnimatePresence>
+                              </div>
+                            </div>
+                          </div>
+                          );
+                        });
+                      })()}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <div className="flex-1 flex flex-col min-w-0 min-h-0">
 
             {/* Message Feed */}
             <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
               {messages.map((msg) => (
                 <div
                   key={msg.id}
+                  id={`piko-msg-${msg.id}`}
                   className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}
                 >
                   <div
@@ -364,7 +805,18 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                     }`}
                   >
                     {msg.sender === 'user' ? (
-                      msg.text
+                      <div className="space-y-2">
+                        {msg.imageUrl && (
+                          <a href={msg.imageUrl} target="_blank" rel="noopener noreferrer" className="block">
+                            <img
+                              src={msg.imageUrl}
+                              alt="Uploaded clinical image"
+                              className="max-h-44 rounded-xl object-cover border border-white/20"
+                            />
+                          </a>
+                        )}
+                        {msg.text && <span>{msg.text}</span>}
+                      </div>
                     ) : (
                       <RichMarkdownContent content={msg.text} slug={slug} />
                     )}
@@ -432,6 +884,33 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
               <div ref={messagesEndRef} />
             </div>
 
+            {/* Pending Image Preview Chip */}
+            {pendingImage && (
+              <div className="px-3 py-2 border-t border-slate-200/70 dark:border-slate-800/70 bg-slate-50/80 dark:bg-slate-900/60 flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <img
+                    src={pendingImage.previewUrl}
+                    alt="Preview"
+                    className="w-10 h-10 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                  />
+                  <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 truncate">
+                    {pendingImage.file.name}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    URL.revokeObjectURL(pendingImage.previewUrl);
+                    setPendingImage(null);
+                  }}
+                  className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500"
+                  title="Remove image"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             {/* Input Bar */}
             <form
               onSubmit={(e) => {
@@ -441,26 +920,130 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
               className="p-2.5 border-t border-slate-200/80 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-950/70 flex items-center gap-2 shrink-0"
             >
               <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    if (pendingImage) URL.revokeObjectURL(pendingImage.previewUrl);
+                    setPendingImage({ file, previewUrl: URL.createObjectURL(file) });
+                  }
+                  e.target.value = '';
+                }}
+              />
+              <div ref={photoMenuRef} className="relative shrink-0">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      disabled={isTyping}
+                      onClick={() => setPhotoMenuOpen((v) => !v)}
+                      className={`w-8 h-8 rounded-xl border flex items-center justify-center transition-all active:scale-95 disabled:opacity-40 ${
+                        photoMenuOpen
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                          : 'border-blue-200/80 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50'
+                      }`}
+                    >
+                      <ImagePlus className="w-4 h-4" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" className="text-[10px] font-bold">Upload or Capture Photo</TooltipContent>
+                </Tooltip>
+                <AnimatePresence>
+                  {photoMenuOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8, scale: 0.94 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 8, scale: 0.94 }}
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      style={{ willChange: 'transform, opacity' }}
+                      className="absolute bottom-10 left-0 z-30 w-44 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-1.5 space-y-1"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhotoMenuOpen(false);
+                          fileInputRef.current?.click();
+                        }}
+                        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        <Upload className="w-3.5 h-3.5 text-blue-600" />
+                        Upload Image
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhotoMenuOpen(false);
+                          setCameraOpen(true);
+                        }}
+                        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        <Camera className="w-3.5 h-3.5 text-emerald-600" />
+                        Capture Photo
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+              <input
                 ref={inputRef}
                 type="text"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                placeholder="Ask a question or search patient..."
+                placeholder="Ask a question or attach image..."
                 className="flex-1 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-400/40"
               />
-              <button
-                type="submit"
-                disabled={!inputValue.trim() || isTyping}
-                className="w-8 h-8 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 flex items-center justify-center disabled:opacity-40 hover:brightness-110 active:scale-95 transition-all shrink-0"
-              >
-                <Send className="w-3.5 h-3.5" />
-              </button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="submit"
+                    disabled={(!inputValue.trim() && !pendingImage) || isTyping}
+                    className="w-8 h-8 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 flex items-center justify-center disabled:opacity-40 hover:brightness-110 active:scale-95 transition-all shrink-0"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="text-[10px] font-bold">Send Message</TooltipContent>
+              </Tooltip>
             </form>
-            </>
+              </div>
+            </div>
             )}
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Camera Capture Modal (prompts system/browser camera permission on first use) */}
+      <Dialog open={cameraOpen} onOpenChange={setCameraOpen}>
+        <DialogContent className="sm:max-w-md rounded-3xl p-5">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black flex items-center gap-2">
+              <Camera className="w-4 h-4 text-emerald-600" /> Capture Clinical Image
+            </DialogTitle>
+          </DialogHeader>
+          {cameraError ? (
+            <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 text-center">
+              {cameraError}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="rounded-2xl overflow-hidden bg-black aspect-video flex items-center justify-center">
+                <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setCameraOpen(false)} className="rounded-xl text-xs font-bold">
+                  Cancel
+                </Button>
+                <Button type="button" onClick={handleCapturePhoto} className="rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5">
+                  <Camera className="w-3.5 h-3.5" /> Capture &amp; Attach
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {clinic?.id && (
         <SubscriptionCheckoutModal
@@ -472,6 +1055,6 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
           onActivated={() => queryClient.invalidateQueries({ queryKey: ['clinic'] })}
         />
       )}
-    </>
+    </TooltipProvider>
   );
 };

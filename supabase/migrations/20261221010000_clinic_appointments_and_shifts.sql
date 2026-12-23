@@ -39,12 +39,17 @@ CREATE TABLE IF NOT EXISTS public.clinic_shift_change_requests (
   requested_start_time TEXT NOT NULL,
   requested_end_time TEXT NOT NULL,
   requested_is_24_hours BOOLEAN NOT NULL DEFAULT false,
+  request_type TEXT NOT NULL DEFAULT 'shift_change' CHECK (request_type IN ('shift_change', 'leave', 'permission')),
+  target_dates TEXT[],
   reason TEXT,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
   reviewed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
   reviewed_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.clinic_shift_change_requests ADD COLUMN IF NOT EXISTS request_type TEXT NOT NULL DEFAULT 'shift_change';
+ALTER TABLE public.clinic_shift_change_requests ADD COLUMN IF NOT EXISTS target_dates TEXT[];
 
 CREATE INDEX IF NOT EXISTS idx_shift_requests_clinic_status
   ON public.clinic_shift_change_requests (clinic_id, status, created_at DESC);
@@ -165,6 +170,7 @@ DECLARE
   v_clinic RECORD;
   v_schedules JSONB;
   v_booked JSONB;
+  v_overrides JSONB;
 BEGIN
   SELECT id, name, slug, address, phone, photo_url, is_blocked
   INTO v_clinic
@@ -206,6 +212,24 @@ BEGIN
     AND a.appointment_date = p_date
     AND a.status IN ('scheduled', 'checked_in');
 
+  SELECT COALESCE(jsonb_agg(
+    jsonb_build_object(
+      'id', r.id,
+      'user_id', r.user_id,
+      'request_type', r.request_type,
+      'requested_start_time', r.requested_start_time,
+      'requested_end_time', r.requested_end_time,
+      'target_dates', r.target_dates
+    )
+  ), '[]'::jsonb)
+  INTO v_overrides
+  FROM public.clinic_shift_change_requests r
+  WHERE r.clinic_id = v_clinic.id
+    AND r.status = 'approved'
+    AND r.request_type IN ('leave', 'permission')
+    AND r.target_dates IS NOT NULL
+    AND p_date::text = ANY(r.target_dates);
+
   RETURN jsonb_build_object(
     'found', true,
     'clinic', jsonb_build_object(
@@ -217,10 +241,28 @@ BEGIN
       'photo_url', v_clinic.photo_url
     ),
     'schedules', v_schedules,
-    'booked_slots', v_booked
+    'booked_slots', v_booked,
+    'approved_overrides', v_overrides
   );
 END;
 $$;
+
+-- Enable Supabase Realtime for live public booking & doctor availability updates
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.appointments;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.clinic_staff_schedules;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.clinic_shift_change_requests;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 CREATE OR REPLACE FUNCTION public.create_public_appointment(
   p_slug TEXT,

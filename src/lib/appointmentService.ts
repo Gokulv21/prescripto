@@ -25,6 +25,8 @@ export interface ShiftChangeRequest {
   requested_start_time: string;
   requested_end_time: string;
   requested_is_24_hours: boolean;
+  request_type?: 'shift_change' | 'leave' | 'permission';
+  target_dates?: string[] | null;
   reason?: string | null;
   status: 'pending' | 'approved' | 'rejected';
   created_at: string;
@@ -119,20 +121,66 @@ export function getDayOfWeekFromDateStr(dateStr: string): number {
   return new Date(y, m - 1, d).getDay();
 }
 
+function isDoctorBlockedAtSlot(
+  overrides: Pick<ShiftChangeRequest, 'user_id' | 'request_type' | 'requested_start_time' | 'requested_end_time' | 'target_dates'>[] | undefined,
+  doctorId: string,
+  dateStr: string,
+  slotHHMM?: string
+): { onLeave: boolean; slotBlocked: boolean } {
+  if (!overrides || overrides.length === 0) return { onLeave: false, slotBlocked: false };
+  const matching = overrides.filter(
+    (o) => o.user_id === doctorId && Array.isArray(o.target_dates) && o.target_dates.includes(dateStr)
+  );
+  if (matching.some((o) => o.request_type === 'leave')) {
+    return { onLeave: true, slotBlocked: true };
+  }
+  if (!slotHHMM) return { onLeave: false, slotBlocked: false };
+  const slotM = parseMinutes(slotHHMM);
+  const permBlocked = matching.some((o) => {
+    if (o.request_type !== 'permission') return false;
+    const s = parseMinutes(o.requested_start_time);
+    const e = parseMinutes(o.requested_end_time);
+    return e > s ? slotM >= s && slotM < e : slotM >= s || slotM < e;
+  });
+  return { onLeave: false, slotBlocked: permBlocked };
+}
+
+export function isDoctorOnApprovedLeave(
+  overrides: Pick<ShiftChangeRequest, 'user_id' | 'request_type' | 'target_dates'>[] | undefined,
+  doctorId: string,
+  dateStr: string
+): boolean {
+  return Boolean(
+    overrides?.some(
+      (o) =>
+        o.user_id === doctorId &&
+        o.request_type === 'leave' &&
+        Array.isArray(o.target_dates) &&
+        o.target_dates.includes(dateStr)
+    )
+  );
+}
+
 export function getAvailableSlotsForDoctor(params: {
   schedules: ClinicStaffSchedule[];
   bookedSlots: Array<{ doctor_id: string; slot_time: string }>;
   doctorId: string;
   dateStr: string;
+  approvedOverrides?: Pick<ShiftChangeRequest, 'user_id' | 'request_type' | 'requested_start_time' | 'requested_end_time' | 'target_dates'>[];
 }): { allSlots: string[]; bookedSet: Set<string>; freeSlots: string[] } {
-  const { schedules, bookedSlots, doctorId, dateStr } = params;
+  const { schedules, bookedSlots, doctorId, dateStr, approvedOverrides } = params;
+  if (isDoctorOnApprovedLeave(approvedOverrides, doctorId, dateStr)) {
+    return { allSlots: [], bookedSet: new Set(), freeSlots: [] };
+  }
   const dow = getDayOfWeekFromDateStr(dateStr);
   const sched = schedules.find(
     (s) => s.user_id === doctorId && s.day_of_week === dow && s.is_active
   );
   if (!sched) return { allSlots: [], bookedSet: new Set(), freeSlots: [] };
 
-  const allSlots = generateTimeSlotsForSchedule(sched);
+  const allSlots = generateTimeSlotsForSchedule(sched).filter(
+    (slot) => !isDoctorBlockedAtSlot(approvedOverrides, doctorId, dateStr, slot).slotBlocked
+  );
   const bookedSet = new Set(
     bookedSlots.filter((b) => b.doctor_id === doctorId).map((b) => b.slot_time)
   );
@@ -145,17 +193,23 @@ export function getAvailableDoctorsForTime(params: {
   bookedSlots: Array<{ doctor_id: string; slot_time: string }>;
   dateStr: string;
   targetTime: string;
+  approvedOverrides?: Pick<ShiftChangeRequest, 'user_id' | 'request_type' | 'requested_start_time' | 'requested_end_time' | 'target_dates'>[];
 }): Array<{ user_id: string; staff_name: string; isBooked: boolean; slot_time: string }> {
-  const { schedules, bookedSlots, dateStr, targetTime } = params;
+  const { schedules, bookedSlots, dateStr, targetTime, approvedOverrides } = params;
   const dow = getDayOfWeekFromDateStr(dateStr);
   const doctorScheds = schedules.filter(
-    (s) => s.day_of_week === dow && s.is_active && (s.staff_role === 'doctor' || s.staff_role === 'owner')
+    (s) =>
+      s.day_of_week === dow &&
+      s.is_active &&
+      (s.staff_role === 'doctor' || s.staff_role === 'owner') &&
+      !isDoctorOnApprovedLeave(approvedOverrides, s.user_id, dateStr)
   );
 
   const results: Array<{ user_id: string; staff_name: string; isBooked: boolean; slot_time: string }> = [];
   for (const sched of doctorScheds) {
     const slots = generateTimeSlotsForSchedule(sched);
-    if (slots.includes(targetTime)) {
+    const blocked = isDoctorBlockedAtSlot(approvedOverrides, sched.user_id, dateStr, targetTime).slotBlocked;
+    if (slots.includes(targetTime) && !blocked) {
       const isBooked = bookedSlots.some(
         (b) => b.doctor_id === sched.user_id && b.slot_time === targetTime
       );
@@ -239,9 +293,11 @@ export async function submitShiftChangeRequest(params: {
   startTime: string;
   endTime: string;
   is24Hours: boolean;
+  requestType?: 'shift_change' | 'leave' | 'permission';
+  targetDates?: string[];
   reason?: string;
 }): Promise<void> {
-  const { error } = await (supabase as any).from('clinic_shift_change_requests').insert({
+  const insertPayload: Record<string, any> = {
     clinic_id: params.clinicId,
     user_id: params.userId,
     requester_name: params.requesterName,
@@ -250,9 +306,18 @@ export async function submitShiftChangeRequest(params: {
     requested_start_time: params.is24Hours ? '00:00' : params.startTime,
     requested_end_time: params.is24Hours ? '23:59' : params.endTime,
     requested_is_24_hours: params.is24Hours,
+    request_type: params.requestType || 'shift_change',
+    target_dates: params.targetDates && params.targetDates.length > 0 ? params.targetDates : null,
     reason: params.reason?.trim() || null,
     status: 'pending',
-  });
+  };
+  let { error } = await (supabase as any).from('clinic_shift_change_requests').insert(insertPayload);
+  if (error && String(error.message || '').toLowerCase().includes('request_type')) {
+    delete insertPayload.request_type;
+    delete insertPayload.target_dates;
+    const retry = await (supabase as any).from('clinic_shift_change_requests').insert(insertPayload);
+    error = retry.error;
+  }
   if (error) throw error;
 
   if (params.clinicOwnerId) {
@@ -295,7 +360,12 @@ export async function reviewShiftChangeRequest(params: {
     .eq('id', request.id);
   if (error) throw error;
 
-  if (decision === 'approved') {
+  const isLeaveOrPermission =
+    request.request_type === 'leave' ||
+    request.request_type === 'permission' ||
+    /^\[(LEAVE|PERMISSION)\b/i.test(request.reason || '');
+
+  if (decision === 'approved' && !isLeaveOrPermission) {
     await upsertStaffSchedule(
       {
         clinic_id: request.clinic_id,

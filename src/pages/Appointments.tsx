@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
+import { motion, AnimatePresence } from 'framer-motion';
 import QRCode from 'qrcode';
 import {
   AlertTriangle,
@@ -64,6 +65,7 @@ import {
   getAvailableDoctorsForTime,
   getAvailableSlotsForDoctor,
   getDayOfWeekFromDateStr,
+  isDoctorOnApprovedLeave,
   reviewShiftChangeRequest,
   submitShiftChangeRequest,
   updateAppointmentStatus,
@@ -214,24 +216,6 @@ export default function Appointments() {
     queryFn: () => fetchClinicAppointments(clinic?.id, selectedDate),
   });
 
-  // Realtime listener: public QR bookings from patients' devices appear immediately
-  useEffect(() => {
-    if (!clinic?.id || schemaMissing) return;
-    const channel = supabase
-      .channel(`clinic-appointments-rt-${clinic.id}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'clinic_appointments', filter: `clinic_id=eq.${clinic.id}` },
-        () => {
-          refetchAppts();
-        }
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [clinic?.id, schemaMissing, refetchAppts]);
-
   const { data: bookDateAppts = [] } = useQuery({
     queryKey: ['clinicAppointments', clinic?.id, bookDate],
     enabled: !!clinic?.id && bookModalOpen && !schemaMissing,
@@ -243,6 +227,38 @@ export default function Appointments() {
     enabled: !!clinic?.id && !schemaMissing,
     queryFn: () => fetchShiftChangeRequests(clinic?.id),
   });
+
+  // Realtime listener: public QR bookings, schedule toggles & shift approvals update immediately
+  useEffect(() => {
+    if (!clinic?.id || schemaMissing) return;
+    const channel = supabase
+      .channel(`clinic-appointments-rt-${clinic.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'appointments', filter: `clinic_id=eq.${clinic.id}` },
+        () => {
+          refetchAppts();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'clinic_staff_schedules', filter: `clinic_id=eq.${clinic.id}` },
+        () => {
+          refetchSchedules();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'clinic_shift_change_requests', filter: `clinic_id=eq.${clinic.id}` },
+        () => {
+          refetchShiftRequests();
+        }
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [clinic?.id, schemaMissing, refetchAppts, refetchSchedules, refetchShiftRequests]);
 
   const pendingShiftCount = shiftRequests.filter((r) => r.status === 'pending').length;
 
@@ -299,16 +315,27 @@ export default function Appointments() {
     [bookDateAppts]
   );
 
+  const approvedOverrides = useMemo(
+    () => shiftRequests.filter((r) => r.status === 'approved'),
+    [shiftRequests]
+  );
+
   const bookDow = getDayOfWeekFromDateStr(bookDate);
   const bookDoctorsForDay = useMemo(() => {
     const map = new Map<string, { user_id: string; staff_name: string }>();
     schedules
-      .filter((s) => s.day_of_week === bookDow && s.is_active && (s.staff_role === 'doctor' || s.staff_role === 'owner'))
+      .filter(
+        (s) =>
+          s.day_of_week === bookDow &&
+          s.is_active &&
+          (s.staff_role === 'doctor' || s.staff_role === 'owner') &&
+          !isDoctorOnApprovedLeave(approvedOverrides, s.user_id, bookDate)
+      )
       .forEach((s) => {
         if (!map.has(s.user_id)) map.set(s.user_id, { user_id: s.user_id, staff_name: s.staff_name });
       });
     return Array.from(map.values());
-  }, [schedules, bookDow]);
+  }, [schedules, bookDow, approvedOverrides, bookDate]);
 
   const effectiveBookDocId =
     bookDoctorId && bookDoctorsForDay.some((d) => d.user_id === bookDoctorId)
@@ -322,16 +349,23 @@ export default function Appointments() {
       bookedSlots: bookBookedSlots,
       doctorId: effectiveBookDocId,
       dateStr: bookDate,
+      approvedOverrides,
     });
-  }, [schedules, bookBookedSlots, effectiveBookDocId, bookDate]);
+  }, [schedules, bookBookedSlots, effectiveBookDocId, bookDate, approvedOverrides]);
 
   const bookAllTimesForDay = useMemo(() => {
     const set = new Set<string>();
     schedules
-      .filter((s) => s.day_of_week === bookDow && s.is_active && (s.staff_role === 'doctor' || s.staff_role === 'owner'))
+      .filter(
+        (s) =>
+          s.day_of_week === bookDow &&
+          s.is_active &&
+          (s.staff_role === 'doctor' || s.staff_role === 'owner') &&
+          !isDoctorOnApprovedLeave(approvedOverrides, s.user_id, bookDate)
+      )
       .forEach((s) => generateTimeSlotsForSchedule(s).forEach((t) => set.add(t)));
     return Array.from(set).sort();
-  }, [schedules, bookDow]);
+  }, [schedules, bookDow, approvedOverrides, bookDate]);
 
   const bookDoctorsAtTime = useMemo(() => {
     if (!bookTime) return [];
@@ -340,6 +374,7 @@ export default function Appointments() {
       bookedSlots: bookBookedSlots,
       dateStr: bookDate,
       targetTime: bookTime,
+      approvedOverrides,
     });
   }, [schedules, bookBookedSlots, bookDate, bookTime]);
 
@@ -865,26 +900,36 @@ export default function Appointments() {
                               {isExpanded ? 'Collapse' : 'Expand'}
                             </span>
                           </button>
-                          {isExpanded && (
-                            <div className="px-3 pb-3 pt-1 flex flex-wrap gap-2">
-                              {membersInRole.map((m) => (
-                                <button
-                                  key={m.id}
-                                  type="button"
-                                  onClick={() => setEditingMemberId(m.id)}
-                                  className={cn(
-                                    'px-3.5 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5',
-                                    effectiveEditMember?.id === m.id
-                                      ? 'bg-primary text-primary-foreground border-primary'
-                                      : 'bg-background border-border hover:bg-muted/50'
-                                  )}
-                                >
-                                  <Stethoscope className="w-3.5 h-3.5" />
-                                  {m.full_name}
-                                </button>
-                              ))}
-                            </div>
-                          )}
+                          <AnimatePresence initial={false}>
+                            {isExpanded && (
+                              <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                                className="overflow-hidden"
+                              >
+                                <div className="px-3 pb-3 pt-1 flex flex-wrap gap-2">
+                                  {membersInRole.map((m) => (
+                                    <button
+                                      key={m.id}
+                                      type="button"
+                                      onClick={() => setEditingMemberId(m.id)}
+                                      className={cn(
+                                        'px-3.5 py-2 rounded-xl border text-xs font-bold transition-all active:scale-95 flex items-center gap-1.5',
+                                        effectiveEditMember?.id === m.id
+                                          ? 'bg-primary text-primary-foreground border-primary'
+                                          : 'bg-background border-border hover:bg-muted/50'
+                                      )}
+                                    >
+                                      <Stethoscope className="w-3.5 h-3.5" />
+                                      {m.full_name}
+                                    </button>
+                                  ))}
+                                </div>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
                         </div>
                       );
                     })}
@@ -1039,15 +1084,17 @@ export default function Appointments() {
                   className="pl-8 h-9 rounded-xl text-xs"
                 />
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setScannerOpen(true)}
-                className="h-9 rounded-xl text-xs font-bold gap-1.5"
-              >
-                <Camera className="w-3.5 h-3.5 text-indigo-600" /> Scan QR
-              </Button>
+              {bookingSource === 'walk_in' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setScannerOpen(true)}
+                  className="h-9 rounded-xl text-xs font-bold gap-1.5"
+                >
+                  <Camera className="w-3.5 h-3.5 text-indigo-600" /> Scan QR
+                </Button>
+              )}
             </div>
 
             {patientMatches.length > 0 && (
@@ -1477,6 +1524,17 @@ export default function Appointments() {
                   reqType === 'leave' ? 'LEAVE' : reqType === 'permission' ? 'PERMISSION' : 'SHIFT CHANGE';
                 const formattedReason = `[${typeLabel} · ${dateLabel}]${reqReason.trim() ? ` ${reqReason.trim()}` : ''}`;
 
+                const expandedTargetDates: string[] = [];
+                if (reqDateMode === 'range' && reqRange?.from) {
+                  const start = new Date(reqRange.from);
+                  const end = new Date(reqRange.to || reqRange.from);
+                  for (let d = new Date(start); d <= end && expandedTargetDates.length < 31; d.setDate(d.getDate() + 1)) {
+                    expandedTargetDates.push(format(d, 'yyyy-MM-dd'));
+                  }
+                } else {
+                  reqDates.forEach((d) => expandedTargetDates.push(format(d, 'yyyy-MM-dd')));
+                }
+
                 setSubmittingReq(true);
                 try {
                   await submitShiftChangeRequest({
@@ -1489,6 +1547,8 @@ export default function Appointments() {
                     startTime: reqType === 'leave' ? '00:00' : reqStart,
                     endTime: reqType === 'leave' ? '00:00' : reqEnd,
                     is24Hours: reqType === 'leave' ? false : req24h,
+                    requestType: reqType,
+                    targetDates: expandedTargetDates,
                     reason: formattedReason,
                   });
                   toast.success(`${typeLabel} request sent to Clinic Owner!`);

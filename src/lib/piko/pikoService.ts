@@ -18,6 +18,10 @@ export interface PikoMessage {
   sender: 'user' | 'assistant';
   text: string;
   timestamp: Date;
+  imageUrl?: string;
+  imagePath?: string;
+  isPinned?: boolean;
+  isArchived?: boolean;
   patientCards?: CandidatePatient[];
   patientDetail?: PatientDetailedProfile;
   actionLink?: {
@@ -33,6 +37,8 @@ export interface PikoContext {
   slug?: string;
   userRole?: string;
   doctorName?: string;
+  imageBase64?: string;
+  imageMimeType?: string;
 }
 
 export type CopilotContext = PikoContext;
@@ -85,13 +91,17 @@ function isAnalyticsIntent(input: string): boolean {
  * e.g., "patient john pathi sollu" -> "john"
  */
 function extractPatientSearchTerm(input: string): string {
-  let s = input.trim();
+  const raw = input.trim();
 
-  // Strip all conversational filler & stop words in English and Tanglish
-  const stopWords = /\b(sari|seri|ipo|eppo|appo|iruka|irukara|irukura|irukira|irukra|irukanga|irukangala|irukana|irukaaru|iruku|irukku|paaru|paatha|paathu|pathu|solla|sollu|solunga|slu|mudiyuma|theriyuma|aama|illai|kedaikuma|eduthu|kudu|kudunga|kaatu|katunga|vaanga|ponga|oru|dharava|iniku|nethu|naalaiku|ethana|evlo|yaaru|endha|edhu|give|me|please|fetch|get|show|display|find|search|check|open|who|is|tell|about|the|for|of|a|an|details|detail|record|records|history|vitals|profile|info|patient|patients|whose|name|named|hey|hi|hello|enaku|enakku|nu|oda|venum|pathi|pannu|inga|anga)\b/gi;
-  s = s.replace(stopWords, ' ').replace(/\s+/g, ' ').trim();
+  // 1. If an explicit numeric Registration ID (5-9 digits) or 10-digit phone is present, prioritize it!
+  const idMatch = raw.match(/\b(\d{5,12})\b/);
+  if (idMatch) {
+    return idMatch[1];
+  }
 
-  return s;
+  // 2. Strip all conversational filler & stop words in English and Tanglish
+  const stopWords = /\b(sari|seri|ipo|eppo|appo|iruka|irukara|irukura|irukira|irukra|irukanga|irukangala|irukana|irukaaru|iruku|irukku|paaru|paatha|paathu|pathu|solla|sollu|solunga|slu|mudiyuma|theriyuma|aama|illai|kedaikuma|eduthu|kudu|kudunga|kaatu|katunga|vaanga|ponga|oru|dharava|iniku|nethu|naalaiku|ethana|evlo|yaaru|endha|edhu|avanga|avangaloda|avargaloda|ivanga|ivangaloda|vandhanga|vandharu|vandhadhu|edhukaga|ethukaga|yethukaga|visit|visits|diagnosis|reason|came|come|id|number|no|and|with|why|give|me|please|fetch|get|show|display|find|search|check|open|who|is|tell|about|the|for|of|a|an|details|detail|record|records|history|vitals|profile|info|patient|patients|whose|name|named|hey|hi|hello|enaku|enakku|nu|oda|venum|pathi|pannu|inga|anga)\b/gi;
+  return raw.replace(stopWords, ' ').replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -107,10 +117,12 @@ function isPatientLookupIntent(input: string): boolean {
     /\b(how to|what is|what are|why|when|treatment|medicine|tablet|syrup|dosage|dose|diet|fever|diabetes|diabetic|bp|hypertension|asthma|pain|allergy|infection|pregnant|symptom|side effect|guide|steps|explain|difference|meaning|epdi|yen|enna panrathu|enna medicine)\b/i.test(q)
   );
 
-  // Explicit lookup phrases
+  // Explicit lookup phrases or 5+ digit Registration ID / Phone
+  const hasPatientIdNumber = /\b\d{5,12}\b/.test(q);
   const isExplicitPatientCommand = (
+    hasPatientIdNumber ||
     /^(find|search|lookup|open|show|fetch|get)\s+(patient|record|details)\b/i.test(q) ||
-    /\b(search patient|find patient|lookup patient|patient details|patient record|patient profile|patient history|details for patient|details of patient|give me the details for the patient|patient pathi|patient oda)\b/i.test(q) ||
+    /\b(search patient|find patient|lookup patient|patient details|patient record|patient profile|patient history|details for patient|details of patient|give me the details for the patient|patient pathi|patient oda|avangaloda visit|edhukaga vandhanga)\b/i.test(q) ||
     /\b(mr\.|mrs\.|miss\.|mast\.|baby)\s+[a-z]{2,}/i.test(q)
   );
 
@@ -469,12 +481,17 @@ export async function sendPikoMessage(
 
       if (matches.length === 1) {
         const profile = await getPatientFullProfileTool(matches[0].id, clinicId);
+        const lastVisit = profile?.lastVisit;
+        const latestRx = profile?.recentPrescriptions?.[0];
+        const visitReason = lastVisit?.diagnosis || latestRx?.diagnosis || latestRx?.clinical_notes || 'No diagnosis recorded';
+        const visitDateStr = lastVisit?.date ? new Date(lastVisit.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A';
+        const regLabel = matches[0].registration_id || matches[0].reg_no || '';
         return {
           id: `msg-${Date.now()}`,
           sender: 'assistant',
           text: prefersTamil
-            ? `**${matches[0].name}** க்கான மருத்துவ விவரங்கள்:`
-            : `Found 1 exact match for **${matches[0].name}**. Here is the clinical summary:`,
+            ? `**${matches[0].name}**${regLabel ? ` (ID: ${regLabel})` : ''} — மொத்த விசிட்கள்: **${profile?.totalVisits ?? 0}**.\nகடைசி விசிட் (**${visitDateStr}**): **${visitReason}**`
+            : `**${matches[0].name}**${regLabel ? ` (ID: ${regLabel})` : ''} — Total Visits: **${profile?.totalVisits ?? 0}**.\nLast Visit (**${visitDateStr}**): **${visitReason}**`,
           timestamp: new Date(),
           patientDetail: profile || undefined,
           actionLink: {
@@ -611,13 +628,18 @@ ${clinicContextText}`;
         clinicId: clinicId,
         userRole: context.userRole || 'doctor',
         clinicContext: clinicContextText,
-        history: cleanHistory
+        history: cleanHistory,
+        ...(context.imageBase64 ? {
+          imageBase64: context.imageBase64,
+          imageMimeType: context.imageMimeType || 'image/jpeg',
+        } : {}),
       }
     });
 
-    // Hard 8-second client timeout to prevent indefinite spinning in UI
+    // Hard timeout (15s for image vision queries, 8s for text) to prevent indefinite spinning
+    const timeoutMs = context.imageBase64 ? 15000 : 8000;
     const timeoutPromise = new Promise<{ data: any; error: any }>((resolve) =>
-      setTimeout(() => resolve({ data: null, error: new Error('AI service response timeout (exceeded 8s)') }), 8000)
+      setTimeout(() => resolve({ data: null, error: new Error(`AI service response timeout (exceeded ${timeoutMs / 1000}s)`) }), timeoutMs)
     );
 
     const { data: edgeRes, error: edgeErr } = await Promise.race([invokePromise, timeoutPromise]);
