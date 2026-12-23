@@ -23,6 +23,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { resolveClinicLogoUrl } from '@/lib/clinicLogo';
 import QrCameraScannerModal from '@/components/QrCameraScannerModal';
 import {
   ClinicStaffSchedule,
@@ -80,6 +81,21 @@ export default function PublicBooking() {
   const schedules: ClinicStaffSchedule[] = info?.schedules || [];
   const bookedSlots: Array<{ doctor_id: string; slot_time: string }> = info?.booked_slots || [];
   const approvedOverrides = info?.approved_overrides || [];
+  const [clinicLogoUrl, setClinicLogoUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!clinic?.id) {
+      setClinicLogoUrl(null);
+      return;
+    }
+    resolveClinicLogoUrl(clinic).then((url) => {
+      if (!cancelled) setClinicLogoUrl(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [clinic?.id]);
 
   // Realtime sync: reflect shift toggles, approved leave/permission, and new bookings immediately
   useEffect(() => {
@@ -278,13 +294,17 @@ export default function PublicBooking() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-6 px-4 font-jakarta-sans">
+    <div className="min-h-screen bg-gradient-to-br from-sky-50/90 via-white to-blue-50/80 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 py-6 px-4 font-jakarta-sans">
       <div className="max-w-xl mx-auto space-y-5">
-        {/* Clinic Header */}
-        <Card className="rounded-3xl border-border bg-card shadow-sm">
+        {/* Clinic Header (iOS Liquid Glass + Clinic Logo) */}
+        <Card className="rounded-[1.75rem] border border-white/80 dark:border-slate-800/80 bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl shadow-[0_8px_32px_rgba(15,23,42,0.06)]">
           <CardContent className="p-5 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-blue-600/10 text-blue-600 flex items-center justify-center shrink-0">
-              <Building2 className="w-6 h-6" />
+            <div className="w-14 h-14 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 shadow-xs flex items-center justify-center shrink-0 overflow-hidden p-1.5">
+              {clinicLogoUrl ? (
+                <img src={clinicLogoUrl} alt={clinic.name} className="w-full h-full object-contain" />
+              ) : (
+                <Building2 className="w-6 h-6 text-blue-600" />
+              )}
             </div>
             <div className="min-w-0">
               <h1 className="text-lg sm:text-xl font-black text-foreground truncate">{clinic.name}</h1>
@@ -300,7 +320,7 @@ export default function PublicBooking() {
 
         <form onSubmit={handleBook} className="space-y-5">
           {/* Step 1: Old vs New Patient + QR Recommendation */}
-          <Card className="rounded-3xl border-border bg-card shadow-sm">
+          <Card className="rounded-[1.75rem] border border-white/80 dark:border-slate-800/80 bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl shadow-[0_8px_32px_rgba(15,23,42,0.06)]">
             <CardContent className="p-5 space-y-4">
               <Label className="text-xs font-black uppercase tracking-wider text-muted-foreground">
                 1. Patient Type
@@ -343,13 +363,13 @@ export default function PublicBooking() {
               </div>
 
               {patientType === 'old' && (
-                <div className="rounded-2xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/60 dark:bg-indigo-950/25 p-3.5 space-y-2.5">
+                <div className="rounded-2xl border border-sky-200/70 dark:border-sky-800/50 bg-sky-50/70 dark:bg-sky-950/25 backdrop-blur-xl p-4 space-y-3 shadow-2xs">
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-0.5">
-                      <p className="text-xs font-black text-indigo-900 dark:text-indigo-200 flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> Recommended: Scan Previous Prescription QR
+                      <p className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-sky-600" /> Recommended: Scan Previous Prescription QR
                       </p>
-                      <p className="text-[11px] text-indigo-700/80 dark:text-indigo-300/80">
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
                         Scanning your old prescription QR lets reception send you straight to Vitals on arrival.
                       </p>
                     </div>
@@ -359,7 +379,7 @@ export default function PublicBooking() {
                       type="button"
                       size="sm"
                       onClick={() => setScannerOpen(true)}
-                      className="rounded-xl gap-1.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white"
+                      className="rounded-xl gap-1.5 text-xs font-bold bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200 text-white shadow-sm"
                     >
                       <Camera className="w-3.5 h-3.5" />
                       {bookedViaQr ? 'QR Linked ✓ (Rescan)' : 'Scan Old Rx QR'}
@@ -400,7 +420,7 @@ export default function PublicBooking() {
           </Card>
 
           {/* Step 2: Date & Two-Way Doctor/Time Availability */}
-          <Card className="rounded-3xl border-border bg-card shadow-sm">
+          <Card className="rounded-[1.75rem] border border-white/80 dark:border-slate-800/80 bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl shadow-[0_8px_32px_rgba(15,23,42,0.06)]">
             <CardContent className="p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label className="text-xs font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">

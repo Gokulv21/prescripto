@@ -167,18 +167,23 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_clinic RECORD;
+  v_clinic_id UUID;
+  v_clinic_name TEXT;
+  v_clinic_slug TEXT;
+  v_clinic_address TEXT;
+  v_clinic_phone TEXT;
+  v_clinic_blocked BOOLEAN;
   v_schedules JSONB;
   v_booked JSONB;
   v_overrides JSONB;
 BEGIN
-  SELECT id, name, slug, address, phone, photo_url, is_blocked
-  INTO v_clinic
+  SELECT id, name, slug, address, phone, is_blocked
+  INTO v_clinic_id, v_clinic_name, v_clinic_slug, v_clinic_address, v_clinic_phone, v_clinic_blocked
   FROM public.clinics
   WHERE slug = p_slug
   LIMIT 1;
 
-  IF NOT FOUND OR v_clinic.is_blocked THEN
+  IF NOT FOUND OR v_clinic_blocked THEN
     RETURN jsonb_build_object('found', false);
   END IF;
 
@@ -196,7 +201,7 @@ BEGIN
   ), '[]'::jsonb)
   INTO v_schedules
   FROM public.clinic_staff_schedules s
-  WHERE s.clinic_id = v_clinic.id
+  WHERE s.clinic_id = v_clinic_id
     AND s.is_active = true
     AND s.staff_role IN ('doctor', 'owner');
 
@@ -208,7 +213,7 @@ BEGIN
   ), '[]'::jsonb)
   INTO v_booked
   FROM public.appointments a
-  WHERE a.clinic_id = v_clinic.id
+  WHERE a.clinic_id = v_clinic_id
     AND a.appointment_date = p_date
     AND a.status IN ('scheduled', 'checked_in');
 
@@ -224,7 +229,7 @@ BEGIN
   ), '[]'::jsonb)
   INTO v_overrides
   FROM public.clinic_shift_change_requests r
-  WHERE r.clinic_id = v_clinic.id
+  WHERE r.clinic_id = v_clinic_id
     AND r.status = 'approved'
     AND r.request_type IN ('leave', 'permission')
     AND r.target_dates IS NOT NULL
@@ -233,12 +238,11 @@ BEGIN
   RETURN jsonb_build_object(
     'found', true,
     'clinic', jsonb_build_object(
-      'id', v_clinic.id,
-      'name', v_clinic.name,
-      'slug', v_clinic.slug,
-      'address', v_clinic.address,
-      'phone', v_clinic.phone,
-      'photo_url', v_clinic.photo_url
+      'id', v_clinic_id,
+      'name', v_clinic_name,
+      'slug', v_clinic_slug,
+      'address', v_clinic_address,
+      'phone', v_clinic_phone
     ),
     'schedules', v_schedules,
     'booked_slots', v_booked,
@@ -283,17 +287,20 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_clinic RECORD;
+  v_clinic_id UUID;
+  v_clinic_name TEXT;
+  v_clinic_owner_id UUID;
+  v_clinic_blocked BOOLEAN;
   v_patient_id UUID := NULL;
   v_appt_id UUID;
 BEGIN
   SELECT id, name, owner_id, is_blocked
-  INTO v_clinic
+  INTO v_clinic_id, v_clinic_name, v_clinic_owner_id, v_clinic_blocked
   FROM public.clinics
   WHERE slug = p_slug
   LIMIT 1;
 
-  IF NOT FOUND OR v_clinic.is_blocked THEN
+  IF NOT FOUND OR v_clinic_blocked THEN
     RAISE EXCEPTION 'Clinic not found or unavailable';
   END IF;
 
@@ -301,7 +308,7 @@ BEGIN
   IF p_patient_reg_no IS NOT NULL AND length(trim(p_patient_reg_no)) > 0 THEN
     SELECT id INTO v_patient_id
     FROM public.patients
-    WHERE clinic_id = v_clinic.id
+    WHERE clinic_id = v_clinic_id
       AND (registration_id = trim(p_patient_reg_no) OR reg_no = trim(p_patient_reg_no))
     LIMIT 1;
   END IF;
@@ -322,7 +329,7 @@ BEGIN
     status,
     notes
   ) VALUES (
-    v_clinic.id,
+    v_clinic_id,
     v_patient_id,
     NULLIF(trim(COALESCE(p_patient_reg_no, '')), ''),
     trim(p_patient_name),
