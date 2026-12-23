@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useDeferredValue } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
-import { useParams, useOutletContext, useNavigate } from 'react-router-dom';
+import { useParams, useOutletContext, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,7 @@ import QRCode from 'qrcode';
 import { 
   Building2, Camera, Trash2, Loader2, Sparkles, Sliders, Stamp, 
   FileText, Check, Palette, Pipette, Eye, ArrowRight, ShieldCheck, Lock, Info, LayoutTemplate,
-  CheckCircle2, Stethoscope, ExternalLink, Settings, Shield, ChevronRight, Sun, Moon, Monitor, Wrench, Receipt, CreditCard, QrCode, Download, Globe
+  CheckCircle2, Stethoscope, ExternalLink, Settings, Shield, ChevronRight, Sun, Moon, Monitor, Wrench, Receipt, CreditCard, QrCode, Download, Globe, LayoutGrid, RotateCcw
 } from 'lucide-react';
 import BillingSettingsTab from '@/components/billing/BillingSettingsTab';
 import SubscriptionCheckoutModal from '@/components/SubscriptionCheckoutModal';
@@ -51,6 +51,13 @@ import {
 } from '@/components/ui/dialog';
 import settingsImg from '@/assets/Settings.png';
 import { useTheme, ACCENT_OPTIONS, AccentColor, hexToRgb, rgbToHex } from '@/components/ThemeProvider';
+import {
+  QUICK_ACTION_CATALOG,
+  DEFAULT_QUICK_ACTION_IDS,
+  getSavedQuickActionIds,
+  saveQuickActionIds,
+  type QuickActionId,
+} from '@/lib/quickActions';
 
 const TEMPLATE_PRESETS = [
   {
@@ -83,9 +90,10 @@ const PRESET_COLORS = [
 ];
 
 export default function ClinicSettings() {
-  const { user, profile, roles, refresh: refreshAuth } = useAuth();
+  const { user, profile, roles, hasRole, refresh: refreshAuth } = useAuth();
   const { slug } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { clinic } = useOutletContext<{ clinic: Clinic }>();
 
@@ -110,7 +118,43 @@ export default function ClinicSettings() {
   };
 
   // Sub-Navigation Tabs: dedicated clinic, billing, & device settings sections
-  const [activeTab, setActiveTab] = useState<'clinic_info' | 'prescriptions' | 'billing' | 'subscription' | 'themes'>('clinic_info');
+  const initialTabParam = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState<'clinic_info' | 'prescriptions' | 'billing' | 'subscription' | 'themes'>(
+    initialTabParam === 'preferences' || initialTabParam === 'themes' ? 'themes' : 'clinic_info'
+  );
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam === 'preferences' || tabParam === 'themes') {
+      setActiveTab('themes');
+    }
+  }, [searchParams]);
+
+  // Customizable Dashboard Quick Actions
+  const [selectedQuickActions, setSelectedQuickActions] = useState<QuickActionId[]>(() =>
+    getSavedQuickActionIds(clinic?.id, user?.id)
+  );
+
+  useEffect(() => {
+    setSelectedQuickActions(getSavedQuickActionIds(clinic?.id, user?.id));
+  }, [clinic?.id, user?.id]);
+
+  const handleToggleQuickAction = (id: QuickActionId) => {
+    setSelectedQuickActions((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleSaveQuickActions = () => {
+    saveQuickActionIds(selectedQuickActions, clinic?.id, user?.id);
+    toast.success('Dashboard quick actions saved!');
+  };
+
+  const handleResetQuickActions = () => {
+    setSelectedQuickActions(DEFAULT_QUICK_ACTION_IDS);
+    saveQuickActionIds(DEFAULT_QUICK_ACTION_IDS, clinic?.id, user?.id);
+    toast.success('Dashboard quick actions reset to defaults');
+  };
   const [clinicBookingQrUrl, setClinicBookingQrUrl] = useState('');
   const [noWebsiteDialogOpen, setNoWebsiteDialogOpen] = useState(false);
   const [clinicWebsite, setClinicWebsite] = useState(
@@ -698,9 +742,9 @@ export default function ClinicSettings() {
           },
           { 
             id: 'themes', 
-            label: 'Themes & Appearance', 
-            shortLabel: 'Themes',
-            desc: 'Dark mode & brand accents', 
+            label: 'App & Preferences', 
+            shortLabel: 'Preferences',
+            desc: 'Quick actions, themes & alerts', 
             icon: Palette,
             ownerOnly: false
           },
@@ -1316,44 +1360,47 @@ export default function ClinicSettings() {
                 )}
               </div>
 
-              {/* Layout Presets Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {TEMPLATE_PRESETS.map((t) => (
-                  <div
-                    key={t.id}
-                    onClick={() => isClinicOwner && setTemplateId(t.id as any)}
-                    className={cn(
-                      "p-4 rounded-2xl border-2 transition-all flex flex-col justify-between gap-3 text-left",
-                      templateId === t.id
-                        ? "border-blue-600 bg-blue-50/50 dark:bg-blue-950/30 shadow-md ring-2 ring-blue-500/20"
-                        : "border-slate-150 dark:border-slate-800 hover:border-slate-200 dark:hover:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30",
-                      isClinicOwner ? "cursor-pointer" : "cursor-not-allowed opacity-60"
-                    )}
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between">
-                        <h4 className="font-black text-sm text-slate-900 dark:text-white">{t.name}</h4>
-                        {templateId === t.id && (
-                          <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0">
-                            <Check className="w-3 h-3" />
-                          </div>
+              {/* Layout Presets (Compact Radio Options) */}
+              <div className="space-y-2">
+                <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">Template Preset</Label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {TEMPLATE_PRESETS.map((t) => {
+                    const isSelected = templateId === t.id;
+                    return (
+                      <label
+                        key={t.id}
+                        className={cn(
+                          "flex items-center gap-2.5 px-3 py-2.5 rounded-xl border transition-all text-left",
+                          isSelected
+                            ? "border-blue-600 bg-blue-50/50 dark:bg-blue-950/30"
+                            : "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40",
+                          isClinicOwner ? "cursor-pointer" : "cursor-not-allowed opacity-60"
                         )}
-                      </div>
-                      <p className="text-[11px] text-slate-500 font-medium leading-relaxed">{t.description}</p>
-                    </div>
-                    <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 w-fit border border-slate-200/60 dark:border-slate-700">
-                      {t.badge}
-                    </span>
-                  </div>
-                ))}
+                      >
+                        <input
+                          type="radio"
+                          name="rx-template-preset"
+                          checked={isSelected}
+                          disabled={!isClinicOwner}
+                          onChange={() => isClinicOwner && setTemplateId(t.id as any)}
+                          className="h-4 w-4 accent-blue-600 cursor-pointer shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="font-bold text-xs text-slate-900 dark:text-white truncate">{t.name}</p>
+                          <p className="text-[10px] text-slate-400 truncate">{t.badge}</p>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Accent Color Chooser */}
-              <div className="pt-2 space-y-3">
-                <Label className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
-                  <Palette className="w-4 h-4 text-slate-400" /> Clinic Brand Primary Color
+              <div className="pt-1 space-y-2">
+                <Label className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                  <Palette className="w-3.5 h-3.5 text-slate-400" /> Clinic Brand Primary Color
                 </Label>
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2">
                   {PRESET_COLORS.map(c => (
                     <button
                       key={c.hex}
@@ -1361,14 +1408,14 @@ export default function ClinicSettings() {
                       disabled={!isClinicOwner}
                       onClick={() => setPrimaryColor(c.hex)}
                       className={cn(
-                        "flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all",
+                        "flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-semibold transition-all",
                         primaryColor === c.hex
-                          ? "border-slate-900 dark:border-white shadow-sm ring-2 ring-slate-400/20"
+                          ? "border-slate-900 dark:border-white shadow-xs ring-1 ring-slate-400/30"
                           : "border-slate-200 dark:border-slate-800 hover:border-slate-300",
                         !isClinicOwner && "cursor-not-allowed opacity-60"
                       )}
                     >
-                      <span className="w-4 h-4 rounded-full border border-black/10 shrink-0" style={{ backgroundColor: c.hex }} />
+                      <span className="w-3.5 h-3.5 rounded-full border border-black/10 shrink-0" style={{ backgroundColor: c.hex }} />
                       <span className="text-slate-800 dark:text-slate-200">{c.name}</span>
                     </button>
                   ))}
@@ -1376,19 +1423,24 @@ export default function ClinicSettings() {
               </div>
 
               {/* Toggle Vitals Bar */}
-              <div className="pt-2 flex items-center justify-between p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                <div className="space-y-0.5">
-                  <p className="text-xs font-bold text-slate-800 dark:text-slate-200">Include Clinical Vitals Sidebar</p>
-                  <p className="text-[11px] text-slate-400">Display Weight, BP, Pulse, SpO2, Temp, and CBG column on right margin</p>
-                </div>
+              <label className={cn(
+                "flex items-center gap-2.5 py-2 px-3 rounded-xl border border-slate-200/80 dark:border-slate-800 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 select-none",
+                isClinicOwner ? "cursor-pointer" : "cursor-not-allowed opacity-60"
+              )}>
                 <input
                   type="checkbox"
                   checked={showVitalsSidebar}
                   disabled={!isClinicOwner}
                   onChange={e => setShowVitalsSidebar(e.target.checked)}
-                  className="w-4 h-4 text-blue-600 rounded cursor-pointer"
+                  className="w-4 h-4 accent-blue-600 rounded cursor-pointer shrink-0"
                 />
-              </div>
+                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  Include Clinical Vitals Sidebar
+                </span>
+                <span className="text-[11px] text-slate-400 hidden sm:inline">
+                  (Weight, BP, Pulse, SpO2, Temp, CBG)
+                </span>
+              </label>
 
               <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
                 <Button
@@ -1533,63 +1585,120 @@ export default function ClinicSettings() {
             </div>
           )}
 
-          {/* ── SUBSECTION 4: THEMES & APP APPEARANCE (Accessible to EVERYONE) ── */}
+          {/* ── SUBSECTION 4: APP & PREFERENCES (Accessible to EVERYONE) ── */}
           {activeTab === 'themes' && (
             <div className="space-y-6 max-w-4xl">
-              <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 sm:p-7 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
-                <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-                  <div className="p-2.5 bg-purple-50 dark:bg-purple-950/40 text-purple-600 rounded-xl shrink-0">
-                    <Palette className="w-5 h-5" />
+              {/* Dashboard Quick Actions Customizer */}
+              <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 space-y-4 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 bg-blue-50 dark:bg-blue-950/40 text-blue-600 rounded-xl shrink-0">
+                      <LayoutGrid className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-black tracking-tight text-slate-900 dark:text-white">Dashboard Quick Actions</h3>
+                      <p className="text-xs text-slate-400 font-medium">Tick the pages you want on your Home Dashboard, then click Save</p>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="text-lg font-black tracking-tight text-slate-900 dark:text-white">App Themes & Personalization</h3>
-                    <p className="text-xs text-slate-400 font-medium">Personal device preferences · Applied instantly to your browser</p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleResetQuickActions}
+                      className="rounded-xl text-xs font-bold gap-1.5"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Reset
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={handleSaveQuickActions}
+                      className="rounded-xl text-xs font-bold gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      Save
+                    </Button>
                   </div>
                 </div>
 
-                {/* Theme Mode Toggle (Light / Dark / System) */}
-                <div className="space-y-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-x-4 gap-y-2.5">
+                  {QUICK_ACTION_CATALOG.filter((item) => item.roles.some((r) => hasRole(r))).map((item) => {
+                    const Icon = item.icon;
+                    const isEnabled = selectedQuickActions.includes(item.id);
+                    return (
+                      <label
+                        key={item.id}
+                        className="flex items-center gap-2.5 py-1.5 px-2 rounded-lg hover:bg-slate-100/70 dark:hover:bg-slate-800/50 cursor-pointer select-none transition-colors"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isEnabled}
+                          onChange={() => handleToggleQuickAction(item.id)}
+                          className="h-4 w-4 rounded border-slate-300 text-blue-600 accent-blue-600 cursor-pointer shrink-0"
+                        />
+                        <Icon className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
+                          {item.label}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </Card>
+
+              <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 space-y-5 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
+                <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <div className="p-2 bg-purple-50 dark:bg-purple-950/40 text-purple-600 rounded-xl shrink-0">
+                    <Palette className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-black tracking-tight text-slate-900 dark:text-white">App Themes &amp; Personalization</h3>
+                    <p className="text-xs text-slate-400 font-medium">Applied instantly on this device</p>
+                  </div>
+                </div>
+
+                {/* Theme Mode Toggle (Compact Radio Row) */}
+                <div className="space-y-2">
                   <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">Interface Display Mode</Label>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="flex flex-wrap gap-2">
                     {[
-                      { id: 'light', label: 'Light Mode', icon: Sun, desc: 'Clean high-contrast clinical white' },
-                      { id: 'dark', label: 'Dark Mode', icon: Moon, desc: 'Deep slate night charting' },
-                      { id: 'system', label: 'Auto System', icon: Monitor, desc: 'Synchronizes with OS schedule' },
+                      { id: 'light', label: 'Light Mode', icon: Sun },
+                      { id: 'dark', label: 'Dark Mode', icon: Moon },
+                      { id: 'system', label: 'Auto System', icon: Monitor },
                     ].map((m) => {
                       const Icon = m.icon;
                       const isSelected = theme === m.id;
                       return (
-                        <button
+                        <label
                           key={m.id}
-                          type="button"
-                          onClick={() => setTheme(m.id as any)}
                           className={cn(
-                            "p-4 rounded-2xl border text-left transition-all flex flex-col justify-between gap-3",
+                            "inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-all",
                             isSelected
-                              ? "border-blue-600 bg-blue-50/40 dark:bg-blue-950/20 ring-2 ring-blue-500/20 shadow-xs"
-                              : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl"
+                              ? "border-blue-600 bg-blue-50/50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300"
+                              : "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40 text-slate-700 dark:text-slate-300"
                           )}
                         >
-                          <div className="flex items-center justify-between">
-                            <div className={cn("p-2 rounded-xl", isSelected ? "bg-blue-600 text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-500")}>
-                              <Icon className="w-4 h-4" />
-                            </div>
-                            {isSelected && <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />}
-                          </div>
-                          <div>
-                            <p className="font-bold text-xs text-slate-900 dark:text-white">{m.label}</p>
-                            <p className="text-[10px] text-slate-400 font-medium mt-0.5">{m.desc}</p>
-                          </div>
-                        </button>
+                          <input
+                            type="radio"
+                            name="app-theme-mode"
+                            checked={isSelected}
+                            onChange={() => setTheme(m.id as any)}
+                            className="h-3.5 w-3.5 accent-blue-600 cursor-pointer"
+                          />
+                          <Icon className="w-3.5 h-3.5 shrink-0" />
+                          <span>{m.label}</span>
+                        </label>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* Accent Brand Palette */}
-                <div className="space-y-3 pt-2">
+                {/* Accent Brand Palette (Compact Pills) */}
+                <div className="space-y-2.5 pt-1">
                   <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">System Brand Accent Color</Label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="flex flex-wrap gap-2">
                     {ACCENT_OPTIONS.map((acc) => {
                       const isSelected = accent === acc.id;
                       return (
@@ -1598,99 +1707,89 @@ export default function ClinicSettings() {
                           type="button"
                           onClick={() => setAccent(acc.id as any)}
                           className={cn(
-                            "p-3 rounded-2xl border flex items-center gap-2.5 transition-all text-left",
+                            "px-3 py-1.5 rounded-full border flex items-center gap-2 transition-all text-left",
                             isSelected
-                              ? "border-slate-900 dark:border-white shadow-sm ring-2 ring-slate-400/20"
-                              : "border-slate-200 dark:border-slate-800 hover:border-slate-300 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl"
+                              ? "border-slate-900 dark:border-white shadow-xs ring-1 ring-slate-400/30 bg-white dark:bg-slate-800"
+                              : "border-slate-200 dark:border-slate-800 hover:border-slate-300 bg-white/65 dark:bg-slate-900/55"
                           )}
                         >
-                          <span className="w-5 h-5 rounded-full shrink-0 shadow-xs border border-black/10 flex items-center justify-center" style={{ backgroundColor: acc.color }}>
-                            {isSelected && <Check className="w-3 h-3 text-white" />}
+                          <span className="w-4 h-4 rounded-full shrink-0 border border-black/10 flex items-center justify-center" style={{ backgroundColor: acc.color }}>
+                            {isSelected && <Check className="w-2.5 h-2.5 text-white" />}
                           </span>
-                          <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{acc.name}</span>
+                          <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">{acc.name}</span>
                         </button>
                       );
                     })}
                   </div>
 
-                  {/* Custom Color Wheel & Hex Picker */}
-                  <div className="pt-2">
+                  {/* Compact Custom Color Picker */}
+                  <div className="pt-1">
                     <div className={cn(
-                      "p-4 rounded-2xl border transition-all flex flex-col gap-4",
+                      "p-3.5 rounded-xl border transition-all flex flex-col gap-3",
                       accent === 'custom'
-                        ? "border-primary/50 bg-primary/5 dark:bg-primary/10 ring-2 ring-primary/20"
-                        : "border-slate-200 dark:border-slate-800 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl"
+                        ? "border-primary/50 bg-primary/5 dark:bg-primary/10"
+                        : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40"
                     )}>
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div className="flex items-center gap-3.5">
-                        <div 
-                          className="relative w-12 h-12 rounded-2xl shadow-md border-2 border-white dark:border-slate-800 overflow-hidden cursor-pointer shrink-0 transition-transform hover:scale-105 active:scale-95 group" 
-                          style={{ backgroundColor: customColor || '#2563eb' }}
-                          title="Click to open color palette"
-                        >
-                          <input
-                            type="color"
-                            value={customColor || '#2563eb'}
-                            onChange={(e) => {
-                              setCustomColor(e.target.value);
-                              setAccent('custom');
-                            }}
-                            className="absolute inset-0 opacity-0 w-full h-full cursor-pointer scale-150"
-                          />
-                          <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                            <Palette className="w-4 h-4 text-white drop-shadow" />
-                          </div>
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
-                              Custom Color Picker
-                            </h4>
-                            {accent === 'custom' && (
-                              <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-primary text-white">Active</span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-muted-foreground font-medium">Click the swatch to choose any color with the color wheel, or enter HEX code</p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 self-start sm:self-auto">
-                        <div className="relative flex items-center">
-                          <span className="absolute left-2.5 text-xs font-mono font-bold text-slate-400">#</span>
-                          <input
-                            type="text"
-                            value={(customColor || '').replace('#', '')}
-                            maxLength={6}
-                            onChange={(e) => {
-                              const hex = `#${e.target.value.replace(/[^0-9A-Fa-f]/g, '')}`;
-                              setCustomColor(hex);
-                              if (hex.length === 7) {
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <div 
+                            className="relative w-8 h-8 rounded-lg shadow-xs border border-white dark:border-slate-700 overflow-hidden cursor-pointer shrink-0" 
+                            style={{ backgroundColor: customColor || '#2563eb' }}
+                            title="Pick custom color"
+                          >
+                            <input
+                              type="color"
+                              value={customColor || '#2563eb'}
+                              onChange={(e) => {
+                                setCustomColor(e.target.value);
                                 setAccent('custom');
-                              }
-                            }}
-                            placeholder="2563eb"
-                            className="w-24 pl-6 pr-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 font-mono text-xs font-bold bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-primary uppercase"
-                          />
-                        </div>
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => setAccent('custom')}
-                          className={cn(
-                            "h-9 px-4 rounded-xl text-xs font-black uppercase tracking-wider transition-all",
-                            accent === 'custom'
-                              ? "bg-primary text-white shadow-sm"
-                              : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                              }}
+                              className="absolute inset-0 opacity-0 w-full h-full cursor-pointer scale-150"
+                            />
+                          </div>
+                          <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Custom Color</span>
+                          {accent === 'custom' && (
+                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-primary text-white">Active</span>
                           )}
-                        >
-                          {accent === 'custom' ? 'Applied' : 'Apply'}
-                        </Button>
-                      </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <div className="relative flex items-center">
+                            <span className="absolute left-2.5 text-xs font-mono font-bold text-slate-400">#</span>
+                            <input
+                              type="text"
+                              value={(customColor || '').replace('#', '')}
+                              maxLength={6}
+                              onChange={(e) => {
+                                const hex = `#${e.target.value.replace(/[^0-9A-Fa-f]/g, '')}`;
+                                setCustomColor(hex);
+                                if (hex.length === 7) {
+                                  setAccent('custom');
+                                }
+                              }}
+                              placeholder="2563eb"
+                              className="w-24 pl-6 pr-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 font-mono text-xs font-bold bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-primary uppercase"
+                            />
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => setAccent('custom')}
+                            className={cn(
+                              "h-8 px-3 rounded-lg text-xs font-bold transition-all",
+                              accent === 'custom'
+                                ? "bg-primary text-white shadow-xs"
+                                : "bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+                            )}
+                          >
+                            {accent === 'custom' ? 'Applied' : 'Apply'}
+                          </Button>
+                        </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2.5 border-t border-border/60 pt-3">
-                        <div className="flex items-center gap-1.5 mr-1">
-                          <Pipette className="w-4 h-4" style={{ color: customColor || '#2563eb' }} />
+                      <div className="flex flex-wrap items-center gap-2.5 border-t border-border/50 pt-2.5">
+                        <div className="flex items-center gap-1 mr-1">
+                          <Pipette className="w-3.5 h-3.5" style={{ color: customColor || '#2563eb' }} />
                           <span className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">RGB</span>
                         </div>
                         {([
@@ -1698,7 +1797,7 @@ export default function ClinicSettings() {
                           { channel: 'g', label: 'G' },
                           { channel: 'b', label: 'B' },
                         ] as const).map(({ channel, label }) => (
-                          <label key={channel} className="flex items-center gap-1.5 text-[10px] font-bold text-muted-foreground">
+                          <label key={channel} className="flex items-center gap-1 text-[10px] font-bold text-muted-foreground">
                             {label}
                             <input
                               type="number"
@@ -1708,7 +1807,7 @@ export default function ClinicSettings() {
                               value={currentRgb[channel]}
                               aria-label={`${label} color value`}
                               onChange={(e) => updateRgbChannel(channel, e.target.value)}
-                              className="w-16 rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-mono font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                              className="w-14 rounded-md border border-border bg-background px-1.5 py-1 text-xs font-mono font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                             />
                           </label>
                         ))}
@@ -1717,16 +1816,6 @@ export default function ClinicSettings() {
                         </span>
                       </div>
                     </div>
-                  </div>
-                </div>
-
-                {/* Live Feedback Preview Card */}
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-primary text-white shrink-0 shadow-xs">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                  <div className="text-xs text-slate-600 dark:text-slate-300 font-medium leading-relaxed">
-                    Your chosen theme is active! Navigation icons, buttons, badges, and illuminated focus rings now glow with your personal preference on this device.
                   </div>
                 </div>
               </Card>

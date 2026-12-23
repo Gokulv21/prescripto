@@ -3,6 +3,24 @@ import type { PikoMessage } from './pikoService';
 
 const PIKO_BUCKET = 'piko-chat-images';
 
+export interface PikoChatThread {
+  sessionId: string;
+  title: string;
+  messages: PikoMessage[];
+  updatedAt: Date;
+  isPinned: boolean;
+  isArchived: boolean;
+  hasImage: boolean;
+}
+
+export function generateAutoChatTitle(firstQuery: string): string {
+  const clean = String(firstQuery || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) return 'Clinical Query';
+  return clean.length > 42 ? `${clean.slice(0, 42).trim()}…` : clean;
+}
+
 export async function uploadPikoChatImage(
   file: File,
   userId: string,
@@ -46,10 +64,10 @@ export async function uploadPikoChatImage(
   };
 }
 
-export async function loadPikoChatHistory(
+export async function loadPikoChatThreads(
   userId?: string,
   clinicId?: string
-): Promise<PikoMessage[] | null> {
+): Promise<PikoChatThread[] | null> {
   if (!userId) return null;
 
   try {
@@ -72,13 +90,13 @@ export async function loadPikoChatHistory(
         .lt('expires_at', nowIso);
     }
 
-    // 2. Fetch active (last 7 days) messages for this doctor + clinic
+    // 2. Fetch active (last 7 days) messages and group into conversation threads
     let query = (supabase.from as any)('piko_chat_history')
       .select('*')
       .eq('user_id', userId)
       .gte('expires_at', nowIso)
       .order('created_at', { ascending: true })
-      .limit(60);
+      .limit(200);
 
     if (clinicId) {
       query = query.eq('clinic_id', clinicId);
@@ -87,17 +105,46 @@ export async function loadPikoChatHistory(
     const { data, error } = await query;
     if (error || !Array.isArray(data)) return null;
 
-    return data.map((row: any) => ({
-      id: row.id,
-      sender: row.sender,
-      text: row.message_text || '',
-      timestamp: new Date(row.created_at),
-      imageUrl: row.image_url || undefined,
-      imagePath: row.image_path || undefined,
-      isPinned: Boolean(row.is_pinned),
-      isArchived: Boolean(row.is_archived),
-      ...(row.meta || {}),
-    }));
+    const threadMap = new Map<string, PikoChatThread>();
+    for (const row of data) {
+      const sid = row.session_id || row.id;
+      const msg: PikoMessage = {
+        id: row.id,
+        sessionId: sid,
+        sessionTitle: row.session_title || undefined,
+        sender: row.sender,
+        text: row.message_text || '',
+        timestamp: new Date(row.created_at),
+        imageUrl: row.image_url || undefined,
+        imagePath: row.image_path || undefined,
+        isPinned: Boolean(row.is_pinned),
+        isArchived: Boolean(row.is_archived),
+        ...(row.meta || {}),
+      };
+
+      const existing = threadMap.get(sid);
+      if (!existing) {
+        const firstTitle = row.session_title || (row.sender === 'user' ? generateAutoChatTitle(row.message_text) : 'Clinical Chat');
+        threadMap.set(sid, {
+          sessionId: sid,
+          title: firstTitle,
+          messages: [msg],
+          updatedAt: msg.timestamp,
+          isPinned: Boolean(row.is_pinned),
+          isArchived: Boolean(row.is_archived),
+          hasImage: Boolean(row.image_url),
+        });
+      } else {
+        existing.messages.push(msg);
+        if (msg.timestamp > existing.updatedAt) existing.updatedAt = msg.timestamp;
+        if (row.session_title) existing.title = row.session_title;
+        if (row.is_pinned) existing.isPinned = true;
+        if (row.is_archived) existing.isArchived = true;
+        if (row.image_url) existing.hasImage = true;
+      }
+    }
+
+    return Array.from(threadMap.values());
   } catch {
     return null;
   }
@@ -106,6 +153,8 @@ export async function loadPikoChatHistory(
 export async function savePikoChatMessage(params: {
   userId?: string;
   clinicId?: string;
+  sessionId: string;
+  sessionTitle: string;
   message: PikoMessage;
 }): Promise<void> {
   if (!params.userId) return;
@@ -116,48 +165,70 @@ export async function savePikoChatMessage(params: {
     if (params.message.patientCards) meta.patientCards = params.message.patientCards;
 
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.message.id);
-    await (supabase.from as any)('piko_chat_history').insert({
+    const payload: Record<string, any> = {
       ...(isUuid ? { id: params.message.id } : {}),
       user_id: params.userId,
       clinic_id: params.clinicId || null,
+      session_id: params.sessionId,
+      session_title: params.sessionTitle,
       sender: params.message.sender,
       message_text: params.message.text || '',
       image_url: params.message.imageUrl || null,
       image_path: params.message.imagePath || null,
       meta: Object.keys(meta).length > 0 ? meta : null,
-    });
-  } catch {
-    // non-fatal if migration hasn't been run yet
-  }
+    };
+
+    let { error } = await (supabase.from as any)('piko_chat_history').insert(payload);
+    if (error && String(error.message || '').toLowerCase().includes('session_id')) {
+      delete payload.session_id;
+      delete payload.session_title;
+      await (supabase.from as any)('piko_chat_history').insert(payload);
+    }
+  } catch {}
 }
 
-export async function updatePikoChatItemState(
-  id: string,
+export async function renamePikoChatThread(
+  sessionId: string,
   userId: string | undefined,
-  patch: { is_pinned?: boolean; is_archived?: boolean }
+  newTitle: string
 ): Promise<void> {
-  if (!userId || !id) return;
+  if (!userId || !sessionId || !newTitle.trim()) return;
   try {
     await (supabase.from as any)('piko_chat_history')
-      .update(patch)
-      .eq('id', id)
+      .update({ session_title: newTitle.trim() })
+      .eq('session_id', sessionId)
       .eq('user_id', userId);
   } catch {}
 }
 
-export async function deletePikoChatItem(
-  id: string,
+export async function updatePikoChatThreadState(
+  sessionId: string,
   userId: string | undefined,
-  imagePath?: string
+  patch: { is_pinned?: boolean; is_archived?: boolean }
 ): Promise<void> {
-  if (!userId || !id) return;
+  if (!userId || !sessionId) return;
   try {
-    if (imagePath) {
-      await supabase.storage.from(PIKO_BUCKET).remove([imagePath]).catch(() => {});
+    await (supabase.from as any)('piko_chat_history')
+      .update(patch)
+      .eq('session_id', sessionId)
+      .eq('user_id', userId);
+  } catch {}
+}
+
+export async function deletePikoChatThread(
+  sessionId: string,
+  userId: string | undefined,
+  imagePaths: string[] = []
+): Promise<void> {
+  if (!userId || !sessionId) return;
+  try {
+    const cleanPaths = imagePaths.filter(Boolean);
+    if (cleanPaths.length > 0) {
+      await supabase.storage.from(PIKO_BUCKET).remove(cleanPaths).catch(() => {});
     }
     await (supabase.from as any)('piko_chat_history')
       .delete()
-      .eq('id', id)
+      .eq('session_id', sessionId)
       .eq('user_id', userId);
   } catch {}
 }

@@ -24,6 +24,12 @@ import PrescriptionTemplate from '@/components/PrescriptionTemplate';
 import { printPrescription } from '@/lib/printPrescription';
 import { formatAge, getPatientCurrentAge, calculateDobFromAge } from '@/lib/utils';
 import { validateNumericRange } from '@/lib/security-sanitize';
+import {
+  QUICK_ACTION_CATALOG,
+  QUICK_ACTIONS_CHANGED_EVENT,
+  getSavedQuickActionIds,
+  type QuickActionId,
+} from '@/lib/quickActions';
 import dashboardImg from '@/assets/Dashboard.png';
 
 interface VitalsForm {
@@ -502,15 +508,30 @@ export default function Dashboard() {
     return () => { supabase.removeChannel(channel); };
   }, [queryClient, clinic?.id]);
 
-  // Operational Modules
-  const operations = [
-    { label: 'Patient Entry', desc: 'Register & vitals', icon: ClipboardPlus, path: '../nurse', roles: ['staff', 'doctor'] as const, color: 'text-blue-500 bg-blue-500/10' },
-    { label: 'Consultation', desc: 'Active queue & Rx', icon: Stethoscope, path: '../consultation', roles: ['doctor'] as const, color: 'text-indigo-500 bg-indigo-500/10' },
-    { label: 'Print Queue', desc: 'Instant printouts', icon: Printer, path: '../print', roles: ['staff', 'doctor'] as const, color: 'text-amber-500 bg-amber-500/10' },
-    { label: 'TV Display', desc: 'Waiting room screen', icon: Tv, path: '../display', roles: ['doctor', 'staff'] as const, color: 'text-emerald-500 bg-emerald-500/10' },
-  ];
+  // Customizable Quick Actions (Defaults include Patient Entry, Consultation, Checkout Desk, Appointments, Billing, TV Display)
+  const [savedQuickActionIds, setSavedQuickActionIds] = useState<QuickActionId[]>(() =>
+    getSavedQuickActionIds(clinic?.id, user?.id)
+  );
 
-  const visibleOps = operations.filter(m => m.roles.some(r => hasRole(r)));
+  useEffect(() => {
+    const syncQuickActions = () => {
+      setSavedQuickActionIds(getSavedQuickActionIds(clinic?.id, user?.id));
+    };
+    syncQuickActions();
+    window.addEventListener(QUICK_ACTIONS_CHANGED_EVENT, syncQuickActions);
+    window.addEventListener('storage', syncQuickActions);
+    return () => {
+      window.removeEventListener(QUICK_ACTIONS_CHANGED_EVENT, syncQuickActions);
+      window.removeEventListener('storage', syncQuickActions);
+    };
+  }, [clinic?.id, user?.id]);
+
+  const visibleOps = useMemo(() => {
+    const selectedSet = new Set(savedQuickActionIds);
+    return QUICK_ACTION_CATALOG.filter(
+      (m) => m.roles.some((r) => hasRole(r)) && selectedSet.has(m.id)
+    );
+  }, [savedQuickActionIds, hasRole]);
 
   // Calculate metrics
   const todayVisits = stats.today;
@@ -532,8 +553,8 @@ export default function Dashboard() {
   return (
     <div className="space-y-6 w-full font-jakarta-sans">
       {/* ── Greeting Header (Matches Skynex Typography) ── */}
-      <div className="flex items-start justify-between">
-        <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <p className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400">
             Hey, Hi! {(profile?.full_name ?? 'Doctor')} 🩺
           </p>
@@ -547,8 +568,35 @@ export default function Dashboard() {
           </div>
         </div>
 
+        {/* ぴこ AI Quick Launcher — Tab/Pill between Welcome & Live Practice on Laptop/Tablet, Logo-only on Phone */}
+        <div className="flex items-center shrink-0">
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('prescripto-open-piko'))}
+            aria-label="Open ぴこ AI"
+            title="ぴこ AI — Clinical & Staff Assistant"
+            className="sm:hidden w-11 h-11 rounded-2xl bg-white/85 dark:bg-slate-900/80 backdrop-blur-xl border border-sky-200/80 dark:border-sky-800/60 shadow-md shadow-sky-500/10 flex items-center justify-center p-2 active:scale-95 transition-transform"
+          >
+            <img src={pikoLogo} alt="ぴこ AI" className="w-full h-full object-contain" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('prescripto-open-piko'))}
+            className="hidden sm:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/80 dark:bg-slate-900/75 hover:bg-white dark:hover:bg-slate-900 backdrop-blur-xl border border-sky-200/80 dark:border-sky-800/60 hover:border-blue-400/70 shadow-sm hover:shadow-md transition-all active:scale-95 group"
+          >
+            <img src={pikoLogo} alt="ぴこ AI" className="w-5 h-5 object-contain shrink-0" />
+            <span className="text-xs font-extrabold tracking-tight text-slate-800 dark:text-white">
+              ぴこ AI
+            </span>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
+              Ask AI
+            </span>
+          </button>
+        </div>
+
         {/* Live Indicator Pill */}
-        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-blur-md border border-slate-200/60 dark:border-slate-800 shadow-xs">
+        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-blur-md border border-slate-200/60 dark:border-slate-800 shadow-xs shrink-0">
           <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
           <span className="text-[10px] font-extrabold tracking-wider uppercase text-slate-600 dark:text-slate-300">Live Practice</span>
         </div>
@@ -709,12 +757,28 @@ export default function Dashboard() {
       <div className="pt-2 space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Quick Actions</h3>
+          <Link
+            to="../settings?tab=preferences"
+            className="text-[11px] font-bold text-primary hover:underline flex items-center gap-1"
+          >
+            <span>Customize</span>
+          </Link>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {visibleOps.length === 0 ? (
+          <div className="p-4 rounded-2xl bg-white/60 dark:bg-slate-900/50 border border-dashed border-slate-200 dark:border-slate-800 text-center">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              No quick actions selected.{' '}
+              <Link to="../settings?tab=preferences" className="text-primary font-bold hover:underline">
+                Choose in App &amp; Preferences
+              </Link>
+            </p>
+          </div>
+        ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {visibleOps.map((op) => (
             <Link
-              key={op.label}
+              key={op.id}
               to={op.path}
               className="flex flex-col p-4 rounded-2xl bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border border-white/80 dark:border-slate-800/60 hover:border-primary/40 shadow-xs hover:shadow-md transition-all active:scale-95 group"
             >
@@ -730,6 +794,7 @@ export default function Dashboard() {
             </Link>
           ))}
         </div>
+        )}
       </div>
 
       {/* ── PreScripto Clinical Ecosystem Explainer (Seamless Transparent Art) ── */}
@@ -799,97 +864,6 @@ export default function Dashboard() {
                 </div>
               </div>
             ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── ぴこ AI Live Inquiries (Last 24 Hours Only — Platform SuperAdmin Eyes Only) ── */}
-      {isPlatformSuperAdmin && (
-        <div className="space-y-3 pt-2">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-white dark:bg-slate-900 border border-emerald-500/20 flex items-center justify-center p-1 shadow-xs">
-                <img src={pikoLogo} alt="ぴこ AI" className="w-full h-full object-contain" />
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <h4 className="font-extrabold text-slate-900 dark:text-white text-xs sm:text-sm tracking-tight">
-                    ぴこ AI Live Inquiries
-                  </h4>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                    Last 24 Hours
-                  </span>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-purple-600 dark:text-purple-400">
-                    · Zevox Admin Only
-                  </span>
-                </div>
-                <p className="text-[10px] text-muted-foreground font-medium">
-                  Auto-purged after 24h to save storage • Strictly confidential (Hidden from clinic owners & staff)
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                refetchPiko24h();
-                toast.success('Refreshed ぴこ AI inquiries');
-              }}
-              className={cn(
-                "text-[11px] font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-all duration-200 border active:scale-95",
-                isPiko24hFetching
-                  ? "bg-primary/10 text-primary border-primary/40"
-                  : "bg-card text-foreground border-border hover:bg-muted/80 hover:text-foreground"
-              )}
-              title="Refresh 24h inquiries"
-            >
-              <RefreshCw className={cn("w-3.5 h-3.5", isPiko24hFetching && "animate-spin")} />
-              <span className="hidden sm:inline">Refresh</span>
-            </button>
-          </div>
-
-          <div className="rounded-2xl border border-border/80 bg-card/60 backdrop-blur-md overflow-hidden shadow-xs">
-            {isPiko24hLoading ? (
-              <div className="py-8 text-center text-xs text-muted-foreground font-medium">
-                <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-emerald-500" />
-                Checking 24-hour ぴこ AI inquiries...
-              </div>
-            ) : piko24hQueries && piko24hQueries.length > 0 ? (
-              <div className="divide-y divide-border/50 max-h-80 overflow-y-auto">
-                {piko24hQueries.map((q: any) => (
-                  <div key={q.id} className="p-3 sm:px-4 flex items-start justify-between gap-3 hover:bg-muted/30 transition-colors">
-                    <div className="space-y-1 min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-bold text-foreground">
-                          {q.user_name || 'Clinic Member'}
-                        </span>
-                        <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 rounded-md bg-muted text-muted-foreground border border-border">
-                          {q.user_role || 'staff'}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground font-medium">
-                          {formatDistanceToNow(new Date(q.created_at), { addSuffix: true })}
-                        </span>
-                      </div>
-                      <div className="flex items-start gap-1.5 pt-0.5">
-                        <MessageSquare className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
-                        <p className="text-xs font-semibold text-foreground/90 font-mono bg-muted/40 px-2 py-1 rounded-md border border-border/40 break-words">
-                          "{q.query}"
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="py-8 text-center px-4">
-                <img src={pikoLogo} alt="ぴこ AI" className="w-9 h-9 object-contain mx-auto mb-2 opacity-60" />
-                <p className="text-xs font-bold text-foreground">No queries in the last 24 hours</p>
-                <p className="text-[11px] text-muted-foreground mt-0.5 max-w-sm mx-auto">
-                  When doctors or staff search for patients or ask questions to ぴこ AI, their queries will appear here in real time for 24 hours.
-                </p>
-              </div>
-            )}
           </div>
         </div>
       )}

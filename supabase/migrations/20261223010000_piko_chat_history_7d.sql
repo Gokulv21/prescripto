@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS public.piko_chat_history (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   clinic_id UUID REFERENCES public.clinics(id) ON DELETE CASCADE,
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  session_id TEXT,
+  session_title TEXT,
   sender TEXT NOT NULL CHECK (sender IN ('user', 'assistant')),
   message_text TEXT NOT NULL DEFAULT '',
   image_path TEXT,
@@ -19,8 +21,13 @@ CREATE TABLE IF NOT EXISTS public.piko_chat_history (
   expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '7 days')
 );
 
+ALTER TABLE public.piko_chat_history ADD COLUMN IF NOT EXISTS session_id TEXT;
+ALTER TABLE public.piko_chat_history ADD COLUMN IF NOT EXISTS session_title TEXT;
 ALTER TABLE public.piko_chat_history ADD COLUMN IF NOT EXISTS is_pinned BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE public.piko_chat_history ADD COLUMN IF NOT EXISTS is_archived BOOLEAN NOT NULL DEFAULT false;
+
+CREATE INDEX IF NOT EXISTS idx_piko_chat_history_session
+  ON public.piko_chat_history(user_id, session_id, created_at ASC);
 
 CREATE INDEX IF NOT EXISTS idx_piko_chat_history_user_clinic
   ON public.piko_chat_history(user_id, clinic_id, created_at DESC);

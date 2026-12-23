@@ -15,6 +15,8 @@ import {
 
 export interface PikoMessage {
   id: string;
+  sessionId?: string;
+  sessionTitle?: string;
   sender: 'user' | 'assistant';
   text: string;
   timestamp: Date;

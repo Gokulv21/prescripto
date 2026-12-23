@@ -18,17 +18,21 @@ import {
   Pin,
   Archive,
   ArchiveRestore,
-  MoreVertical
+  MoreVertical,
+  Pencil
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { toast } from 'sonner';
 import {
+  PikoChatThread,
+  generateAutoChatTitle,
   uploadPikoChatImage,
-  loadPikoChatHistory,
+  loadPikoChatThreads,
   savePikoChatMessage,
-  updatePikoChatItemState,
-  deletePikoChatItem,
+  renamePikoChatThread,
+  updatePikoChatThreadState,
+  deletePikoChatThread,
   clearPikoChatHistory
 } from '@/lib/piko/pikoHistoryService';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -122,13 +126,21 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
     return [initialGreeting];
   });
 
+  const makeNewSessionId = () =>
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `sess-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
   const [inputValue, setInputValue] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [pendingImage, setPendingImage] = useState<{ file: File; previewUrl: string } | null>(null);
   const [activePatientId, setActivePatientId] = useState<string | undefined>(undefined);
-  const [historyItems, setHistoryItems] = useState<PikoMessage[]>([]);
+  const [currentSessionId, setCurrentSessionId] = useState<string>(() => makeNewSessionId());
+  const [threads, setThreads] = useState<PikoChatThread[]>([]);
   const [historyFilter, setHistoryFilter] = useState<'active' | 'archived'>('active');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
   const [showHistory, setShowHistory] = useState(false);
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [photoMenuOpen, setPhotoMenuOpen] = useState(false);
@@ -230,15 +242,28 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
     );
   };
 
-  // Load 7-day cross-device Piko chat history from Supabase (and auto-purge >7d rows & storage images)
+  // Open Piko when Dashboard launcher card dispatches prescripto-open-piko
+  useEffect(() => {
+    const onOpenPiko = () => setIsOpen(true);
+    window.addEventListener('prescripto-open-piko', onOpenPiko);
+    return () => window.removeEventListener('prescripto-open-piko', onOpenPiko);
+  }, []);
+
+  // Load 7-day cross-device Piko chat threads from Supabase (and auto-purge >7d rows & storage images)
   useEffect(() => {
     if (!user?.id) return;
     let cancelled = false;
-    loadPikoChatHistory(user.id, activeClinicId).then((rows) => {
-      if (cancelled || !rows) return;
-      setHistoryItems(rows);
-      if (rows.length > 0) {
-        setMessages([initialGreeting, ...rows]);
+    loadPikoChatThreads(user.id, activeClinicId).then((loadedThreads) => {
+      if (cancelled || !loadedThreads) return;
+      setThreads(loadedThreads);
+      if (loadedThreads.length > 0) {
+        const latest = loadedThreads
+          .slice()
+          .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0];
+        if (latest) {
+          setCurrentSessionId(latest.sessionId);
+          setMessages([initialGreeting, ...latest.messages]);
+        }
       }
     });
     return () => {
@@ -306,8 +331,12 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID()
           : `usr-${Date.now()}`;
+      const existingThread = threads.find((t) => t.sessionId === currentSessionId);
+      const threadTitle = existingThread?.title || generateAutoChatTitle(text);
       const userMsg: PikoMessage = {
         id: msgUuid,
+        sessionId: currentSessionId,
+        sessionTitle: threadTitle,
         sender: 'user',
         text,
         timestamp: new Date(),
@@ -316,8 +345,38 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
       };
 
       setMessages(prev => [...prev, userMsg]);
-      setHistoryItems(prev => [...prev, userMsg]);
-      void savePikoChatMessage({ userId: user?.id, clinicId: activeClinicId, message: userMsg });
+      setThreads((prev) => {
+        const idx = prev.findIndex((t) => t.sessionId === currentSessionId);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = {
+            ...next[idx],
+            messages: [...next[idx].messages, userMsg],
+            updatedAt: userMsg.timestamp,
+            hasImage: next[idx].hasImage || Boolean(uploadedImageUrl),
+          };
+          return next;
+        }
+        return [
+          ...prev,
+          {
+            sessionId: currentSessionId,
+            title: threadTitle,
+            messages: [userMsg],
+            updatedAt: userMsg.timestamp,
+            isPinned: false,
+            isArchived: false,
+            hasImage: Boolean(uploadedImageUrl),
+          },
+        ];
+      });
+      void savePikoChatMessage({
+        userId: user?.id,
+        clinicId: activeClinicId,
+        sessionId: currentSessionId,
+        sessionTitle: threadTitle,
+        message: userMsg,
+      });
 
       const rawResponse = await sendPikoMessage(
         text,
@@ -339,11 +398,28 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID()
           : rawResponse.id;
-      const response: PikoMessage = { ...rawResponse, id: responseUuid };
+      const response: PikoMessage = {
+        ...rawResponse,
+        id: responseUuid,
+        sessionId: currentSessionId,
+        sessionTitle: threadTitle,
+      };
 
       setMessages(prev => [...prev, response]);
-      setHistoryItems(prev => [...prev, response]);
-      void savePikoChatMessage({ userId: user?.id, clinicId: activeClinicId, message: response });
+      setThreads((prev) =>
+        prev.map((t) =>
+          t.sessionId === currentSessionId
+            ? { ...t, messages: [...t.messages, response], updatedAt: response.timestamp }
+            : t
+        )
+      );
+      void savePikoChatMessage({
+        userId: user?.id,
+        clinicId: activeClinicId,
+        sessionId: currentSessionId,
+        sessionTitle: threadTitle,
+        message: response,
+      });
     } catch (err) {
       console.error('[ぴこ AI UI] Error sending query:', err);
       setMessages(prev => [
@@ -365,13 +441,42 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
     setIsTyping(true);
     try {
       const response = await selectPatientProfile(patientId, activeClinicId, slug);
-      setMessages(prev => [...prev, response]);
-      void savePikoChatMessage({ userId: user?.id, clinicId: activeClinicId, message: response });
+      const existingThread = threads.find((t) => t.sessionId === currentSessionId);
+      const threadTitle = existingThread?.title || generateAutoChatTitle(response.patientDetail?.patient?.name || 'Patient Lookup');
+      const withId: PikoMessage = {
+        ...response,
+        id: typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : response.id,
+        sessionId: currentSessionId,
+        sessionTitle: threadTitle,
+      };
+      setMessages(prev => [...prev, withId]);
+      setThreads((prev) =>
+        prev.map((t) =>
+          t.sessionId === currentSessionId
+            ? { ...t, messages: [...t.messages, withId], updatedAt: withId.timestamp }
+            : t
+        )
+      );
+      void savePikoChatMessage({
+        userId: user?.id,
+        clinicId: activeClinicId,
+        sessionId: currentSessionId,
+        sessionTitle: threadTitle,
+        message: withId,
+      });
     } catch (err) {
       console.error('[ぴこ AI UI] Error selecting patient:', err);
     } finally {
       setIsTyping(false);
     }
+  };
+
+  const handleStartNewChat = () => {
+    const newSid = makeNewSessionId();
+    setCurrentSessionId(newSid);
+    setActivePatientId(undefined);
+    setMessages([initialGreeting]);
+    if (!isFullScreen) setShowHistory(false);
   };
 
   const handleClearChat = () => {
@@ -383,8 +488,10 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
         timestamp: new Date()
       }
     ];
+    setCurrentSessionId(makeNewSessionId());
+    setActivePatientId(undefined);
     setMessages(freshInit);
-    setHistoryItems([]);
+    setThreads([]);
     void clearPikoChatHistory(user?.id, activeClinicId);
     try {
       sessionStorage.removeItem(STORAGE_SESSION_KEY);
@@ -602,10 +709,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                         <TooltipTrigger asChild>
                           <button
                             type="button"
-                            onClick={() => {
-                              setMessages([initialGreeting]);
-                              if (!isFullScreen) setShowHistory(false);
-                            }}
+                            onClick={handleStartNewChat}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold shadow-xs transition-all active:scale-95"
                           >
                             <Plus className="w-3 h-3" /> New
@@ -625,7 +729,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                             : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                         }`}
                       >
-                        Chats ({historyItems.filter((m) => m.sender === 'user' && !m.isArchived).length})
+                        Chats ({threads.filter((t) => !t.isArchived).length})
                       </button>
                       <button
                         type="button"
@@ -636,66 +740,89 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                             : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                         }`}
                       >
-                        Archived ({historyItems.filter((m) => m.sender === 'user' && m.isArchived).length})
+                        Archived ({threads.filter((t) => t.isArchived).length})
                       </button>
                     </div>
                     <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
                       {(() => {
-                        const filteredHistory = historyItems
-                          .filter((m) => m.sender === 'user' && (historyFilter === 'archived' ? Boolean(m.isArchived) : !m.isArchived))
+                        const filteredThreads = threads
+                          .filter((t) => (historyFilter === 'archived' ? t.isArchived : !t.isArchived))
                           .slice()
                           .sort((a, b) => {
-                            if (Boolean(b.isPinned) !== Boolean(a.isPinned)) {
-                              return b.isPinned ? 1 : -1;
-                            }
-                            return b.timestamp.getTime() - a.timestamp.getTime();
+                            if (b.isPinned !== a.isPinned) return b.isPinned ? 1 : -1;
+                            return b.updatedAt.getTime() - a.updatedAt.getTime();
                           });
 
-                        if (filteredHistory.length === 0) {
+                        if (filteredThreads.length === 0) {
                           return (
                             <p className="text-[11px] text-slate-400 text-center py-6 px-2">
-                              {historyFilter === 'archived' ? 'No archived chats.' : 'No past searches in the last 7 days yet.'}
+                              {historyFilter === 'archived' ? 'No archived chats.' : 'No past chats in the last 7 days yet.'}
                             </p>
                           );
                         }
 
-                        return filteredHistory.map((m) => {
-                          const isMenuOpen = openMenuId === m.id;
+                        return filteredThreads.map((t) => {
+                          const isMenuOpen = openMenuId === t.sessionId;
+                          const isCurrent = currentSessionId === t.sessionId;
+                          const isRenaming = renamingSessionId === t.sessionId;
                           return (
                           <div
-                            key={m.id}
+                            key={t.sessionId}
                             className={`relative group rounded-xl p-2 transition-colors border ${
-                              m.isPinned
-                                ? 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-200/80 dark:border-amber-800/40'
-                                : 'border-transparent hover:bg-blue-50/70 dark:hover:bg-slate-800/70 hover:border-blue-200/70 dark:hover:border-slate-700'
+                              isCurrent
+                                ? 'bg-blue-50/90 dark:bg-blue-950/30 border-blue-300/80 dark:border-blue-700/60'
+                                : t.isPinned
+                                  ? 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-200/80 dark:border-amber-800/40'
+                                  : 'border-transparent hover:bg-blue-50/60 dark:hover:bg-slate-800/70 hover:border-blue-200/70 dark:hover:border-slate-700'
                             }`}
                           >
                             <div className="flex items-start justify-between gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const alreadyInView = messages.some((cur) => cur.id === m.id);
-                                  if (!alreadyInView && historyItems.length > 0) {
-                                    setMessages([initialGreeting, ...historyItems]);
-                                  }
-                                  setTimeout(() => {
-                                    document.getElementById(`piko-msg-${m.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                                  }, 80);
-                                  if (!isFullScreen) setShowHistory(false);
-                                }}
-                                className="flex-1 text-left min-w-0"
-                              >
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 truncate flex items-center gap-1">
-                                    {m.isPinned && <Pin className="w-2.5 h-2.5 text-amber-500 shrink-0" />}
-                                    {m.text}
+                              {isRenaming ? (
+                                <form
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    const clean = renameValue.trim();
+                                    if (clean) {
+                                      setThreads((prev) =>
+                                        prev.map((it) => (it.sessionId === t.sessionId ? { ...it, title: clean } : it))
+                                      );
+                                      void renamePikoChatThread(t.sessionId, user?.id, clean);
+                                      toast.success('Chat renamed');
+                                    }
+                                    setRenamingSessionId(null);
+                                  }}
+                                  className="flex-1 flex items-center gap-1 min-w-0"
+                                >
+                                  <input
+                                    autoFocus
+                                    value={renameValue}
+                                    onChange={(e) => setRenameValue(e.target.value)}
+                                    onBlur={() => setRenamingSessionId(null)}
+                                    className="w-full h-7 px-2 rounded-lg border border-blue-400 bg-white dark:bg-slate-900 text-[11px] font-semibold focus:outline-none"
+                                  />
+                                </form>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setCurrentSessionId(t.sessionId);
+                                    setMessages([initialGreeting, ...t.messages]);
+                                    if (!isFullScreen) setShowHistory(false);
+                                  }}
+                                  className="flex-1 text-left min-w-0"
+                                >
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 truncate flex items-center gap-1">
+                                      {t.isPinned && <Pin className="w-2.5 h-2.5 text-amber-500 shrink-0" />}
+                                      {t.title}
+                                    </span>
+                                    {t.hasImage && <ImagePlus className="w-3 h-3 text-blue-500 shrink-0" />}
+                                  </div>
+                                  <span className="text-[9px] text-slate-400">
+                                    {t.updatedAt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} · {t.updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                   </span>
-                                  {m.imageUrl && <ImagePlus className="w-3 h-3 text-blue-500 shrink-0" />}
-                                </div>
-                                <span className="text-[9px] text-slate-400">
-                                  {m.timestamp.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} · {m.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                </span>
-                              </button>
+                                </button>
+                              )}
 
                               {/* 3-Dots Action Menu */}
                               <div data-piko-chat-menu className="relative shrink-0">
@@ -705,7 +832,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                                       type="button"
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        setOpenMenuId((cur) => (cur === m.id ? null : m.id));
+                                        setOpenMenuId((cur) => (cur === t.sessionId ? null : t.sessionId));
                                       }}
                                       className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors"
                                     >
@@ -721,57 +848,65 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                                       initial={{ opacity: 0, scale: 0.92, y: -4 }}
                                       animate={{ opacity: 1, scale: 1, y: 0 }}
                                       exit={{ opacity: 0, scale: 0.92, y: -4 }}
-                                      transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                                      transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                                       style={{ willChange: 'transform, opacity' }}
                                       className="absolute right-0 top-7 z-30 w-36 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-1 space-y-0.5"
                                     >
                                       <button
                                         type="button"
                                         onClick={() => {
-                                          const nextPinned = !m.isPinned;
                                           setOpenMenuId(null);
-                                          setHistoryItems((prev) =>
-                                            prev.map((it) => (it.id === m.id ? { ...it, isPinned: nextPinned } : it))
+                                          setRenameValue(t.title);
+                                          setRenamingSessionId(t.sessionId);
+                                        }}
+                                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                                      >
+                                        <Pencil className="w-3 h-3 text-blue-600" />
+                                        Rename
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const nextPinned = !t.isPinned;
+                                          setOpenMenuId(null);
+                                          setThreads((prev) =>
+                                            prev.map((it) => (it.sessionId === t.sessionId ? { ...it, isPinned: nextPinned } : it))
                                           );
-                                          void updatePikoChatItemState(m.id, user?.id, { is_pinned: nextPinned });
+                                          void updatePikoChatThreadState(t.sessionId, user?.id, { is_pinned: nextPinned });
                                           toast.success(nextPinned ? 'Chat pinned' : 'Chat unpinned');
                                         }}
                                         className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors"
                                       >
                                         <Pin className="w-3 h-3" />
-                                        {m.isPinned ? 'Unpin' : 'Pin'}
+                                        {t.isPinned ? 'Unpin' : 'Pin'}
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => {
-                                          const nextArchived = !m.isArchived;
+                                          const nextArchived = !t.isArchived;
                                           setOpenMenuId(null);
-                                          setHistoryItems((prev) =>
-                                            prev.map((it) => (it.id === m.id ? { ...it, isArchived: nextArchived } : it))
+                                          setThreads((prev) =>
+                                            prev.map((it) => (it.sessionId === t.sessionId ? { ...it, isArchived: nextArchived } : it))
                                           );
-                                          void updatePikoChatItemState(m.id, user?.id, { is_archived: nextArchived });
+                                          void updatePikoChatThreadState(t.sessionId, user?.id, { is_archived: nextArchived });
                                           toast.success(nextArchived ? 'Chat archived' : 'Unarchived');
                                         }}
                                         className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"
                                       >
-                                        {m.isArchived ? <ArchiveRestore className="w-3 h-3" /> : <Archive className="w-3 h-3" />}
-                                        {m.isArchived ? 'Unarchive' : 'Archive'}
+                                        {t.isArchived ? <ArchiveRestore className="w-3 h-3" /> : <Archive className="w-3 h-3" />}
+                                        {t.isArchived ? 'Unarchive' : 'Archive'}
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => {
                                           setOpenMenuId(null);
-                                          // Delete user message AND its paired assistant reply completely from Supabase
-                                          const idx = historyItems.findIndex((it) => it.id === m.id);
-                                          const nextItem = idx >= 0 ? historyItems[idx + 1] : undefined;
-                                          const pairedAssistant = nextItem && nextItem.sender === 'assistant' ? nextItem : undefined;
-                                          const idsToRemove = new Set([m.id, ...(pairedAssistant ? [pairedAssistant.id] : [])]);
-                                          setHistoryItems((prev) => prev.filter((it) => !idsToRemove.has(it.id)));
-                                          setMessages((prev) => prev.filter((it) => !idsToRemove.has(it.id)));
-                                          void deletePikoChatItem(m.id, user?.id, m.imagePath);
-                                          if (pairedAssistant) {
-                                            void deletePikoChatItem(pairedAssistant.id, user?.id, pairedAssistant.imagePath);
+                                          const imgPaths = t.messages.map((m) => m.imagePath || '').filter(Boolean);
+                                          setThreads((prev) => prev.filter((it) => it.sessionId !== t.sessionId));
+                                          if (currentSessionId === t.sessionId) {
+                                            setCurrentSessionId(makeNewSessionId());
+                                            setMessages([initialGreeting]);
                                           }
+                                          void deletePikoChatThread(t.sessionId, user?.id, imgPaths);
                                           toast.success('Chat deleted permanently');
                                         }}
                                         className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
