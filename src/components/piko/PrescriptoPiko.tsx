@@ -125,6 +125,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
   const [inputValue, setInputValue] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [pendingImage, setPendingImage] = useState<{ file: File; previewUrl: string } | null>(null);
+  const [activePatientId, setActivePatientId] = useState<string | undefined>(undefined);
   const [historyItems, setHistoryItems] = useState<PikoMessage[]>([]);
   const [historyFilter, setHistoryFilter] = useState<'active' | 'archived'>('active');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -325,11 +326,15 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
           slug,
           userRole: profile?.role || roles[0],
           doctorName: profile?.full_name,
+          activePatientId,
           imageBase64,
           imageMimeType,
         },
         messages
       );
+      if (rawResponse.patientDetail?.patient?.id) {
+        setActivePatientId(rawResponse.patientDetail.patient.id);
+      }
       const responseUuid =
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID()
@@ -356,6 +361,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
   };
 
   const handleSelectPatient = async (patientId: string) => {
+    setActivePatientId(patientId);
     setIsTyping(true);
     try {
       const response = await selectPatientProfile(patientId, activeClinicId, slug);

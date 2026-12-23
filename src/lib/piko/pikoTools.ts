@@ -43,6 +43,7 @@ export interface PatientDetailedProfile {
     diagnosis?: string | null;
     clinical_notes?: string | null;
     medicinesSummary: string[];
+    handwrittenPages?: string[];
     is_printed: boolean;
   }>;
 }
@@ -130,13 +131,13 @@ export async function getPatientFullProfileTool(patientId: string, clinicId?: st
     .order('created_at', { ascending: false })
     .limit(5);
 
-  // Fetch recent prescriptions
+  // Fetch recent & past prescriptions (including handwritten advice pages)
   const { data: prescriptionsData } = await supabase
     .from('prescriptions')
-    .select('id, diagnosis, clinical_notes, medicines, is_printed, created_at')
+    .select('id, diagnosis, clinical_notes, medicines, advice, is_printed, created_at')
     .eq('patient_id', patientId)
     .order('created_at', { ascending: false })
-    .limit(3);
+    .limit(10);
 
   const lastVisit = visitsData && visitsData.length > 0 ? {
     date: new Date(visitsData[0].created_at).toLocaleDateString('en-IN', {
@@ -166,6 +167,24 @@ export async function getPatientFullProfileTool(patientId: string, clinicId?: st
       }).filter(Boolean);
     }
 
+    let handwrittenPages: string[] = [];
+    const rawAdvice = rx.advice;
+    if (Array.isArray(rawAdvice)) {
+      handwrittenPages = rawAdvice.filter((u: any) => typeof u === 'string' && /^(https?:\/\/|data:image\/)/i.test(u.trim()));
+    } else if (typeof rawAdvice === 'string') {
+      const trimmed = rawAdvice.trim();
+      if (trimmed.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (Array.isArray(parsed)) {
+            handwrittenPages = parsed.filter((u: any) => typeof u === 'string' && /^(https?:\/\/|data:image\/)/i.test(u.trim()));
+          }
+        } catch {}
+      } else if (/^(https?:\/\/|data:image\/)/i.test(trimmed)) {
+        handwrittenPages = [trimmed];
+      }
+    }
+
     return {
       id: rx.id,
       date: new Date(rx.created_at).toLocaleDateString('en-IN', {
@@ -176,6 +195,7 @@ export async function getPatientFullProfileTool(patientId: string, clinicId?: st
       diagnosis: rx.diagnosis,
       clinical_notes: rx.clinical_notes,
       medicinesSummary: meds.slice(0, 5),
+      handwrittenPages,
       is_printed: Boolean(rx.is_printed)
     };
   });

@@ -37,8 +37,47 @@ export interface PikoContext {
   slug?: string;
   userRole?: string;
   doctorName?: string;
+  activePatientId?: string;
   imageBase64?: string;
   imageMimeType?: string;
+}
+
+function isPrescriptionDoubtQuery(input: string): boolean {
+  return /\b(handwrit|written|prescription|rx|eludhi|padichi|read|tablet|medicine|meds|syrup|dose|dosage|advice|doubt|why|what|enna|edhukaga|ethukaga|explain|summary|past|previous|last|history|visit)\b/i.test(input);
+}
+
+async function fetchImageAsInlinePayload(src: string): Promise<{ base64: string; mimeType: string } | null> {
+  const trimmed = String(src || '').trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('data:image/')) {
+    const commaIdx = trimmed.indexOf(',');
+    if (commaIdx < 0) return null;
+    const header = trimmed.slice(5, commaIdx);
+    const mimeType = header.split(';')[0] || 'image/png';
+    return { base64: trimmed.slice(commaIdx + 1), mimeType };
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const res = await fetch(trimmed);
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      const mimeType = blob.type || 'image/png';
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const r = String(reader.result || '');
+          const idx = r.indexOf(',');
+          resolve(idx >= 0 ? r.slice(idx + 1) : '');
+        };
+        reader.onerror = () => reject(new Error('read failed'));
+        reader.readAsDataURL(blob);
+      });
+      return base64 ? { base64, mimeType } : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 export type CopilotContext = PikoContext;
@@ -474,6 +513,7 @@ export async function sendPikoMessage(
   const liveStats = await getClinicLiveStatsTool(clinicId, canViewClinicAnalyticsPre);
 
   // 2. Check for Specific Patient Lookup Intent (strictly when NOT an analytics query)
+  let matchedPatientProfile: PatientDetailedProfile | null = null;
   if (isPatientLookupIntent(query) && !isAnalyticsIntent(query)) {
     const searchTerm = extractPatientSearchTerm(query);
     if (searchTerm && searchTerm.length >= 2) {
@@ -481,24 +521,31 @@ export async function sendPikoMessage(
 
       if (matches.length === 1) {
         const profile = await getPatientFullProfileTool(matches[0].id, clinicId);
-        const lastVisit = profile?.lastVisit;
-        const latestRx = profile?.recentPrescriptions?.[0];
-        const visitReason = lastVisit?.diagnosis || latestRx?.diagnosis || latestRx?.clinical_notes || 'No diagnosis recorded';
-        const visitDateStr = lastVisit?.date ? new Date(lastVisit.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A';
-        const regLabel = matches[0].registration_id || matches[0].reg_no || '';
-        return {
-          id: `msg-${Date.now()}`,
-          sender: 'assistant',
-          text: prefersTamil
-            ? `**${matches[0].name}**${regLabel ? ` (ID: ${regLabel})` : ''} — மொத்த விசிட்கள்: **${profile?.totalVisits ?? 0}**.\nகடைசி விசிட் (**${visitDateStr}**): **${visitReason}**`
-            : `**${matches[0].name}**${regLabel ? ` (ID: ${regLabel})` : ''} — Total Visits: **${profile?.totalVisits ?? 0}**.\nLast Visit (**${visitDateStr}**): **${visitReason}**`,
-          timestamp: new Date(),
-          patientDetail: profile || undefined,
-          actionLink: {
-            label: prefersTamil ? 'ஆலோசனை மேஜையை திற' : 'Open Consultation Desk',
-            path: prefixPath('/consultation')
-          }
-        };
+        // If user is asking a doubt/question about written/handwritten prescription or medicines,
+        // pass the patient's profile + handwritten prescription pages to Gemini Vision!
+        const hasHandwritten = Boolean(profile?.recentPrescriptions?.some((rx) => rx.handwrittenPages && rx.handwrittenPages.length > 0));
+        if (profile && isPrescriptionDoubtQuery(query) && (hasHandwritten || profile.recentPrescriptions.length > 0)) {
+          matchedPatientProfile = profile;
+        } else {
+          const lastVisit = profile?.lastVisit;
+          const latestRx = profile?.recentPrescriptions?.[0];
+          const visitReason = lastVisit?.diagnosis || latestRx?.diagnosis || latestRx?.clinical_notes || 'No diagnosis recorded';
+          const visitDateStr = lastVisit?.date ? new Date(lastVisit.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A';
+          const regLabel = matches[0].registration_id || matches[0].reg_no || '';
+          return {
+            id: `msg-${Date.now()}`,
+            sender: 'assistant',
+            text: prefersTamil
+              ? `**${matches[0].name}**${regLabel ? ` (ID: ${regLabel})` : ''} — மொத்த விசிட்கள்: **${profile?.totalVisits ?? 0}**.\nகடைசி விசிட் (**${visitDateStr}**): **${visitReason}**`
+              : `**${matches[0].name}**${regLabel ? ` (ID: ${regLabel})` : ''} — Total Visits: **${profile?.totalVisits ?? 0}**.\nLast Visit (**${visitDateStr}**): **${visitReason}**`,
+            timestamp: new Date(),
+            patientDetail: profile || undefined,
+            actionLink: {
+              label: prefersTamil ? 'ஆலோசனை மேஜையை திற' : 'Open Consultation Desk',
+              path: prefixPath('/consultation')
+            }
+          };
+        }
       }
 
       if (matches.length > 1) {
@@ -531,6 +578,44 @@ export async function sendPikoMessage(
         };
       }
     }
+  }
+
+  // Follow-up prescription doubt on the currently active patient in chat
+  if (!matchedPatientProfile && context.activePatientId && isPrescriptionDoubtQuery(query) && !isAnalyticsIntent(query)) {
+    matchedPatientProfile = await getPatientFullProfileTool(context.activePatientId, clinicId);
+  }
+
+  // Prepare handwritten prescription images (up to 4 most recent pages across past/present visits)
+  const extraImages: Array<{ base64: string; mimeType: string; label?: string }> = [];
+  let patientRxContext = '';
+  if (matchedPatientProfile) {
+    const p = matchedPatientProfile.patient;
+    patientRxContext = `\n\nACTIVE PATIENT RECORD:\nName: ${p.name} (ID: ${p.registration_id || p.reg_no || 'N/A'}, Age: ${p.age}, Sex: ${p.sex})\nTotal Visits: ${matchedPatientProfile.totalVisits}\nPrescriptions:\n` +
+      matchedPatientProfile.recentPrescriptions
+        .map((rx, i) => `${i + 1}. [${rx.date}] Diagnosis: ${rx.diagnosis || 'N/A'} | Notes: ${rx.clinical_notes || 'N/A'} | Typed Meds: ${rx.medicinesSummary.join(', ') || 'None (Handwritten)'} | Handwritten Pages: ${rx.handwrittenPages?.length || 0}`)
+        .join('\n');
+
+    const pageCandidates: Array<{ url: string; label: string }> = [];
+    for (const rx of matchedPatientProfile.recentPrescriptions) {
+      for (let idx = 0; idx < (rx.handwrittenPages || []).length; idx++) {
+        pageCandidates.push({
+          url: rx.handwrittenPages![idx],
+          label: `Handwritten Rx (${rx.date}, Page ${idx + 1})`,
+        });
+        if (pageCandidates.length >= 4) break;
+      }
+      if (pageCandidates.length >= 4) break;
+    }
+
+    const loaded = await Promise.all(
+      pageCandidates.map(async (c) => {
+        const img = await fetchImageAsInlinePayload(c.url);
+        return img ? { ...img, label: c.label } : null;
+      })
+    );
+    loaded.forEach((item) => {
+      if (item) extraImages.push(item);
+    });
   }
 
   const canViewClinicAnalytics = context.userRole === 'owner' || context.userRole === 'superadmin';
@@ -627,17 +712,18 @@ ${clinicContextText}`;
         message: query,
         clinicId: clinicId,
         userRole: context.userRole || 'doctor',
-        clinicContext: clinicContextText,
+        clinicContext: clinicContextText + patientRxContext,
         history: cleanHistory,
         ...(context.imageBase64 ? {
           imageBase64: context.imageBase64,
           imageMimeType: context.imageMimeType || 'image/jpeg',
         } : {}),
+        ...(extraImages.length > 0 ? { extraImages } : {}),
       }
     });
 
-    // Hard timeout (15s for image vision queries, 8s for text) to prevent indefinite spinning
-    const timeoutMs = context.imageBase64 ? 15000 : 8000;
+    // Hard timeout (18s when images/handwritten Rx are attached, 8s for text)
+    const timeoutMs = (context.imageBase64 || extraImages.length > 0) ? 18000 : 8000;
     const timeoutPromise = new Promise<{ data: any; error: any }>((resolve) =>
       setTimeout(() => resolve({ data: null, error: new Error(`AI service response timeout (exceeded ${timeoutMs / 1000}s)`) }), timeoutMs)
     );
@@ -650,6 +736,7 @@ ${clinicContextText}`;
         sender: 'assistant',
         text: edgeRes.text,
         timestamp: new Date(),
+        patientDetail: matchedPatientProfile || undefined,
         patientCards: edgeRes.patientCards,
         actionLink: inferPreScriptoActionLink(query, canViewClinicAnalytics, prefersTamil, prefixPath)
       };

@@ -75,9 +75,12 @@ serve(async (req) => {
 
     // 2. Validate request input & payload size
     const body = await req.json().catch(() => ({}))
-    const { message, clinicId, userRole, clinicContext, history, imageBase64, imageMimeType } = body
+    const { message, clinicId, userRole, clinicContext, history, imageBase64, imageMimeType, extraImages } = body
 
-    const hasImage = typeof imageBase64 === 'string' && imageBase64.length > 0
+    const validExtraImages = Array.isArray(extraImages)
+      ? extraImages.filter((img: any) => typeof img?.base64 === 'string' && img.base64.length > 0).slice(0, 4)
+      : []
+    const hasImage = (typeof imageBase64 === 'string' && imageBase64.length > 0) || validExtraImages.length > 0
     if ((!message || typeof message !== 'string' || message.trim().length === 0) && !hasImage) {
       return new Response(JSON.stringify({ error: 'Invalid query: message content or image is required.' }), {
         status: 400,
@@ -192,7 +195,7 @@ Rules:
 5. When analyzing ANY uploaded clinical image (X-ray, lab report, ECG, prescription, or clinical photo), deliver a thorough, high-precision, doctor-ready breakdown:
    - **Lab Reports**: Present ALL visible values in a clean Markdown table (\`| Test / Parameter | Value | Reference Range | Status |\`), clearly marking **High (↑)**, **Low (↓)**, or **Normal**, followed by **Key Clinical Interpretation**, **Possible Causes**, and **Suggested Next Steps**.
    - **X-rays / Scans / ECG / Clinical Photos**: Organize into **Modality & View**, **Systematic Observations** (bulleted), **Key Impression**, and **Clinical Correlation / Red Flags**.
-   - **Prescriptions**: Extract medicines into a Markdown table (\`| Medicine | Dosage | Frequency | Duration |\`) plus a brief summary.
+   - **Prescriptions (Typed or Handwritten)**: Read and transcribe **any doctor's handwritten prescription** (past, present, or future pages) carefully — even cursive or clinical abbreviations ('OD', 'BD', 'TDS', 'HS', 'SOS', 'Tab.', 'Syp.'). Extract medicines into a Markdown table ('| Medicine | Dosage | Frequency | Duration |') and answer any clinical doubt about them clearly.
    - Always note if any part of the image is blurry/unreadable rather than guessing values.
 6. Use the PreScripto context below ONLY when relevant to a clinic/patient/software question:
 ${typeof clinicContext === 'string' && clinicContext ? `\n${clinicContext.slice(0, 2000)}\n` : ''}`
@@ -218,11 +221,22 @@ ${typeof clinicContext === 'string' && clinicContext ? `\n${clinicContext.slice(
         ? `${safeMessage}\n\nMatching Patients found in clinic: ${JSON.stringify(patientMatches)}`
         : safeMessage
       const currentParts: any[] = [{ text: userPrompt }]
-      if (hasImage) {
+      if (typeof imageBase64 === 'string' && imageBase64.length > 0) {
         currentParts.push({
           inlineData: {
             mimeType: typeof imageMimeType === 'string' && imageMimeType ? imageMimeType : 'image/jpeg',
             data: imageBase64,
+          },
+        })
+      }
+      for (const extra of validExtraImages) {
+        if (extra.label) {
+          currentParts.push({ text: `[${String(extra.label)}]` })
+        }
+        currentParts.push({
+          inlineData: {
+            mimeType: typeof extra.mimeType === 'string' && extra.mimeType ? extra.mimeType : 'image/jpeg',
+            data: extra.base64,
           },
         })
       }
