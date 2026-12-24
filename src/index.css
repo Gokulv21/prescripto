@@ -598,9 +598,28 @@ video {
   animation: spin-liquid 0.7s cubic-bezier(0.23, 1, 0.32, 1) infinite;
 }
 
-/* ── Global 60fps Silky Apple Ease-Out Motion Polish ── */
-html {
+/* ── Global 60fps Silky Apple Ease-Out Motion Polish & Rubber-band Scroll ── */
+html,
+body {
   scroll-behavior: smooth;
+  overscroll-behavior: none;
+  background-color: #eef2ff;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dark html,
+html.dark,
+.dark body {
+  background-color: #131416;
+}
+
+@keyframes ios-tick-fade {
+  0% { opacity: 1; }
+  100% { opacity: 0.18; }
+}
+
+.ios-tick-spin {
+  animation: ios-tick-fade 0.84s linear infinite;
 }
 
 button,
