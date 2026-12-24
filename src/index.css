@@ -613,6 +613,15 @@ html.dark,
   background-color: #131416;
 }
 
+/* Ensure Apple Pencil Scribble & S-Pen handwriting-to-text work on all form inputs */
+input,
+textarea,
+[contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  touch-action: auto;
+}
+
 @keyframes ios-tick-fade {
   0% { opacity: 1; }
   100% { opacity: 0.18; }

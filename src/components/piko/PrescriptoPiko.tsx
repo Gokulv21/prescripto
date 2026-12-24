@@ -507,7 +507,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
           whileTap={{ scale: 0.96 }}
           onClick={() => setIsOpen(prev => !prev)}
           aria-label="Open ぴこ AI by Zevox"
-          className="relative group flex items-center gap-2.5 pl-2 pr-3.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white shadow-xl border border-slate-200/90 dark:border-slate-700/80 backdrop-blur-xl ring-1 ring-slate-900/5 dark:ring-white/10"
+          className="relative group flex items-center gap-2.5 pl-2 pr-3.5 py-2 rounded-2xl bg-white/60 dark:bg-slate-900/55 text-slate-900 dark:text-white shadow-[0_12px_36px_-8px_rgba(15,23,42,0.22),inset_0_1px_1px_rgba(255,255,255,0.9)] dark:shadow-[0_12px_36px_-8px_rgba(0,0,0,0.65),inset_0_1px_1px_rgba(255,255,255,0.16)] border border-white/75 dark:border-white/15 backdrop-blur-2xl backdrop-saturate-200"
         >
           <div className="relative w-7 h-7 rounded-xl bg-white flex items-center justify-center shadow-xs border border-slate-100 p-0.5 shrink-0">
             <img src={pikoLogo} alt="ぴこ AI" className="w-full h-full object-contain" />
@@ -538,12 +538,12 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
             style={{ willChange: 'transform, opacity, width, height' }}
             className={
               isFullScreen
-                ? "fixed inset-0 md:inset-6 z-[70] md:max-w-6xl md:mx-auto flex flex-col rounded-none md:rounded-3xl bg-white/98 dark:bg-slate-950/98 backdrop-blur-2xl border-0 md:border border-slate-200/90 dark:border-slate-800/90 shadow-2xl ring-1 ring-slate-900/5 dark:ring-white/10 overflow-hidden font-sans"
-                : "fixed bottom-24 right-4 sm:right-10 md:right-16 lg:right-24 xl:right-28 md:bottom-22 z-50 w-[calc(100vw-2rem)] sm:w-[395px] max-w-[420px] h-[580px] max-h-[80vh] flex flex-col rounded-3xl bg-white/98 dark:bg-slate-950/98 backdrop-blur-2xl border border-slate-200/90 dark:border-slate-800/90 shadow-2xl ring-1 ring-slate-900/5 dark:ring-white/10 overflow-hidden font-sans"
+                ? "fixed inset-0 md:inset-6 z-[70] md:max-w-6xl md:mx-auto flex flex-col rounded-none md:rounded-3xl bg-white/55 dark:bg-slate-950/60 backdrop-blur-2xl backdrop-saturate-200 border-0 md:border border-white/75 dark:border-white/15 shadow-2xl ring-1 ring-white/40 dark:ring-white/10 overflow-hidden font-sans"
+                : "fixed bottom-24 right-4 sm:right-10 md:right-16 lg:right-24 xl:right-28 md:bottom-22 z-50 w-[calc(100vw-2rem)] sm:w-[395px] max-w-[420px] h-[580px] max-h-[80vh] flex flex-col rounded-3xl bg-white/55 dark:bg-slate-950/60 backdrop-blur-2xl backdrop-saturate-200 border border-white/75 dark:border-white/15 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28),inset_0_1px_1px_rgba(255,255,255,0.85)] dark:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.75),inset_0_1px_1px_rgba(255,255,255,0.12)] overflow-hidden font-sans"
             }
           >
             {/* Header: Clean ぴこ AI by Zevox Branding */}
-            <div className="px-4 py-3 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between shrink-0">
+            <div className="px-4 py-3 bg-white/45 dark:bg-slate-900/50 backdrop-blur-xl border-b border-white/60 dark:border-white/10 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center overflow-hidden p-1 shadow-xs">
                   <img src={pikoLogo} alt="ぴこ AI" className="w-full h-full object-contain" />
@@ -941,8 +941,8 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                   <div
                     className={`${msg.sender === 'user' ? 'max-w-[85%]' : 'max-w-[94%]'} p-3.5 rounded-2xl leading-relaxed break-words ${
                       msg.sender === 'user'
-                        ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-br-xs shadow-sm font-medium whitespace-pre-wrap'
-                        : 'bg-slate-100/90 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200 rounded-bl-xs border border-slate-200/70 dark:border-slate-700/70'
+                        ? 'bg-slate-900/90 dark:bg-white/90 text-white dark:text-slate-900 rounded-br-xs shadow-sm font-medium whitespace-pre-wrap backdrop-blur-md'
+                        : 'bg-white/55 dark:bg-slate-800/55 text-slate-800 dark:text-slate-200 rounded-bl-xs border border-white/70 dark:border-white/10 backdrop-blur-xl shadow-xs'
                     }`}
                   >
                     {msg.sender === 'user' ? (
@@ -1134,7 +1134,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 placeholder="Ask a question or attach image..."
-                className="flex-1 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-400/40"
+                className="flex-1 bg-white/60 dark:bg-slate-900/55 backdrop-blur-xl border border-white/75 dark:border-white/15 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-400/40"
               />
               <Tooltip>
                 <TooltipTrigger asChild>

@@ -16,6 +16,7 @@ import { PrivacyPolicyPage, TermsPage, RefundPolicyPage } from "@/pages/LegalPag
 import PricingOnboarding from "@/pages/PricingOnboarding";
 import SubscriptionCheckoutModal from "@/components/SubscriptionCheckoutModal";
 import { getSubscriptionSnapshot } from "@/lib/subscriptionService";
+import { PencilScribbleSupport } from "@/components/PencilScribbleSupport";
 
 async function clearStalePwaCacheAndReload() {
   try {
@@ -489,6 +490,7 @@ const App = () => (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider defaultTheme="system" storageKey="prescripto-theme">
         <TooltipProvider>
+          <PencilScribbleSupport />
           <Toaster />
           <Sonner />
           <BrowserRouter 

@@ -577,50 +577,48 @@ export default function PrintQueue() {
         </div>
       )}
 
-      {/* Print Station Status Bar */}
-      <div className="mb-4 rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-3">
+      {/* Single-Line Compact Status & Billing Strip (Prioritizes Patient List Below) */}
+      <div className="mb-3 rounded-full border border-white/75 dark:border-white/15 bg-white/65 dark:bg-slate-900/60 backdrop-blur-xl px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] shadow-2xs overflow-x-auto scrollbar-none">
+        <div className="flex items-center gap-2 shrink-0">
           <span className={cn(
-            "inline-flex items-center gap-1.5 font-bold px-2.5 py-0.5 rounded-full border",
-            isOnline
-              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25"
-              : "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/25"
+            "inline-flex items-center gap-1.5 font-bold",
+            isOnline ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"
           )}>
-            <span className={cn("w-2 h-2 rounded-full", isOnline ? "bg-emerald-500 animate-pulse" : "bg-red-500")} />
-            Station {isOnline ? 'Ready (Online)' : 'Offline'}
+            <span className={cn("w-2 h-2 rounded-full shrink-0", isOnline ? "bg-emerald-500 animate-pulse" : "bg-red-500")} />
+            {isOnline ? 'Station Online' : 'Offline'}
           </span>
           {lastPrintMeta && (
-            <span className="text-muted-foreground font-medium">
-              Last confirmed: <strong className="text-foreground">{lastPrintMeta.at}</strong> by <strong className="text-foreground">{lastPrintMeta.by}</strong>
+            <span className="hidden sm:inline text-muted-foreground font-medium">
+              · Last: <strong className="text-foreground">{lastPrintMeta.at}</strong>
             </span>
           )}
         </div>
-        <div className="flex items-center gap-3 text-muted-foreground font-medium">
-          <span>Retries this session: <strong className="text-foreground">{retryCount}</strong></span>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {isBillingDisabledNotice && (
+            isOwnerOrAdmin ? (
+              <button
+                type="button"
+                onClick={() => navigate(slug ? `/${slug}/settings` : '/settings')}
+                className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-300 hover:underline whitespace-nowrap"
+              >
+                <Receipt className="w-3 h-3 shrink-0" />
+                <span>OPD Billing Off · Enable →</span>
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                <Receipt className="w-3 h-3 shrink-0" />
+                <span>OPD Billing Off</span>
+              </span>
+            )
+          )}
+          {!isBillingDisabledNotice && (
+            <span className="text-muted-foreground font-medium">
+              Retries: <strong className="text-foreground">{retryCount}</strong>
+            </span>
+          )}
         </div>
       </div>
-
-      {/* Clear Notification when OPD Billing is turned OFF */}
-      {isBillingDisabledNotice && (
-        <div className="mb-5 rounded-2xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50/90 dark:bg-amber-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
-          <div className="flex items-center gap-2.5 text-xs text-amber-950 dark:text-amber-100">
-            <Receipt className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>
-              <strong>OPD Billing is Turned Off:</strong> Completed prescriptions still appear here for printing. Enable Billing in <em>Settings → Billing</em> to create &amp; print bills side-by-side.
-            </span>
-          </div>
-          {isOwnerOrAdmin && (
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => navigate(slug ? `/${slug}/settings` : '/settings')}
-              className="h-8 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-3.5 shrink-0"
-            >
-              Enable Billing →
-            </Button>
-          )}
-        </div>
-      )}
 
       {/* Post-Print Bill Prompt Banner (on the exact device that just printed Rx) */}
       <AnimatePresence>

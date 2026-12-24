@@ -4,8 +4,11 @@ import { Button } from '@/components/ui/button';
 import { 
     Maximize2, Minimize2, Trash2, Save, Undo, Redo, X, 
     Eraser, PenTool, Circle, Plus, ChevronLeft, ChevronRight, 
-    Tablet, Settings2, AlertTriangle, Scissors, Copy, ClipboardPaste, BookOpen, GripVertical, Check
+    Tablet, Settings2, AlertTriangle, Scissors, Copy, ClipboardPaste, BookOpen, GripVertical, Check,
+    Highlighter, Minus, Square, Paintbrush, SprayCan, Pencil
 } from 'lucide-react';
+import { computePointMetrics, type PressureCurveMode } from '@/lib/canvas/pressureEngine';
+import { renderStampBrush, buildVectorBrushPath2D, BRUSH_SPECS, type BrushId } from '@/lib/canvas/brushEngine';
 import PrescriptionTemplate from './PrescriptionTemplate';
 import { getStroke } from 'perfect-freehand';
 import { polygonContains } from 'd3-polygon';
@@ -66,8 +69,19 @@ interface DigitalPrescriptionProps {
     headerMode?: 'name' | 'logo' | 'both';
 }
 
-type PathPoint = { x: number; y: number; pressure?: number };
-type DrawnPath = { points: PathPoint[]; color: string; size: number; isEraser?: boolean };
+type PathPoint = { x: number; y: number; pressure?: number; tiltX?: number; tiltY?: number; t?: number };
+type DrawnPath = {
+    points: PathPoint[];
+    color: string;
+    size: number;
+    isEraser?: boolean;
+    isHighlighter?: boolean;
+    isLine?: boolean;
+    isCircle?: boolean;
+    isRect?: boolean;
+    brush?: BrushId;
+    opacity?: number;
+};
 type NormalizedBBox = { minX: number; maxX: number; minY: number; maxY: number };
 
 // Module-level WeakMaps cache perfect-freehand Path2D geometry and normalized bboxes per immutable DrawnPath
@@ -94,6 +108,28 @@ function getPathNormalizedBBox(path: DrawnPath): NormalizedBBox {
     const bbox = { minX, maxX, minY, maxY };
     pathBBoxCache.set(path, bbox);
     return bbox;
+}
+
+const DEFAULT_TOOL_SIZES: Record<string, number> = {
+    inkPen: 4,
+    pencil: 4,
+    marker: 6,
+    paint: 6,
+    airbrush: 8,
+    line: 4,
+    circle: 4,
+    rect: 4,
+    eraser: 7,
+};
+
+function loadCanvasPrefs(prefsKey: string) {
+    try {
+        const raw = localStorage.getItem(prefsKey);
+        if (!raw) return null;
+        return JSON.parse(raw);
+    } catch {
+        return null;
+    }
 }
 
 export default function DigitalPrescription({
@@ -130,15 +166,29 @@ export default function DigitalPrescription({
     const [isEnlarged, setIsEnlarged] = useState(false);
     const [scale, setScale] = useState(1);
 
-    // Drawing State
-    const [penColor, setPenColor] = useState('#00009F');
-    const [penSize, setPenSize] = useState(1);
-    const [eraserSize, setEraserSize] = useState(7);
+    const effectiveClinicId = clinicId || visit?.clinic_id || '';
+    const effectiveDoctorId = doctorId || visit?.assigned_doctor_id || '';
+    const canvasPrefsKey = `prescripto_canvas_prefs_${effectiveDoctorId || 'default'}`;
+    const initialPrefs = useMemo(() => loadCanvasPrefs(canvasPrefsKey), [canvasPrefsKey]);
 
-    // Draggable Floating Toolbar State
+    // Drawing State (Default: Ink Pen at size 4 == previous size 1; 1..3 are ultra-fine)
+    const [penColor, setPenColor] = useState<string>(() => initialPrefs?.penColor || '#00009F');
+    const [toolSizes, setToolSizes] = useState<Record<string, number>>(() => ({
+        ...DEFAULT_TOOL_SIZES,
+        ...(initialPrefs?.toolSizes || {}),
+    }));
+    const [isSlidingSize, setIsSlidingSize] = useState(false);
+    const [sliderTilt, setSliderTilt] = useState(0);
+    const lastSizeValRef = useRef({ val: 4, ts: 0 });
+    const sliderTiltTimerRef = useRef<number | null>(null);
+
+    // Draggable Floating Toolbar State + Velocity Tilt
     const [toolbarPos, setToolbarPos] = useState({ x: 0, y: 20 });
+    const [toolbarTilt, setToolbarTilt] = useState(0);
     const isDraggingToolbarRef = useRef(false);
     const dragStartRef = useRef({ x: 0, y: 0 });
+    const lastToolbarDragRef = useRef({ x: 0, ts: 0 });
+    const toolbarTiltTimerRef = useRef<number | null>(null);
     const dashOffsetRef = useRef(0);
 
     useEffect(() => {
@@ -157,11 +207,21 @@ export default function DigitalPrescription({
         
         isDraggingToolbarRef.current = true;
         dragStartRef.current = { x: e.clientX - toolbarPos.x, y: e.clientY - toolbarPos.y };
+        lastToolbarDragRef.current = { x: e.clientX, ts: performance.now() };
         dragHandle.setPointerCapture(e.pointerId);
     };
 
     const handleToolbarPointerMove = (e: React.PointerEvent) => {
         if (!isDraggingToolbarRef.current) return;
+        const now = performance.now();
+        const dt = Math.max(4, now - lastToolbarDragRef.current.ts);
+        const vx = (e.clientX - lastToolbarDragRef.current.x) / dt;
+        lastToolbarDragRef.current = { x: e.clientX, ts: now };
+        const nextTilt = Math.max(-7, Math.min(7, vx * 5.5));
+        setToolbarTilt(nextTilt);
+        if (toolbarTiltTimerRef.current) window.clearTimeout(toolbarTiltTimerRef.current);
+        toolbarTiltTimerRef.current = window.setTimeout(() => setToolbarTilt(0), 90);
+
         setToolbarPos({
             x: e.clientX - dragStartRef.current.x,
             y: e.clientY - dragStartRef.current.y
@@ -171,6 +231,7 @@ export default function DigitalPrescription({
     const handleToolbarPointerUp = (e: React.PointerEvent) => {
         if (!isDraggingToolbarRef.current) return;
         isDraggingToolbarRef.current = false;
+        setToolbarTilt(0);
         const target = e.target as HTMLElement;
         const dragHandle = target.closest('.drag-handle');
         if (dragHandle) {
@@ -179,9 +240,63 @@ export default function DigitalPrescription({
     };
 
     // Lasso and Selection State
-    const [toolMode, setToolMode] = useState<'pen' | 'eraser' | 'lasso' | 'select'>('pen');
+    const [activeBrush, setActiveBrush] = useState<BrushId>(() => initialPrefs?.activeBrush || 'inkPen');
+    const [toolMode, setToolMode] = useState<'pen' | 'highlighter' | 'line' | 'circle' | 'rect' | 'eraser' | 'lasso' | 'select'>(() =>
+        initialPrefs?.activeBrush === 'marker' ? 'highlighter' : 'pen'
+    );
+    const [penOpacity, setPenOpacity] = useState<number>(() => typeof initialPrefs?.penOpacity === 'number' ? initialPrefs.penOpacity : 1);
+    const [pressureCurve, setPressureCurve] = useState<PressureCurveMode>(() => initialPrefs?.pressureCurve || 'linear');
+    const [stabilisation, setStabilisation] = useState<number>(() => typeof initialPrefs?.stabilisation === 'number' ? initialPrefs.stabilisation : 35);
+    const [recentColors, setRecentColors] = useState<string[]>(() => Array.isArray(initialPrefs?.recentColors) ? initialPrefs.recentColors : ['#0f172a', '#00009F', '#dc2626', '#16a34a']);
+    const [isDrawingUi, setIsDrawingUi] = useState(false);
+    const [isBrushPanelOpen, setIsBrushPanelOpen] = useState(false);
     const isEraser = toolMode === 'eraser';
-    const [eraserMode, setEraserMode] = useState<'precision' | 'stroke'>('precision');
+    const [eraserMode, setEraserMode] = useState<'precision' | 'stroke'>(() => initialPrefs?.eraserMode || 'precision');
+
+    const activeToolSizeKey =
+        toolMode === 'eraser'
+            ? 'eraser'
+            : toolMode === 'line' || toolMode === 'circle' || toolMode === 'rect'
+            ? toolMode
+            : activeBrush;
+
+    const penSize = toolSizes[activeToolSizeKey] ?? 4;
+    const eraserSize = toolSizes.eraser ?? 7;
+
+    const setPenSize = (val: number) => {
+        setToolSizes((prev) => ({ ...prev, [activeToolSizeKey]: val }));
+    };
+    const setEraserSize = (val: number) => {
+        setToolSizes((prev) => ({ ...prev, eraser: val }));
+    };
+
+    useEffect(() => {
+        try {
+            localStorage.setItem(
+                canvasPrefsKey,
+                JSON.stringify({
+                    activeBrush,
+                    penColor,
+                    penOpacity,
+                    pressureCurve,
+                    stabilisation,
+                    eraserMode,
+                    recentColors,
+                    toolSizes,
+                })
+            );
+        } catch {
+            // ignore storage errors
+        }
+    }, [canvasPrefsKey, activeBrush, penColor, penOpacity, pressureCurve, stabilisation, eraserMode, recentColors, toolSizes]);
+
+    const renderBrushIcon = (bid: BrushId, className = 'w-4 h-4') => {
+        if (bid === 'inkPen') return <PenTool className={`${className} text-blue-600`} />;
+        if (bid === 'pencil') return <Pencil className={`${className} text-slate-600 dark:text-slate-300`} />;
+        if (bid === 'marker') return <Highlighter className={`${className} text-amber-500`} />;
+        if (bid === 'paint') return <Paintbrush className={`${className} text-violet-600`} />;
+        return <SprayCan className={`${className} text-cyan-600`} />;
+    };
     const lastEraserPosRef = useRef<{ x: number; y: number } | null>(null);
     const eraserModifiedRef = useRef<boolean>(false);
     const currentPagePathsRef = useRef<DrawnPath[]>([]);
@@ -195,8 +310,6 @@ export default function DigitalPrescription({
     const [resizeStartPos, setResizeStartPos] = useState({ x: 0, y: 0 });
     const resizeBoundsRef = useRef({ minX: 0, minY: 0, maxX: 0, maxY: 0 });
 
-    const effectiveClinicId = clinicId || visit?.clinic_id || '';
-    const effectiveDoctorId = doctorId || visit?.assigned_doctor_id || '';
     const getStorageKey = (cId: string, dId?: string) => cId ? `prescripto_snippets_${cId}_${dId || 'common'}` : null;
 
     const [savedProtocols, setSavedProtocols] = useState<HandwrittenSnippet[]>(() => {
@@ -306,8 +419,8 @@ export default function DigitalPrescription({
                     if (key) {
                         try {
                             localStorage.setItem(key, JSON.stringify(merged));
-                        } catch (e) {
-                            console.warn('LocalStorage quota warning', e);
+                        } catch {
+                            // Ignore localStorage quota limits silently when snippets contain large paths
                         }
                     }
                 }
@@ -416,37 +529,109 @@ export default function DigitalPrescription({
     }, []);
 
     const renderPath = (ctx: CanvasRenderingContext2D, path: DrawnPath, canvasWidth: number, canvasHeight: number) => {
-        const { points, color, size, isEraser } = path;
+        const { points, color, size, isEraser, isHighlighter, isLine, isCircle, isRect, brush, opacity } = path;
         if (!points || points.length === 0) return;
 
-        ctx.fillStyle = isEraser ? '#ffffff' : color;
-        ctx.globalCompositeOperation = isEraser ? 'destination-out' : 'source-over';
+        const effectiveBrush: BrushId = isHighlighter ? 'marker' : brush || 'inkPen';
+        const baseAlpha = opacity ?? 1;
 
-        const cacheKey = `${canvasWidth}x${canvasHeight}`;
-        const cached = strokePathCache.get(path);
-        if (cached && cached.key === cacheKey) {
-            ctx.fill(cached.path2d);
+        ctx.save();
+        ctx.fillStyle = isEraser ? '#ffffff' : color;
+        ctx.strokeStyle = isEraser ? '#ffffff' : color;
+        ctx.globalCompositeOperation = isEraser ? 'destination-out' : 'source-over';
+        if (isHighlighter || effectiveBrush === 'marker') {
+            ctx.globalAlpha = 0.34 * baseAlpha;
+        } else {
+            ctx.globalAlpha = baseAlpha;
+        }
+
+        if ((isLine || isCircle || isRect) && points.length >= 2) {
+            const p0 = points[0];
+            const pLast = points[points.length - 1];
+            const x1 = p0.x * canvasWidth;
+            const y1 = p0.y * canvasHeight;
+            const x2 = pLast.x * canvasWidth;
+            const y2 = pLast.y * canvasHeight;
+            ctx.beginPath();
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = Math.max(1.5, size * 2);
+            if (isLine) {
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+            } else if (isCircle) {
+                const cx = (x1 + x2) / 2;
+                const cy = (y1 + y2) / 2;
+                const rx = Math.max(2, Math.abs(x2 - x1) / 2);
+                const ry = Math.max(2, Math.abs(y2 - y1) / 2);
+                ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+            } else if (isRect) {
+                ctx.roundRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1), 6);
+            }
+            ctx.stroke();
+            ctx.restore();
             return;
         }
 
-        const strokeSize = isEraser ? size * 5 : size * 2;
-        const stroke = getStroke(points.map(p => [p.x * canvasWidth, p.y * canvasHeight, (p as any).pressure || 0.5]), {
-            size: strokeSize,
-            thinning: 0.5,
-            smoothing: 0.5,
-            streamline: 0.5,
-        });
-
-        if (stroke.length === 0) return;
-
-        const path2d = new Path2D();
-        path2d.moveTo(stroke[0][0], stroke[0][1]);
-        for (let i = 1; i < stroke.length; i++) {
-            path2d.lineTo(stroke[i][0], stroke[i][1]);
+        // Textured stamp-based brushes (pencil, paint, airbrush)
+        if (!isEraser && BRUSH_SPECS[effectiveBrush]?.stampBased) {
+            const scaled = points.map((p) => ({
+                x: p.x * canvasWidth,
+                y: p.y * canvasHeight,
+                pressure: p.pressure || 0.5,
+                tiltX: p.tiltX,
+                tiltY: p.tiltY,
+                t: p.t,
+            }));
+            renderStampBrush(ctx, scaled, color, size, effectiveBrush, baseAlpha);
+            ctx.restore();
+            return;
         }
-        path2d.closePath();
+
+        const cacheKey = `${canvasWidth}x${canvasHeight}:${effectiveBrush}`;
+        const cached = strokePathCache.get(path);
+        if (cached && cached.key === cacheKey) {
+            ctx.fill(cached.path2d);
+            ctx.restore();
+            return;
+        }
+
+        if (isEraser) {
+            const stroke = getStroke(points.map(p => [p.x * canvasWidth, p.y * canvasHeight, p.pressure || 0.5]), {
+                size: size * 5,
+                thinning: 0,
+                smoothing: 0.55,
+                streamline: 0.55,
+                simulatePressure: false,
+            });
+            if (stroke.length > 0) {
+                const path2d = new Path2D();
+                path2d.moveTo(stroke[0][0], stroke[0][1]);
+                for (let i = 1; i < stroke.length; i++) path2d.lineTo(stroke[i][0], stroke[i][1]);
+                path2d.closePath();
+                strokePathCache.set(path, { key: cacheKey, path2d });
+                ctx.fill(path2d);
+            }
+            ctx.restore();
+            return;
+        }
+
+        const path2d = buildVectorBrushPath2D(
+            points.map((p) => ({
+                x: p.x * canvasWidth,
+                y: p.y * canvasHeight,
+                pressure: p.pressure || 0.5,
+            })),
+            size,
+            effectiveBrush
+        );
+        if (!path2d) {
+            ctx.restore();
+            return;
+        }
         strokePathCache.set(path, { key: cacheKey, path2d });
         ctx.fill(path2d);
+        ctx.restore();
     };
 
     const redrawStatic = useCallback((pathsToRender: DrawnPath[]) => {
@@ -646,12 +831,18 @@ export default function DigitalPrescription({
                 ctx.stroke();
                 ctx.setLineDash([]);
                 ctx.lineDashOffset = 0;
-            } else if (toolMode === 'pen') {
+            } else if (toolMode === 'pen' || toolMode === 'highlighter' || toolMode === 'line' || toolMode === 'circle' || toolMode === 'rect') {
                 renderPath(ctx, {
                     points: currentPathRef.current,
                     color: penColor,
-                    size: penSize,
-                    isEraser: false
+                    size: penSize * 0.25,
+                    isEraser: false,
+                    isHighlighter: toolMode === 'highlighter',
+                    isLine: toolMode === 'line',
+                    isCircle: toolMode === 'circle',
+                    isRect: toolMode === 'rect',
+                    brush: activeBrush,
+                    opacity: penOpacity,
                 }, canvas.width, canvas.height);
             }
         }
@@ -777,7 +968,7 @@ export default function DigitalPrescription({
 
         ctx.globalCompositeOperation = 'source-over';
         isDirtyRef.current = false;
-    }, [penColor, penSize, isEraser, toolMode, selectedPathIndices, isDraggingSelection, dragOffset, isResizingSelection, scaleFactor, pages, currentPageIndex]);
+    }, [penColor, penSize, penOpacity, activeBrush, isEraser, toolMode, selectedPathIndices, isDraggingSelection, dragOffset, isResizingSelection, scaleFactor, pages, currentPageIndex]);
 
     useEffect(() => {
         if (toolMode !== 'eraser' && eraserCursorRef.current) {
@@ -847,6 +1038,47 @@ export default function DigitalPrescription({
             },
         }
     );
+
+    // Two-finger tap = Undo, Three-finger tap = Redo (only when not drawing)
+    useEffect(() => {
+        const el = containerRef.current;
+        if (!el) return;
+        let maxTouches = 0;
+        let moved = false;
+        let startTs = 0;
+
+        const onTouchStart = (e: TouchEvent) => {
+            if (isDrawingRef.current) return;
+            if (e.touches.length === 1) {
+                moved = false;
+                startTs = performance.now();
+            }
+            maxTouches = Math.max(maxTouches, e.touches.length);
+        };
+        const onTouchMove = () => {
+            moved = true;
+        };
+        const onTouchEnd = (e: TouchEvent) => {
+            if (e.touches.length === 0) {
+                const elapsed = performance.now() - startTs;
+                if (!isDrawingRef.current && !moved && elapsed < 320) {
+                    if (maxTouches === 2) handleUndo();
+                    else if (maxTouches === 3) handleRedo();
+                }
+                maxTouches = 0;
+                moved = false;
+            }
+        };
+
+        el.addEventListener('touchstart', onTouchStart, { passive: true });
+        el.addEventListener('touchmove', onTouchMove, { passive: true });
+        el.addEventListener('touchend', onTouchEnd, { passive: true });
+        return () => {
+            el.removeEventListener('touchstart', onTouchStart);
+            el.removeEventListener('touchmove', onTouchMove);
+            el.removeEventListener('touchend', onTouchEnd);
+        };
+    });
 
     // ── Global gesture/selection suppression (WebKit / iPad Chrome)
     useEffect(() => {
@@ -978,6 +1210,7 @@ export default function DigitalPrescription({
         activePointerIdRef.current = e.pointerId;
 
         isDrawingRef.current = true;
+        setIsDrawingUi(true);
 
         if (toolMode === 'eraser') {
             currentPagePathsRef.current = [...(pages[currentPageIndex] || [])];
@@ -1059,6 +1292,17 @@ export default function DigitalPrescription({
             return;
         }
 
+        if (toolMode === 'line' || toolMode === 'circle' || toolMode === 'rect') {
+            const cPos = getCanvasPos(e.clientX, e.clientY);
+            if (currentPathRef.current.length === 0) {
+                currentPathRef.current = [{ ...cPos, pressure: 0.5 }];
+            } else {
+                currentPathRef.current = [currentPathRef.current[0], { ...cPos, pressure: 0.5 }];
+            }
+            isDirtyRef.current = true;
+            return;
+        }
+
         // Process all coalesced (high-frequency) events for smooth strokes
         const coalescedEvents = (e.nativeEvent as any).getCoalescedEvents
             ? (e.nativeEvent as any).getCoalescedEvents()
@@ -1066,7 +1310,19 @@ export default function DigitalPrescription({
 
         for (const ce of coalescedEvents) {
             const cPos = getCanvasPos(ce.clientX, ce.clientY);
-            currentPathRef.current.push({ ...cPos, pressure: ce.pressure || 0.5 });
+            const prevPt = currentPathRef.current[currentPathRef.current.length - 1];
+            const accepted = computePointMetrics({
+                x: cPos.x,
+                y: cPos.y,
+                rawPressure: ce.pressure ?? 0.5,
+                tiltX: ce.tiltX,
+                tiltY: ce.tiltY,
+                timestamp: ce.timeStamp || performance.now(),
+                prevPoint: prevPt,
+                curve: pressureCurve,
+                stabilisation,
+            });
+            currentPathRef.current.push(accepted);
         }
         isDirtyRef.current = true;
     };
@@ -1138,6 +1394,7 @@ export default function DigitalPrescription({
 
         const wasDrawing = isDrawingRef.current;
         isDrawingRef.current = false;
+        setIsDrawingUi(false);
         activePointerIdRef.current = null;
 
         if (toolMode === 'eraser') {
@@ -1175,13 +1432,20 @@ export default function DigitalPrescription({
                     setSelectedPathIndices(newSelected);
                     if (newSelected.length > 0) setToolMode('select');
                 }
-            } else if (toolMode === 'pen') {
-                const newPath = {
+            } else if (toolMode === 'pen' || toolMode === 'highlighter' || toolMode === 'line' || toolMode === 'circle' || toolMode === 'rect') {
+                const newPath: DrawnPath = {
                     points: [...currentPathRef.current],
                     color: penColor,
-                    size: penSize,
+                    size: penSize * 0.25,
                     isEraser: false,
+                    isHighlighter: toolMode === 'highlighter',
+                    isLine: toolMode === 'line',
+                    isCircle: toolMode === 'circle',
+                    isRect: toolMode === 'rect',
+                    brush: activeBrush,
+                    opacity: penOpacity,
                 };
+                setRecentColors((prev) => [penColor, ...prev.filter((c) => c !== penColor)].slice(0, 6));
                 const updatedPages = [...pages];
                 updatedPages[currentPageIndex] = [...(updatedPages[currentPageIndex] || []), newPath];
 
@@ -1596,11 +1860,12 @@ export default function DigitalPrescription({
                     display: 'none'
                 }}
             />
-            {/* ── Floating Draggable Canvas Toolbar (Hidden on Mobile, premium glassmorphism card on Desktop) */}
+            {/* ── Floating Draggable Canvas Toolbar (Liquid Glass + Velocity Tilt + Auto-Fade While Drawing) ── */}
             <div 
-                className="hidden md:flex fixed bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-border px-3 py-2 rounded-full items-center shadow-xl z-50 select-none touch-none ring-1 ring-black/5"
+                className={`hidden md:flex fixed bg-white/65 dark:bg-slate-900/65 backdrop-blur-2xl backdrop-saturate-200 border border-white/75 dark:border-white/15 px-3 py-2 rounded-full items-center shadow-[0_14px_40px_-8px_rgba(15,23,42,0.22),inset_0_1px_1px_rgba(255,255,255,0.85)] z-50 select-none touch-none ${isDrawingUi ? 'opacity-25 pointer-events-none' : 'opacity-100'}`}
                 style={{
-                    transform: `translate3d(calc(-50% + ${toolbarPos.x}px), ${toolbarPos.y}px, 0)`,
+                    transform: `translate3d(calc(-50% + ${toolbarPos.x}px), ${toolbarPos.y}px, 0) rotate(${toolbarTilt.toFixed(2)}deg)`,
+                    transition: isDraggingToolbarRef.current ? 'opacity 180ms ease' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
                     left: '50%',
                     top: '0px',
                 }}
@@ -1655,15 +1920,125 @@ export default function DigitalPrescription({
 
                     <div className="flex items-center gap-1 md:gap-1.5 bg-muted/60 dark:bg-slate-800/60 p-0.5 rounded-full flex-wrap sm:flex-nowrap">
                         <div className="flex items-center gap-1">
-                            <Button variant={toolMode === 'pen' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('pen'); setSelectedPathIndices([]);}} className={`h-8 w-8 p-0 ${toolMode==='pen' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Pen">
-                                <PenTool className={`w-4 h-4 ${toolMode==='pen' ? 'text-blue-600' : 'text-muted-foreground'}`} />
+                            <Button variant={toolMode === 'line' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('line'); setSelectedPathIndices([]);}} className={`h-8 w-8 p-0 rounded-full ${toolMode==='line' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Straight Line / Ruler">
+                                <Minus className={`w-4 h-4 -rotate-45 ${toolMode==='line' ? 'text-emerald-600' : 'text-muted-foreground'}`} />
                             </Button>
-                            <Button variant={toolMode === 'eraser' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('eraser'); setSelectedPathIndices([]);}} className={`h-8 w-8 p-0 ${toolMode==='eraser' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Eraser">
+                            <Button variant={toolMode === 'circle' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('circle'); setSelectedPathIndices([]);}} className={`h-8 w-8 p-0 rounded-full ${toolMode==='circle' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Circle / Highlight Vitals">
+                                <Circle className={`w-4 h-4 ${toolMode==='circle' ? 'text-violet-600' : 'text-muted-foreground'}`} />
+                            </Button>
+                            <Button variant={toolMode === 'rect' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('rect'); setSelectedPathIndices([]);}} className={`h-8 w-8 p-0 rounded-full ${toolMode==='rect' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Box / Callout">
+                                <Square className={`w-4 h-4 ${toolMode==='rect' ? 'text-indigo-600' : 'text-muted-foreground'}`} />
+                            </Button>
+                            <Button variant={toolMode === 'eraser' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('eraser'); setSelectedPathIndices([]);}} className={`h-8 w-8 p-0 rounded-full ${toolMode==='eraser' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Eraser">
                                 <Eraser className={`w-4 h-4 ${toolMode==='eraser' ? 'text-blue-600' : 'text-muted-foreground'}`} />
                             </Button>
-                            <Button variant={toolMode === 'lasso' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('lasso'); setSelectedPathIndices([]);}} className={`h-8 w-8 p-0 ${toolMode==='lasso' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Lasso Select">
+                            <Button variant={toolMode === 'lasso' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('lasso'); setSelectedPathIndices([]);}} className={`h-8 w-8 p-0 rounded-full ${toolMode==='lasso' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Lasso Select">
                                 <Scissors className={`w-4 h-4 ${toolMode==='lasso' ? 'text-blue-600' : 'text-muted-foreground'}`} />
                             </Button>
+                            <div className="relative">
+                                <Button
+                                    variant={(toolMode === 'pen' || toolMode === 'highlighter') ? "secondary" : "ghost"}
+                                    size="sm"
+                                    onClick={() => {
+                                        if (toolMode !== 'pen' && toolMode !== 'highlighter') {
+                                            setToolMode(activeBrush === 'marker' ? 'highlighter' : 'pen');
+                                            setSelectedPathIndices([]);
+                                        } else {
+                                            setIsBrushPanelOpen((v) => !v);
+                                        }
+                                    }}
+                                    className={`h-8 px-2.5 gap-1.5 rounded-full text-[11px] font-bold text-foreground ${(toolMode === 'pen' || toolMode === 'highlighter') ? 'bg-background shadow-sm ring-1 ring-border' : ''}`}
+                                    title="Brushes, Pressure Curve & Stabilisation"
+                                >
+                                    {renderBrushIcon(activeBrush, 'w-3.5 h-3.5')}
+                                    <span className="hidden lg:inline">{BRUSH_SPECS[activeBrush].label}</span>
+                                </Button>
+                                {isBrushPanelOpen && (
+                                    <div className="absolute top-full left-0 mt-2 w-64 rounded-2xl border border-white/75 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl shadow-2xl p-3 z-[120] space-y-3">
+                                        <div>
+                                            <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Brushes</p>
+                                            <div className="grid grid-cols-3 gap-1">
+                                                {(Object.keys(BRUSH_SPECS) as BrushId[]).map((bid) => (
+                                                    <button
+                                                        key={bid}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setActiveBrush(bid);
+                                                            setToolMode(bid === 'marker' ? 'highlighter' : 'pen');
+                                                            setIsBrushPanelOpen(false);
+                                                        }}
+                                                        className={`px-2 py-1.5 rounded-xl text-[10px] font-bold border transition-all flex items-center justify-center gap-1 ${activeBrush === bid ? 'bg-primary text-white border-primary shadow-xs [&>svg]:!text-white' : 'bg-slate-100/70 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 border-transparent hover:border-slate-300'}`}
+                                                    >
+                                                        {renderBrushIcon(bid, 'w-3 h-3')}
+                                                        <span>{BRUSH_SPECS[bid].label}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Pressure Curve</p>
+                                            <div className="grid grid-cols-3 gap-1">
+                                                {(['soft', 'linear', 'firm'] as PressureCurveMode[]).map((mode) => (
+                                                    <button
+                                                        key={mode}
+                                                        type="button"
+                                                        onClick={() => setPressureCurve(mode)}
+                                                        className={`py-1 rounded-lg text-[10px] font-bold capitalize border ${pressureCurve === mode ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-transparent' : 'bg-slate-100/60 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-transparent'}`}
+                                                    >
+                                                        {mode}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-1">
+                                            <div className="flex justify-between text-[10px] font-bold text-slate-500">
+                                                <span>Stabilisation</span>
+                                                <span>{stabilisation}%</span>
+                                            </div>
+                                            <input
+                                                type="range"
+                                                min="0"
+                                                max="90"
+                                                value={stabilisation}
+                                                onChange={(e) => setStabilisation(parseInt(e.target.value))}
+                                                className="w-full h-1.5 rounded-full accent-primary cursor-pointer"
+                                            />
+                                        </div>
+
+                                        <div className="space-y-1">
+                                            <div className="flex justify-between text-[10px] font-bold text-slate-500">
+                                                <span>Opacity</span>
+                                                <span>{Math.round(penOpacity * 100)}%</span>
+                                            </div>
+                                            <input
+                                                type="range"
+                                                min="15"
+                                                max="100"
+                                                value={Math.round(penOpacity * 100)}
+                                                onChange={(e) => setPenOpacity(parseInt(e.target.value) / 100)}
+                                                className="w-full h-1.5 rounded-full accent-primary cursor-pointer"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Recent Colors</p>
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                {recentColors.map((rc) => (
+                                                    <button
+                                                        key={rc}
+                                                        type="button"
+                                                        onClick={() => setPenColor(rc)}
+                                                        className={`w-5 h-5 rounded-full border ${penColor === rc ? 'ring-2 ring-primary border-white scale-110' : 'border-black/15'}`}
+                                                        style={{ backgroundColor: rc }}
+                                                    />
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                             
                             {toolMode === 'select' && selectedPathIndices.length > 0 && (
                                 <>
@@ -1741,31 +2116,119 @@ export default function DigitalPrescription({
                                 </>
                             )}
 
-                            {toolMode === 'pen' && (
-                                <input
-                                    type="color"
-                                    value={penColor}
-                                    onChange={(e) => setPenColor(e.target.value)}
-                                    className="w-7 h-7 p-0 ml-1 border-0 rounded-md cursor-pointer ring-1 ring-border bg-transparent"
-                                />
+                            {(toolMode === 'pen' || toolMode === 'highlighter' || toolMode === 'line' || toolMode === 'circle' || toolMode === 'rect') && (
+                                <div className="flex items-center gap-1 ml-1">
+                                    {['#0f172a', '#00009F', '#dc2626'].map((swatch) => (
+                                        <button
+                                            key={swatch}
+                                            type="button"
+                                            onClick={() => setPenColor(swatch)}
+                                            className={`w-4 h-4 rounded-full border transition-transform ${penColor === swatch ? 'scale-125 ring-2 ring-primary/50 border-white' : 'border-black/15 hover:scale-110'}`}
+                                            style={{ backgroundColor: swatch }}
+                                            title={`Ink ${swatch}`}
+                                        />
+                                    ))}
+                                    <label
+                                        className="relative w-6 h-6 ml-0.5 rounded-full cursor-pointer shrink-0 p-[4px] shadow-sm transition-transform hover:scale-110 active:scale-95"
+                                        style={{
+                                            background: 'conic-gradient(from 0deg, #ef4444, #f97316, #eab308, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
+                                        }}
+                                        title="Custom Color Wheel"
+                                    >
+                                        <span className="block w-full h-full rounded-full bg-white dark:bg-slate-900 ring-1 ring-black/10" />
+                                        <input
+                                            type="color"
+                                            value={penColor}
+                                            onChange={(e) => setPenColor(e.target.value)}
+                                            className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                                        />
+                                    </label>
+                                </div>
                             )}
                         </div>
 
-                        {(toolMode === 'pen' || toolMode === 'eraser') && (
-                            <div className="flex items-center gap-2 px-2 border-l border-border h-6">
-                                <span className="text-[10px] font-bold text-muted-foreground w-4">{toolMode === 'eraser' ? eraserSize : penSize}</span>
-                                <input
-                                    type="range"
-                                    min="1"
-                                    max="20"
-                                    value={toolMode === 'eraser' ? eraserSize : penSize}
-                                    onChange={(e) => {
-                                        const val = parseInt(e.target.value);
-                                        if (toolMode === 'eraser') setEraserSize(val);
-                                        else setPenSize(val);
+                        {(toolMode === 'pen' || toolMode === 'highlighter' || toolMode === 'line' || toolMode === 'circle' || toolMode === 'rect' || toolMode === 'eraser') && (() => {
+                            const activeSize = toolMode === 'eraser' ? eraserSize : penSize;
+                            const pct = ((activeSize - 1) / 19) * 100;
+                            const activeTint = toolMode === 'eraser' ? '#64748b' : penColor;
+                            return (
+                            <div className="flex items-center gap-2.5 px-2.5 border-l border-border/70 h-7">
+                                <span
+                                    className="rounded-full shrink-0 transition-all duration-200 ease-out shadow-xs ring-1 ring-black/10"
+                                    style={{
+                                        width: `${Math.max(6, Math.min(18, activeSize + 4))}px`,
+                                        height: `${Math.max(6, Math.min(18, activeSize + 4))}px`,
+                                        backgroundColor: activeTint,
+                                        opacity: toolMode === 'highlighter' ? 0.45 : 1,
                                     }}
-                                    className="w-12 md:w-16 h-1 bg-muted rounded-lg appearance-none cursor-pointer accent-blue-600"
                                 />
+                                <div className="relative flex items-center w-32 md:w-44 h-6">
+                                    {/* Thin 2px base line */}
+                                    <div
+                                        aria-hidden="true"
+                                        className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] rounded-full"
+                                        style={{
+                                            background: `linear-gradient(to right, ${activeTint} 0%, ${activeTint} ${pct}%, rgba(148,163,184,0.3) ${pct}%, rgba(148,163,184,0.3) 100%)`,
+                                        }}
+                                    />
+                                    {/* Local swell highlight right where the user is swiping */}
+                                    <div
+                                        aria-hidden="true"
+                                        className="pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-7 h-[6px] rounded-full transition-all duration-200 ease-out"
+                                        style={{
+                                            left: `calc(${pct}% + ${(8 - (pct / 100) * 16).toFixed(1)}px)`,
+                                            backgroundColor: activeTint,
+                                            opacity: isSlidingSize ? 0.55 : 0,
+                                            transform: `translate(-50%, -50%) scaleX(${isSlidingSize ? 1.15 : 0.6}) scaleY(${isSlidingSize ? 1 : 0.3})`,
+                                        }}
+                                    />
+                                    {/* Floating Head Number Badge tracking the thumb (works on slow & fast drags) */}
+                                    <div
+                                        aria-hidden="true"
+                                        className="pointer-events-none absolute -top-7 z-20 px-2 py-0.5 rounded-full text-[11px] font-black tabular-nums text-white shadow-lg"
+                                        style={{
+                                            left: `calc(${pct}% + ${(8 - (pct / 100) * 16).toFixed(1)}px)`,
+                                            backgroundColor: activeTint,
+                                            opacity: isSlidingSize ? 1 : 0,
+                                            transform: `translate(-50%, ${isSlidingSize ? '0px' : '6px'}) scale(${isSlidingSize ? 1.05 : 0.75}) rotate(${sliderTilt.toFixed(1)}deg)`,
+                                            transition: isSlidingSize
+                                                ? 'transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease'
+                                                : 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
+                                        }}
+                                    >
+                                        {activeSize}
+                                    </div>
+                                    <input
+                                        type="range"
+                                        min="1"
+                                        max="20"
+                                        value={activeSize}
+                                        onPointerDown={() => setIsSlidingSize(true)}
+                                        onPointerUp={() => {
+                                            setIsSlidingSize(false);
+                                            setSliderTilt(0);
+                                        }}
+                                        onPointerCancel={() => {
+                                            setIsSlidingSize(false);
+                                            setSliderTilt(0);
+                                        }}
+                                        onChange={(e) => {
+                                            const val = parseInt(e.target.value);
+                                            const now = performance.now();
+                                            const dt = Math.max(12, now - lastSizeValRef.current.ts);
+                                            const dv = val - lastSizeValRef.current.val;
+                                            lastSizeValRef.current = { val, ts: now };
+                                            const dirBias = dv === 0 ? 0 : dv > 0 ? 5 : -5;
+                                            const velTilt = (dv / dt) * 420;
+                                            setSliderTilt(Math.max(-16, Math.min(16, dirBias + velTilt)));
+                                            if (sliderTiltTimerRef.current) window.clearTimeout(sliderTiltTimerRef.current);
+                                            sliderTiltTimerRef.current = window.setTimeout(() => setSliderTilt(0), 180);
+                                            if (toolMode === 'eraser') setEraserSize(val);
+                                            else setPenSize(val);
+                                        }}
+                                        className="relative z-10 w-full h-6 bg-transparent appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-primary [&::-webkit-slider-thumb]:shadow-md [&::-webkit-slider-thumb]:transition-transform [&::-webkit-slider-thumb]:duration-150 hover:[&::-webkit-slider-thumb]:scale-115 active:[&::-webkit-slider-thumb]:scale-125"
+                                    />
+                                </div>
                                 {toolMode === 'eraser' && (
                                     <button
                                         type="button"
@@ -1777,7 +2240,8 @@ export default function DigitalPrescription({
                                     </button>
                                 )}
                             </div>
-                        )}
+                            );
+                        })()}
                         
                         {/* Saved Protocols Dropdown */}
                         <div className="border-l border-border pl-2 flex items-center">
@@ -1901,8 +2365,8 @@ export default function DigitalPrescription({
                     ref={containerRef}
                     style={{
                         width: '100vw',
-                        minHeight: '1130px', // Force A4 height to ensure scrolling
-                        aspectRatio: '1 / 1.414',
+                        minHeight: '1500px', // Extended vertical prescription writing space
+                        aspectRatio: '1 / 1.65',
                         position: 'relative',
                         flexShrink: 0,
                         boxShadow: 'none',
