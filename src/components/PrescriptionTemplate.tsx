@@ -1173,7 +1173,7 @@ return (
                                 </div>
                             )}
 
-                            {(safeMedicines.length > 0) && (
+                            {(Array.isArray(medicines) && medicines.length > 0) && (
                                 <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '0.8em', fontSize: '1.05em', border: '1px solid #e2e8f0', borderRadius: '0.5em', overflow: 'hidden' }}>
                                     <thead>
                                         <tr style={{ backgroundColor: '#f8fafc', borderBottom: '2px solid #334155', textAlign: 'left' }}>
@@ -1187,7 +1187,7 @@ return (
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {safeMedicines.map((m, i) => (
+                                        {Array.isArray(medicines) && medicines.map((m, i) => (
                                             <tr key={i} style={{
                                                 borderBottom: '1px solid #f1f5f9',
                                                 backgroundColor: i % 2 === 0 ? '#ffffff' : '#f8fafc'

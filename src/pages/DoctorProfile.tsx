@@ -219,9 +219,11 @@ export default function DoctorProfile() {
     const [openFreqPopoverIndex, setOpenFreqPopoverIndex] = useState<number | null>(null);
 
     useEffect(() => {
-        if (user?.id) {
-            fetchData();
+        if (!user?.id) {
+            setLoading(false);
+            return;
         }
+        fetchData();
     }, [user?.id, clinic?.id]);
 
     async function fetchData() {
@@ -254,6 +256,9 @@ export default function DoctorProfile() {
                 });
                 setDigitalSignatureEnabled(fallbackSigEnabled);
             }
+
+            // Unblock Profile UI immediately once core profile is resolved; secondary branding/stats/protocols load seamlessly in background
+            setLoading(false);
 
             // Fetch Clinic branding & Watermark from Supabase Storage avatars bucket & profile metadata
             let clinicPhotoUrl = '';
