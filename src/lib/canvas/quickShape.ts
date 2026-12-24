@@ -61,15 +61,19 @@ function findCorners(pts: AcceptedPoint[]): AcceptedPoint[] {
  * Recognizes rough hand-drawn shapes when held still (Apple Notes QuickShape style):
  * supports Circle/Ellipse, Rectangle/Square, Triangle, Arrow, and Straight Line.
  */
-export function recognizeQuickShape(pts: AcceptedPoint[]): RecognizedShape | null {
+export function recognizeQuickShape(pts: AcceptedPoint[], aspectRatio = 1.65): RecognizedShape | null {
   if (pts.length < 6) return null;
   const { minX, maxX, minY, maxY, w, h } = getBBox(pts);
-  const diag = Math.hypot(w, h);
+  const wPx = w;
+  const hPx = h * aspectRatio;
+  const diag = Math.hypot(wPx, hPx);
   if (diag < 0.03) return null;
 
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
   const first = pts[0];
   const last = pts[pts.length - 1];
-  const endDist = Math.hypot(last.x - first.x, last.y - first.y);
+  const endDist = Math.hypot(last.x - first.x, (last.y - first.y) * aspectRatio);
   const pathLen = getPathLength(pts);
 
   // Closed shape check (Circle, Rect, Triangle, Heart)
@@ -139,12 +143,17 @@ export function recognizeQuickShape(pts: AcceptedPoint[]): RecognizedShape | nul
     }
     const rectRatio = edgeHuggers / pts.length;
 
+    const isRoughlyEqualSides = Math.min(wPx, hPx) / Math.max(0.001, Math.max(wPx, hPx)) >= 0.72;
+    const avgSide = (wPx + hPx) / 2;
+    const halfW = isRoughlyEqualSides ? avgSide / 2 : w / 2;
+    const halfH = isRoughlyEqualSides ? (avgSide / aspectRatio) / 2 : h / 2;
+
     if (rectRatio > 0.72 || corners.length >= 4) {
       return {
         kind: 'rect',
         points: [
-          { x: minX, y: minY, pressure: 0.5 },
-          { x: maxX, y: maxY, pressure: 0.5 },
+          { x: cx - halfW, y: cy - halfH, pressure: 0.5 },
+          { x: cx + halfW, y: cy + halfH, pressure: 0.5 },
         ],
       };
     }
@@ -152,8 +161,8 @@ export function recognizeQuickShape(pts: AcceptedPoint[]): RecognizedShape | nul
     return {
       kind: 'circle',
       points: [
-        { x: minX, y: minY, pressure: 0.5 },
-        { x: maxX, y: maxY, pressure: 0.5 },
+        { x: cx - halfW, y: cy - halfH, pressure: 0.5 },
+        { x: cx + halfW, y: cy + halfH, pressure: 0.5 },
       ],
     };
   }

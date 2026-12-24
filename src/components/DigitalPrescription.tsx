@@ -1073,29 +1073,18 @@ export default function DigitalPrescription({
 
     // ── Gesture State
     const [canvasTransform, setCanvasTransform] = useState({ x: 0, y: 0, scale: 1 });
-    const gestureActiveRef = useRef(false);
-    const gestureCooldownTimerRef = useRef<number | null>(null);
-
-    const markGestureActive = () => {
-        gestureActiveRef.current = true;
-        if (gestureCooldownTimerRef.current) window.clearTimeout(gestureCooldownTimerRef.current);
-        gestureCooldownTimerRef.current = window.setTimeout(() => {
-            gestureActiveRef.current = false;
-        }, 220);
-    };
+    const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
     // Bind gestures (touch/finger only — pen is handled separately)
     useGesture(
         {
-            onDrag: ({ offset: [x, y], movement: [mx, my], event }) => {
+            onDrag: ({ offset: [x, y], event }) => {
                 if ((event as any).pointerType === 'touch') {
-                    if (Math.hypot(mx, my) > 8) markGestureActive();
                     setCanvasTransform(t => ({ ...t, x, y }));
                 }
             },
             onPinch: ({ offset: [d, a], event }) => {
                 if ((event as any).pointerType === 'touch') {
-                    markGestureActive();
                     setCanvasTransform(t => ({ ...t, scale: Math.max(0.5, Math.min(4, d)) }));
                 }
             },
@@ -1113,72 +1102,6 @@ export default function DigitalPrescription({
             },
         }
     );
-
-    // Two-finger tap = Undo, Three-finger tap = Redo (strictly isolated from pinch-zoom & pan)
-    const undoRef = useRef<() => void>(() => {});
-    const redoRef = useRef<() => void>(() => {});
-
-    useEffect(() => {
-        if (!mounted) return;
-        const el = containerRef.current;
-        if (!el) return;
-        let maxTouches = 0;
-        let moved = false;
-        let startTs = 0;
-        let lastFingerDownTs = 0;
-        const startPts = new Map<number, { x: number; y: number }>();
-
-        const onTouchStart = (e: TouchEvent) => {
-            if (isDrawingRef.current || gestureActiveRef.current) return;
-            const now = performance.now();
-            if (startPts.size === 0) {
-                moved = false;
-                startTs = now;
-                maxTouches = 0;
-            }
-            lastFingerDownTs = now;
-            for (let i = 0; i < e.changedTouches.length; i++) {
-                const t = e.changedTouches[i];
-                startPts.set(t.identifier, { x: t.clientX, y: t.clientY });
-            }
-            maxTouches = Math.max(maxTouches, e.touches.length);
-        };
-        const onTouchMove = (e: TouchEvent) => {
-            if (moved) return;
-            for (let i = 0; i < e.changedTouches.length; i++) {
-                const t = e.changedTouches[i];
-                const start = startPts.get(t.identifier);
-                if (start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 12) {
-                    moved = true;
-                    break;
-                }
-            }
-        };
-        const onTouchEnd = (e: TouchEvent) => {
-            if (e.touches.length === 0) {
-                const elapsed = performance.now() - startTs;
-                const fingerSync = lastFingerDownTs - startTs <= 120;
-                if (!isDrawingRef.current && !gestureActiveRef.current && !moved && fingerSync && elapsed < 260) {
-                    if (maxTouches === 2) undoRef.current();
-                    else if (maxTouches === 3) redoRef.current();
-                }
-                startPts.clear();
-                maxTouches = 0;
-                moved = false;
-            }
-        };
-
-        el.addEventListener('touchstart', onTouchStart, { passive: true });
-        el.addEventListener('touchmove', onTouchMove, { passive: true });
-        el.addEventListener('touchend', onTouchEnd, { passive: true });
-        el.addEventListener('touchcancel', onTouchEnd, { passive: true });
-        return () => {
-            el.removeEventListener('touchstart', onTouchStart);
-            el.removeEventListener('touchmove', onTouchMove);
-            el.removeEventListener('touchend', onTouchEnd);
-            el.removeEventListener('touchcancel', onTouchEnd);
-        };
-    }, [mounted]);
 
     // ── Global gesture/selection suppression (WebKit / iPad Chrome)
     useEffect(() => {
@@ -1447,17 +1370,15 @@ export default function DigitalPrescription({
             return;
         }
 
-        // If already snapped via Hold-to-Snap QuickShape, let user adjust the shape endpoint smoothly
+        // If already snapped via Hold-to-Snap QuickShape:
+        // Open shapes (line/arrow) let user adjust endpoint; closed shapes (circle/rect/triangle/heart) preserve their snapped geometry
         if (snappedShapeRef.current && (toolMode === 'pen' || toolMode === 'highlighter')) {
-            const cPos = getCanvasPos(e.clientX, e.clientY);
-            if (currentPathRef.current.length >= 1) {
-                if (snappedShapeRef.current === 'triangle' && currentPathRef.current.length >= 3) {
-                    const p0 = currentPathRef.current[0];
-                    currentPathRef.current = [p0, { x: cPos.x, y: cPos.y, pressure: 0.5 }, { x: p0.x - (cPos.x - p0.x), y: cPos.y, pressure: 0.5 }];
-                } else {
+            if (snappedShapeRef.current === 'line' || snappedShapeRef.current === 'arrow') {
+                const cPos = getCanvasPos(e.clientX, e.clientY);
+                if (currentPathRef.current.length >= 1) {
                     currentPathRef.current = [currentPathRef.current[0], { ...cPos, pressure: 0.5 }];
+                    isDirtyRef.current = true;
                 }
-                isDirtyRef.current = true;
             }
             return;
         }
@@ -1498,7 +1419,9 @@ export default function DigitalPrescription({
                     holdSnapTimerRef.current = window.setTimeout(() => {
                         holdSnapTimerRef.current = null;
                         if (!isDrawingRef.current || currentPathRef.current.length < 6) return;
-                        const shape = recognizeQuickShape(currentPathRef.current);
+                        const c = canvasRef.current;
+                        const aspect = c && c.width > 0 ? c.height / c.width : 1.65;
+                        const shape = recognizeQuickShape(currentPathRef.current, aspect);
                         if (shape) {
                             currentPathRef.current = shape.points;
                             snappedShapeRef.current = shape.kind;
@@ -2038,9 +1961,6 @@ export default function DigitalPrescription({
         }
     };
 
-    undoRef.current = handleUndo;
-    redoRef.current = handleRedo;
-
     const handleClear = () => {
         const updated = [...pages];
         updated[currentPageIndex] = [];
@@ -2237,33 +2157,16 @@ export default function DigitalPrescription({
                         <Button variant="ghost" size="sm" onClick={handleRedo} disabled={historyStep === history.length - 1} className="h-7 w-7 p-0 text-foreground disabled:opacity-30 rounded-full">
                             <Redo className="w-3.5 h-3.5" />
                         </Button>
-                        <AlertDialog>
-                            <AlertDialogTrigger asChild>
-                                <Button variant="ghost" size="sm" disabled={pages[currentPageIndex]?.length === 0} className="h-7 w-7 p-0 text-red-600 rounded-full">
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                </Button>
-                            </AlertDialogTrigger>
-                            <AlertDialogContent className="rounded-[2rem] border-none shadow-2xl z-[1000]">
-                                <AlertDialogHeader>
-                                    <div className="flex items-center gap-3 text-red-600 mb-2">
-                                        <AlertTriangle className="w-6 h-6" />
-                                        <AlertDialogTitle className="text-xl font-black">Clear Prescription?</AlertDialogTitle>
-                                    </div>
-                                    <AlertDialogDescription className="text-slate-500 font-bold">
-                                        This will permanently delete all your drawings on this page. This action cannot be undone.
-                                    </AlertDialogDescription>
-                                </AlertDialogHeader>
-                                <AlertDialogFooter className="gap-2 sm:gap-0">
-                                    <AlertDialogCancel className="rounded-full font-bold border-slate-200">Cancel</AlertDialogCancel>
-                                    <AlertDialogAction 
-                                        onClick={handleClear}
-                                        className="rounded-full font-black uppercase tracking-widest text-[10px] bg-red-600 hover:bg-red-700 text-white px-6"
-                                    >
-                                        Yes, Clear Page
-                                    </AlertDialogAction>
-                                </AlertDialogFooter>
-                            </AlertDialogContent>
-                        </AlertDialog>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={pages[currentPageIndex]?.length === 0}
+                            onClick={() => setClearConfirmOpen(true)}
+                            className="h-7 w-7 p-0 text-red-600 rounded-full"
+                            title="Clear Page"
+                        >
+                            <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
                     </div>
 
                     <div className="flex items-center gap-1 md:gap-1.5 bg-muted/60 dark:bg-slate-800/60 p-0.5 rounded-full flex-wrap sm:flex-nowrap">
@@ -2979,6 +2882,33 @@ export default function DigitalPrescription({
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {/* Clear Page Confirmation Dialog (Top-level Portal with z-[10000]) */}
+            <AlertDialog open={clearConfirmOpen} onOpenChange={setClearConfirmOpen}>
+                <AlertDialogContent className="rounded-[2rem] border-none shadow-2xl z-[10000]">
+                    <AlertDialogHeader>
+                        <div className="flex items-center gap-3 text-red-600 mb-2">
+                            <AlertTriangle className="w-6 h-6" />
+                            <AlertDialogTitle className="text-xl font-black">Clear Prescription?</AlertDialogTitle>
+                        </div>
+                        <AlertDialogDescription className="text-slate-500 font-bold">
+                            This will permanently delete all your drawings on this page. This action cannot be undone.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter className="gap-2 sm:gap-0">
+                        <AlertDialogCancel className="rounded-full font-bold border-slate-200">Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={() => {
+                                handleClear();
+                                setClearConfirmOpen(false);
+                            }}
+                            className="rounded-full font-black uppercase tracking-widest text-[10px] bg-red-600 hover:bg-red-700 text-white px-6"
+                        >
+                            Yes, Clear Page
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>,
         document.body
     );
