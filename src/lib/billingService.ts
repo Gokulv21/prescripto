@@ -26,8 +26,13 @@ export function getDefaultBillingSettings(clinicId: string): ClinicBillingSettin
 }
 
 export function isBillingSchemaMissing(error: any): boolean {
-  const msg = String(error?.message || error?.code || '').toLowerCase();
-  return msg.includes('does not exist') || msg.includes('42p01') || msg.includes('schema cache');
+  const code = String(error?.code || '').toUpperCase();
+  const msg = String(error?.message || '').toLowerCase();
+  if (code === '42P01' || code === 'PGRST205') return true;
+  return (
+    (msg.includes('relation') && msg.includes('does not exist')) ||
+    msg.includes('could not find the table')
+  );
 }
 
 export async function fetchClinicBillingSettings(clinicId?: string): Promise<{

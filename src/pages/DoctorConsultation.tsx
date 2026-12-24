@@ -667,12 +667,15 @@ Wishing you a quick recovery!
                 setLoadingHistoryRx(true);
                 setCurrentHistoryRx(null);
                 try {
-                  if (Array.isArray(h.prescriptions) && h.prescriptions.length > 0) {
-                    setCurrentHistoryRx(h.prescriptions[0]);
+                  const rxObj = Array.isArray(h.prescriptions) ? h.prescriptions[0] : h.prescriptions;
+                  if (rxObj && typeof rxObj === 'object') {
+                    setCurrentHistoryRx(rxObj);
                   } else {
                     const { data } = await supabase.from('prescriptions').select('*').eq('visit_id', h.id).maybeSingle();
                     if (data) setCurrentHistoryRx(data);
                   }
+                } catch (err) {
+                  console.warn('[DoctorConsultation] Failed loading history Rx:', err);
                 } finally {
                   setLoadingHistoryRx(false);
                 }
@@ -823,21 +826,20 @@ Wishing you a quick recovery!
               <div className="flex items-center justify-center py-16">
                 <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
               </div>
-            ) : (
-              currentHistoryRx && (
+            ) : currentHistoryRx ? (
                 <div className="w-full max-w-[850px] bg-white shadow-xl rounded-lg">
                   <PrescriptionTemplate
                     patient={patient}
                     visit={viewingHistoryRx}
                     handwrittenImage={currentHistoryRx.advice_image}
                     clinicalNotes={currentHistoryRx.clinical_notes}
-                    diagnosis={currentHistoryRx.diagnosis || viewingHistoryRx.diagnosis}
+                    diagnosis={typeof currentHistoryRx.diagnosis === 'string' ? currentHistoryRx.diagnosis : (typeof viewingHistoryRx?.diagnosis === 'string' ? viewingHistoryRx.diagnosis : '')}
                     medicines={currentHistoryRx.medicines || []}
                     advice={currentHistoryRx.advice_image && !String(currentHistoryRx.advice_image).startsWith('data:image') && !String(currentHistoryRx.advice_image).startsWith('[') ? currentHistoryRx.advice_image : ''}
                     isWritingMode={currentHistoryRx.is_writing_mode ?? (!!currentHistoryRx.advice_image && (String(currentHistoryRx.advice_image).startsWith('data:image') || String(currentHistoryRx.advice_image).startsWith('[')))}
                     isPrint={false}
                     hideShare={true}
-                    doctorId={currentHistoryRx.doctor_id || viewingHistoryRx.assigned_doctor_id}
+                    doctorId={currentHistoryRx.doctor_id || viewingHistoryRx?.assigned_doctor_id}
                     prescriptionCreatedAt={viewingHistoryRx?.created_at || currentHistoryRx.created_at}
                     doctorName={currentHistoryRx.doctor_id === user?.id ? activeDocName : undefined}
                     doctorQualifications={currentHistoryRx.doctor_id === user?.id ? activeDocQual : undefined}
@@ -849,7 +851,13 @@ Wishing you a quick recovery!
                     hideBranding={printOnStationery}
                   />
                 </div>
-              )
+            ) : (
+              <div className="w-full max-w-md my-12 p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-2 shadow-sm">
+                <p className="text-sm font-bold text-slate-800 dark:text-slate-100">No prescription saved for this visit</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {viewingHistoryRx?.diagnosis ? `Diagnosis: ${viewingHistoryRx.diagnosis}` : 'Only visit/vitals details were recorded.'}
+                </p>
+              </div>
             )}
           </div>
         </DialogContent>

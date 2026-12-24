@@ -246,7 +246,13 @@ export function useConsultation(clinic: any) {
 
     if (checkForDrafts && restoredDraft) {
       setDiagnosis('');
-      setDiagnoses(restoredDraft.diagnoses || (restoredDraft.diagnosis ? restoredDraft.diagnosis.split(' / ') : []));
+      setDiagnoses(
+        Array.isArray(restoredDraft.diagnoses)
+          ? restoredDraft.diagnoses
+          : typeof restoredDraft.diagnosis === 'string' && restoredDraft.diagnosis.trim()
+          ? restoredDraft.diagnosis.split(' / ')
+          : []
+      );
       setClinicalNotes(restoredDraft.clinicalNotes || '');
       setMedicines(restoredDraft.medicines || [{ type: 'Tab.', name: '', dosage: '', frequency: '', duration: '' }]);
       setAdvice(restoredDraft.advice || '');
@@ -261,13 +267,13 @@ export function useConsultation(clinic: any) {
 
     setIsDraftRestored(false);
 
-    // If no draft, load existing prescription
-    const rxData = visit.prescriptions?.[0];
-    if (rxData) {
+    // If no draft, load existing prescription (supports array or single-object FK response)
+    const rxData = Array.isArray(visit.prescriptions) ? visit.prescriptions[0] : visit.prescriptions;
+    if (rxData && typeof rxData === 'object') {
       setDiagnosis('');
-      setDiagnoses(rxData.diagnosis ? rxData.diagnosis.split(' / ') : []);
-      setClinicalNotes(rxData.clinical_notes || '');
-      setMedicines(rxData.medicines || [{ type: 'Tab.', name: '', dosage: '', frequency: '', duration: '' }]);
+      setDiagnoses(typeof rxData.diagnosis === 'string' && rxData.diagnosis.trim() ? rxData.diagnosis.split(' / ') : []);
+      setClinicalNotes(typeof rxData.clinical_notes === 'string' ? rxData.clinical_notes : '');
+      setMedicines(Array.isArray(rxData.medicines) && rxData.medicines.length > 0 ? rxData.medicines : [{ type: 'Tab.', name: '', dosage: '', frequency: '', duration: '' }]);
       
       const rxImage = rxData.advice_image;
       if (rxImage && rxImage.startsWith('data:image')) {

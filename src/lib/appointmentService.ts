@@ -56,8 +56,13 @@ export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'
 export const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export function isAppointmentSchemaMissing(error: any): boolean {
-  const msg = String(error?.message || error?.code || '').toLowerCase();
-  return msg.includes('does not exist') || msg.includes('42p01') || msg.includes('schema cache');
+  const code = String(error?.code || '').toUpperCase();
+  const msg = String(error?.message || '').toLowerCase();
+  if (code === '42P01' || code === 'PGRST205') return true;
+  return (
+    (msg.includes('relation') && msg.includes('does not exist')) ||
+    msg.includes('could not find the table')
+  );
 }
 
 export function extractRegIdFromQrPayload(raw: string): string {

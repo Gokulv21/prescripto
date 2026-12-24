@@ -645,9 +645,9 @@ useEffect(() => {
 const effectiveHeaderMode = (effectiveBrandingOption === 'watermark_only' || effectiveBrandingOption === 'none') ? 'name' : headerMode;
 
 // Normalize text content
-const safeDiagnosis = (diagnosis || (typeof visit?.diagnosis === 'string' ? visit.diagnosis : '') || '').trim();
-const safeNotes = (clinicalNotes || '').trim();
-const safeAdvice = (advice || '').trim();
+const safeDiagnosis = (typeof diagnosis === 'string' ? diagnosis : typeof visit?.diagnosis === 'string' ? visit.diagnosis : '').trim();
+const safeNotes = (typeof clinicalNotes === 'string' ? clinicalNotes : '').trim();
+const safeAdvice = (typeof advice === 'string' ? advice : '').trim();
 
 // Visibility logic - be inclusive, don't hide data!
 const hasTyped = !!(safeDiagnosis || safeNotes || (safeMedicines && safeMedicines.length > 0) || (safeAdvice && !isValidImage(safeAdvice)));
@@ -1173,7 +1173,7 @@ return (
                                 </div>
                             )}
 
-                            {(medicines && medicines.length > 0) && (
+                            {(safeMedicines.length > 0) && (
                                 <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '0.8em', fontSize: '1.05em', border: '1px solid #e2e8f0', borderRadius: '0.5em', overflow: 'hidden' }}>
                                     <thead>
                                         <tr style={{ backgroundColor: '#f8fafc', borderBottom: '2px solid #334155', textAlign: 'left' }}>
@@ -1187,7 +1187,7 @@ return (
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {Array.isArray(medicines) && medicines.map((m, i) => (
+                                        {safeMedicines.map((m, i) => (
                                             <tr key={i} style={{
                                                 borderBottom: '1px solid #f1f5f9',
                                                 backgroundColor: i % 2 === 0 ? '#ffffff' : '#f8fafc'
