@@ -1732,11 +1732,17 @@ export default function ClinicSettings() {
                     )}>
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5">
-                          <div 
-                            className="relative w-8 h-8 rounded-lg shadow-xs border border-white dark:border-slate-700 overflow-hidden cursor-pointer shrink-0" 
-                            style={{ backgroundColor: customColor || '#2563eb' }}
+                          <label
+                            className="relative w-8 h-8 rounded-full shadow-sm cursor-pointer shrink-0 p-[5px] transition-transform hover:scale-110 active:scale-95"
+                            style={{
+                              background: 'conic-gradient(from 0deg, #ef4444, #f97316, #eab308, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
+                            }}
                             title="Pick custom color"
                           >
+                            <span
+                              className="block w-full h-full rounded-full ring-2 ring-white dark:ring-slate-900"
+                              style={{ backgroundColor: customColor || '#2563eb' }}
+                            />
                             <input
                               type="color"
                               value={customColor || '#2563eb'}
@@ -1744,9 +1750,9 @@ export default function ClinicSettings() {
                                 setCustomColor(e.target.value);
                                 setAccent('custom');
                               }}
-                              className="absolute inset-0 opacity-0 w-full h-full cursor-pointer scale-150"
+                              className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
                             />
-                          </div>
+                          </label>
                           <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Custom Color</span>
                           {accent === 'custom' && (
                             <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-primary text-white">Active</span>
