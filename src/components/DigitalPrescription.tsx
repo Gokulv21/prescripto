@@ -1824,42 +1824,6 @@ export default function DigitalPrescription({
         isDirtyRef.current = true;
     };
 
-    const rotateSelection = (deg: number) => {
-        if (selectedPathIndices.length === 0) return;
-        const bounds = getSelectionBounds();
-        if (!bounds) return;
-        const cx = (bounds.minX + bounds.maxX) / 2;
-        const cy = (bounds.minY + bounds.maxY) / 2;
-        const rad = (deg * Math.PI) / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-
-        const updatedPages = [...pages];
-        const page = [...updatedPages[currentPageIndex]];
-        selectedPathIndices.forEach((idx) => {
-            if (page[idx]) {
-                page[idx] = {
-                    ...page[idx],
-                    points: page[idx].points.map((p) => {
-                        const dx = p.x - cx;
-                        const dy = p.y - cy;
-                        return {
-                            ...p,
-                            x: cx + dx * cos - dy * sin,
-                            y: cy + dx * sin + dy * cos,
-                        };
-                    }),
-                };
-            }
-        });
-        updatedPages[currentPageIndex] = page;
-        setPages(updatedPages);
-        pushHistory(updatedPages);
-        if (onPathsChange) onPathsChange(updatedPages);
-        redrawStatic(page);
-        isDirtyRef.current = true;
-    };
-
     const duplicateSelection = () => {
         if (selectedPathIndices.length === 0) return;
         const selectedPaths = selectedPathIndices.map(idx => pages[currentPageIndex][idx]);
@@ -1894,42 +1858,6 @@ export default function DigitalPrescription({
         setPages(updatedPages);
         pushHistory(updatedPages);
 
-        if (onPathsChange) onPathsChange(updatedPages);
-        redrawStatic(page);
-        isDirtyRef.current = true;
-    };
-
-    const rotateSelection = (deg: number) => {
-        if (selectedPathIndices.length === 0) return;
-        const bounds = getSelectionBounds();
-        if (!bounds) return;
-        const cx = (bounds.minX + bounds.maxX) / 2;
-        const cy = (bounds.minY + bounds.maxY) / 2;
-        const rad = (deg * Math.PI) / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-
-        const updatedPages = [...pages];
-        const page = [...updatedPages[currentPageIndex]];
-        selectedPathIndices.forEach((idx) => {
-            if (page[idx]) {
-                page[idx] = {
-                    ...page[idx],
-                    points: page[idx].points.map((p) => {
-                        const dx = p.x - cx;
-                        const dy = p.y - cy;
-                        return {
-                            ...p,
-                            x: cx + dx * cos - dy * sin,
-                            y: cy + dx * sin + dy * cos,
-                        };
-                    }),
-                };
-            }
-        });
-        updatedPages[currentPageIndex] = page;
-        setPages(updatedPages);
-        pushHistory(updatedPages);
         if (onPathsChange) onPathsChange(updatedPages);
         redrawStatic(page);
         isDirtyRef.current = true;
