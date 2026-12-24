@@ -225,9 +225,13 @@ export default function DigitalPrescription({
         if (toolbarTiltTimerRef.current) window.clearTimeout(toolbarTiltTimerRef.current);
         toolbarTiltTimerRef.current = window.setTimeout(() => setToolbarTilt(0), 90);
 
+        const rawX = e.clientX - dragStartRef.current.x;
+        const rawY = e.clientY - dragStartRef.current.y;
+        const maxOffsetX = Math.max(40, Math.floor(window.innerWidth * 0.38));
+        const maxY = Math.max(100, window.innerHeight - 72);
         setToolbarPos({
-            x: e.clientX - dragStartRef.current.x,
-            y: e.clientY - dragStartRef.current.y
+            x: Math.max(-maxOffsetX, Math.min(maxOffsetX, rawX)),
+            y: Math.max(8, Math.min(maxY, rawY)),
         });
     };
 
@@ -1043,31 +1047,52 @@ export default function DigitalPrescription({
     );
 
     // Two-finger tap = Undo, Three-finger tap = Redo (only when not drawing)
+    const undoRef = useRef<() => void>(() => {});
+    const redoRef = useRef<() => void>(() => {});
+    undoRef.current = handleUndo;
+    redoRef.current = handleRedo;
+
     useEffect(() => {
+        if (!mounted) return;
         const el = containerRef.current;
         if (!el) return;
         let maxTouches = 0;
         let moved = false;
         let startTs = 0;
+        const startPts = new Map<number, { x: number; y: number }>();
 
         const onTouchStart = (e: TouchEvent) => {
             if (isDrawingRef.current) return;
-            if (e.touches.length === 1) {
+            if (startPts.size === 0) {
                 moved = false;
                 startTs = performance.now();
+                maxTouches = 0;
+            }
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const t = e.changedTouches[i];
+                startPts.set(t.identifier, { x: t.clientX, y: t.clientY });
             }
             maxTouches = Math.max(maxTouches, e.touches.length);
         };
-        const onTouchMove = () => {
-            moved = true;
+        const onTouchMove = (e: TouchEvent) => {
+            if (moved) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const t = e.changedTouches[i];
+                const start = startPts.get(t.identifier);
+                if (start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 20) {
+                    moved = true;
+                    break;
+                }
+            }
         };
         const onTouchEnd = (e: TouchEvent) => {
             if (e.touches.length === 0) {
                 const elapsed = performance.now() - startTs;
-                if (!isDrawingRef.current && !moved && elapsed < 320) {
-                    if (maxTouches === 2) handleUndo();
-                    else if (maxTouches === 3) handleRedo();
+                if (!isDrawingRef.current && !moved && elapsed < 420) {
+                    if (maxTouches === 2) undoRef.current();
+                    else if (maxTouches === 3) redoRef.current();
                 }
+                startPts.clear();
                 maxTouches = 0;
                 moved = false;
             }
@@ -1076,12 +1101,14 @@ export default function DigitalPrescription({
         el.addEventListener('touchstart', onTouchStart, { passive: true });
         el.addEventListener('touchmove', onTouchMove, { passive: true });
         el.addEventListener('touchend', onTouchEnd, { passive: true });
+        el.addEventListener('touchcancel', onTouchEnd, { passive: true });
         return () => {
             el.removeEventListener('touchstart', onTouchStart);
             el.removeEventListener('touchmove', onTouchMove);
             el.removeEventListener('touchend', onTouchEnd);
+            el.removeEventListener('touchcancel', onTouchEnd);
         };
-    });
+    }, [mounted]);
 
     // ── Global gesture/selection suppression (WebKit / iPad Chrome)
     useEffect(() => {
@@ -1909,9 +1936,9 @@ export default function DigitalPrescription({
                     display: 'none'
                 }}
             />
-            {/* ── Floating Draggable Canvas Toolbar (Liquid Glass + Velocity Tilt + Auto-Fade While Drawing) ── */}
+            {/* ── Floating Draggable Canvas Toolbar (Liquid Glass + Velocity Tilt + Dynamic Tablet Fit) ── */}
             <div 
-                className={`hidden md:flex fixed bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 border border-white/80 dark:border-white/20 px-3 py-2 rounded-full items-center shadow-[0_14px_40px_-8px_rgba(15,23,42,0.22),inset_0_1.5px_1px_rgba(255,255,255,0.95)] z-50 select-none touch-none ${isDrawingUi ? 'opacity-25 pointer-events-none' : 'opacity-100'}`}
+                className={`hidden md:flex fixed w-max max-w-[calc(100vw-1rem)] flex-wrap lg:flex-nowrap justify-center bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 border border-white/80 dark:border-white/20 px-2 py-1.5 lg:px-3 lg:py-2 rounded-3xl lg:rounded-full items-center gap-y-1 shadow-[0_14px_40px_-8px_rgba(15,23,42,0.22),inset_0_1.5px_1px_rgba(255,255,255,0.95)] z-50 select-none touch-none ${isDrawingUi ? 'opacity-25 pointer-events-none' : 'opacity-100'}`}
                 style={{
                     transform: `translate3d(calc(-50% + ${toolbarPos.x}px), ${toolbarPos.y}px, 0) rotate(${toolbarTilt.toFixed(2)}deg)`,
                     transition: isDraggingToolbarRef.current ? 'opacity 180ms ease' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
@@ -2211,7 +2238,7 @@ export default function DigitalPrescription({
                                         opacity: toolMode === 'highlighter' ? 0.45 : 1,
                                     }}
                                 />
-                                <div className="relative flex items-center w-32 md:w-44 h-6">
+                                <div className="relative flex items-center w-20 md:w-24 lg:w-40 h-6">
                                     {/* Thin 2px base line */}
                                     <div
                                         aria-hidden="true"
