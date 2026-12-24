@@ -2162,6 +2162,13 @@ export default function DigitalPrescription({
                             size="sm"
                             disabled={pages[currentPageIndex]?.length === 0}
                             onClick={() => setClearConfirmOpen(true)}
+                            onPointerUp={(e) => {
+                                if (e.pointerType === 'pen' && (pages[currentPageIndex]?.length ?? 0) > 0) {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setClearConfirmOpen(true);
+                                }
+                            }}
                             className="h-7 w-7 p-0 text-red-600 rounded-full"
                             title="Clear Page"
                         >
@@ -2896,11 +2903,28 @@ export default function DigitalPrescription({
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter className="gap-2 sm:gap-0">
-                        <AlertDialogCancel className="rounded-full font-bold border-slate-200">Cancel</AlertDialogCancel>
+                        <AlertDialogCancel
+                            onPointerUp={(e) => {
+                                if (e.pointerType === 'pen') {
+                                    e.preventDefault();
+                                    setClearConfirmOpen(false);
+                                }
+                            }}
+                            className="rounded-full font-bold border-slate-200"
+                        >
+                            Cancel
+                        </AlertDialogCancel>
                         <AlertDialogAction
                             onClick={() => {
                                 handleClear();
                                 setClearConfirmOpen(false);
+                            }}
+                            onPointerUp={(e) => {
+                                if (e.pointerType === 'pen') {
+                                    e.preventDefault();
+                                    handleClear();
+                                    setClearConfirmOpen(false);
+                                }
                             }}
                             className="rounded-full font-black uppercase tracking-widest text-[10px] bg-red-600 hover:bg-red-700 text-white px-6"
                         >
