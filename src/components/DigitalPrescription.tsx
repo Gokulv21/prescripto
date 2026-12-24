@@ -1073,17 +1073,29 @@ export default function DigitalPrescription({
 
     // ── Gesture State
     const [canvasTransform, setCanvasTransform] = useState({ x: 0, y: 0, scale: 1 });
+    const gestureActiveRef = useRef(false);
+    const gestureCooldownTimerRef = useRef<number | null>(null);
+
+    const markGestureActive = () => {
+        gestureActiveRef.current = true;
+        if (gestureCooldownTimerRef.current) window.clearTimeout(gestureCooldownTimerRef.current);
+        gestureCooldownTimerRef.current = window.setTimeout(() => {
+            gestureActiveRef.current = false;
+        }, 220);
+    };
 
     // Bind gestures (touch/finger only — pen is handled separately)
     useGesture(
         {
-            onDrag: ({ offset: [x, y], event }) => {
+            onDrag: ({ offset: [x, y], movement: [mx, my], event }) => {
                 if ((event as any).pointerType === 'touch') {
+                    if (Math.hypot(mx, my) > 8) markGestureActive();
                     setCanvasTransform(t => ({ ...t, x, y }));
                 }
             },
             onPinch: ({ offset: [d, a], event }) => {
                 if ((event as any).pointerType === 'touch') {
+                    markGestureActive();
                     setCanvasTransform(t => ({ ...t, scale: Math.max(0.5, Math.min(4, d)) }));
                 }
             },
@@ -1102,7 +1114,7 @@ export default function DigitalPrescription({
         }
     );
 
-    // Two-finger tap = Undo, Three-finger tap = Redo (only when not drawing)
+    // Two-finger tap = Undo, Three-finger tap = Redo (strictly isolated from pinch-zoom & pan)
     const undoRef = useRef<() => void>(() => {});
     const redoRef = useRef<() => void>(() => {});
 
@@ -1113,15 +1125,18 @@ export default function DigitalPrescription({
         let maxTouches = 0;
         let moved = false;
         let startTs = 0;
+        let lastFingerDownTs = 0;
         const startPts = new Map<number, { x: number; y: number }>();
 
         const onTouchStart = (e: TouchEvent) => {
-            if (isDrawingRef.current) return;
+            if (isDrawingRef.current || gestureActiveRef.current) return;
+            const now = performance.now();
             if (startPts.size === 0) {
                 moved = false;
-                startTs = performance.now();
+                startTs = now;
                 maxTouches = 0;
             }
+            lastFingerDownTs = now;
             for (let i = 0; i < e.changedTouches.length; i++) {
                 const t = e.changedTouches[i];
                 startPts.set(t.identifier, { x: t.clientX, y: t.clientY });
@@ -1133,7 +1148,7 @@ export default function DigitalPrescription({
             for (let i = 0; i < e.changedTouches.length; i++) {
                 const t = e.changedTouches[i];
                 const start = startPts.get(t.identifier);
-                if (start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 20) {
+                if (start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 12) {
                     moved = true;
                     break;
                 }
@@ -1142,7 +1157,8 @@ export default function DigitalPrescription({
         const onTouchEnd = (e: TouchEvent) => {
             if (e.touches.length === 0) {
                 const elapsed = performance.now() - startTs;
-                if (!isDrawingRef.current && !moved && elapsed < 420) {
+                const fingerSync = lastFingerDownTs - startTs <= 120;
+                if (!isDrawingRef.current && !gestureActiveRef.current && !moved && fingerSync && elapsed < 260) {
                     if (maxTouches === 2) undoRef.current();
                     else if (maxTouches === 3) redoRef.current();
                 }
