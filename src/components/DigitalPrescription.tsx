@@ -5,10 +5,11 @@ import {
     Maximize2, Minimize2, Trash2, Save, Undo, Redo, X, 
     Eraser, PenTool, Circle, Plus, ChevronLeft, ChevronRight, 
     Tablet, Settings2, AlertTriangle, Scissors, Copy, ClipboardPaste, BookOpen, GripVertical, Check,
-    Highlighter, Minus, Square, Paintbrush, SprayCan, Pencil
+    Highlighter, Minus, Square, Paintbrush, SprayCan, Pencil, Ruler, RotateCw, PenLine
 } from 'lucide-react';
 import { computePointMetrics, type PressureCurveMode } from '@/lib/canvas/pressureEngine';
 import { renderStampBrush, buildVectorBrushPath2D, BRUSH_SPECS, type BrushId } from '@/lib/canvas/brushEngine';
+import { recognizeQuickShape, isScribbleEraseGesture } from '@/lib/canvas/quickShape';
 import PrescriptionTemplate from './PrescriptionTemplate';
 import { getStroke } from 'perfect-freehand';
 import { polygonContains } from 'd3-polygon';
@@ -79,6 +80,9 @@ type DrawnPath = {
     isLine?: boolean;
     isCircle?: boolean;
     isRect?: boolean;
+    isTriangle?: boolean;
+    isArrow?: boolean;
+    isHeart?: boolean;
     brush?: BrushId;
     opacity?: number;
 };
@@ -112,13 +116,11 @@ function getPathNormalizedBBox(path: DrawnPath): NormalizedBBox {
 
 const DEFAULT_TOOL_SIZES: Record<string, number> = {
     inkPen: 4,
+    monoline: 4,
     pencil: 4,
     marker: 6,
     paint: 6,
     airbrush: 8,
-    line: 4,
-    circle: 4,
-    rect: 4,
     eraser: 7,
 };
 
@@ -163,6 +165,8 @@ export default function DigitalPrescription({
     const containerRef = useRef<HTMLDivElement>(null);
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const eraserCursorRef = useRef<HTMLDivElement>(null);
+    const hoverCursorRef = useRef<HTMLDivElement>(null);
+    const toolbarRef = useRef<HTMLDivElement>(null);
     const [isEnlarged, setIsEnlarged] = useState(false);
     const [scale, setScale] = useState(1);
 
@@ -182,8 +186,14 @@ export default function DigitalPrescription({
     const lastSizeValRef = useRef({ val: 4, ts: 0 });
     const sliderTiltTimerRef = useRef<number | null>(null);
     const holdSnapTimerRef = useRef<number | null>(null);
-    const isSnappedLineRef = useRef(false);
+    const snappedShapeRef = useRef<'line' | 'circle' | 'rect' | 'triangle' | 'arrow' | 'heart' | null>(null);
+    const tempEraserTipRef = useRef(false);
     const lastMoveAnchorRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+    const [showRuler, setShowRuler] = useState(false);
+    const [rulerState, setRulerState] = useState({ x: 0, y: 0, angle: 0 });
+    const rulerDragRef = useRef<{ active: boolean; mode: 'move' | 'rotate'; startX: number; startY: number; initX: number; initY: number; initAngle: number }>({
+        active: false, mode: 'move', startX: 0, startY: 0, initX: 0, initY: 0, initAngle: 0
+    });
 
     // Draggable Floating Toolbar State + Velocity Tilt
     const [toolbarPos, setToolbarPos] = useState({ x: 0, y: 20 });
@@ -195,12 +205,28 @@ export default function DigitalPrescription({
     const dashOffsetRef = useRef(0);
 
     useEffect(() => {
-        const isTabletPortrait = window.innerWidth >= 768 && window.innerWidth <= 1024 && window.innerHeight > window.innerWidth;
-        if (isTabletPortrait) {
-            setToolbarPos({ x: 0, y: 135 });
-        } else {
-            setToolbarPos({ x: 0, y: 20 });
-        }
+        const syncLayoutForOrientation = () => {
+            const isTabletPortrait = window.innerWidth >= 768 && window.innerWidth <= 1024 && window.innerHeight > window.innerWidth;
+            setToolbarPos((prev) => {
+                const maxOffsetX = Math.max(40, Math.floor(window.innerWidth * 0.36));
+                const maxY = Math.max(100, window.innerHeight - 72);
+                const defaultY = isTabletPortrait ? 135 : 20;
+                return {
+                    x: Math.max(-maxOffsetX, Math.min(maxOffsetX, prev.x)),
+                    y: Math.min(maxY, prev.y === 135 || prev.y === 20 ? defaultY : prev.y),
+                };
+            });
+            fitCanvas();
+            redrawStatic(pages[currentPageIndex] || []);
+            redrawPage();
+        };
+        syncLayoutForOrientation();
+        window.addEventListener('resize', syncLayoutForOrientation);
+        window.addEventListener('orientationchange', syncLayoutForOrientation);
+        return () => {
+            window.removeEventListener('resize', syncLayoutForOrientation);
+            window.removeEventListener('orientationchange', syncLayoutForOrientation);
+        };
     }, []);
 
     const handleToolbarPointerDown = (e: React.PointerEvent) => {
@@ -255,7 +281,6 @@ export default function DigitalPrescription({
     const [pressureCurve, setPressureCurve] = useState<PressureCurveMode>(() => initialPrefs?.pressureCurve || 'linear');
     const [stabilisation, setStabilisation] = useState<number>(() => typeof initialPrefs?.stabilisation === 'number' ? initialPrefs.stabilisation : 35);
     const [recentColors, setRecentColors] = useState<string[]>(() => Array.isArray(initialPrefs?.recentColors) ? initialPrefs.recentColors : ['#0f172a', '#00009F', '#dc2626', '#16a34a']);
-    const [isDrawingUi, setIsDrawingUi] = useState(false);
     const [isBrushPanelOpen, setIsBrushPanelOpen] = useState(false);
     const isEraser = toolMode === 'eraser';
     const [eraserMode, setEraserMode] = useState<'precision' | 'stroke'>(() => initialPrefs?.eraserMode || 'precision');
@@ -299,6 +324,7 @@ export default function DigitalPrescription({
 
     const renderBrushIcon = (bid: BrushId, className = 'w-4 h-4') => {
         if (bid === 'inkPen') return <PenTool className={`${className} text-blue-600`} />;
+        if (bid === 'monoline') return <PenLine className={`${className} text-emerald-600`} />;
         if (bid === 'pencil') return <Pencil className={`${className} text-slate-600 dark:text-slate-300`} />;
         if (bid === 'marker') return <Highlighter className={`${className} text-amber-500`} />;
         if (bid === 'paint') return <Paintbrush className={`${className} text-violet-600`} />;
@@ -536,7 +562,7 @@ export default function DigitalPrescription({
     }, []);
 
     const renderPath = (ctx: CanvasRenderingContext2D, path: DrawnPath, canvasWidth: number, canvasHeight: number) => {
-        const { points, color, size, isEraser, isHighlighter, isLine, isCircle, isRect, brush, opacity } = path;
+        const { points, color, size, isEraser, isHighlighter, isLine, isCircle, isRect, isTriangle, isArrow, isHeart, brush, opacity } = path;
         if (!points || points.length === 0) return;
 
         const effectiveBrush: BrushId = isHighlighter ? 'marker' : brush || 'inkPen';
@@ -552,7 +578,7 @@ export default function DigitalPrescription({
             ctx.globalAlpha = baseAlpha;
         }
 
-        if ((isLine || isCircle || isRect) && points.length >= 2) {
+        if ((isLine || isCircle || isRect || isTriangle || isArrow || isHeart) && points.length >= 2) {
             const p0 = points[0];
             const pLast = points[points.length - 1];
             const x1 = p0.x * canvasWidth;
@@ -566,6 +592,32 @@ export default function DigitalPrescription({
             if (isLine) {
                 ctx.moveTo(x1, y1);
                 ctx.lineTo(x2, y2);
+            } else if (isArrow) {
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                const angle = Math.atan2(y2 - y1, x2 - x1);
+                const headLen = Math.max(10, size * 4.5);
+                ctx.moveTo(x2, y2);
+                ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+                ctx.moveTo(x2, y2);
+                ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+            } else if (isTriangle && points.length >= 3) {
+                ctx.moveTo(points[0].x * canvasWidth, points[0].y * canvasHeight);
+                ctx.lineTo(points[1].x * canvasWidth, points[1].y * canvasHeight);
+                ctx.lineTo(points[2].x * canvasWidth, points[2].y * canvasHeight);
+                ctx.closePath();
+            } else if (isHeart) {
+                const lx = Math.min(x1, x2);
+                const ty = Math.min(y1, y2);
+                const w = Math.max(12, Math.abs(x2 - x1));
+                const h = Math.max(12, Math.abs(y2 - y1));
+                const topCenterY = ty + h * 0.28;
+                ctx.moveTo(lx + w * 0.5, ty + h);
+                ctx.bezierCurveTo(lx + w * 0.1, ty + h * 0.72, lx, ty + h * 0.42, lx, topCenterY);
+                ctx.bezierCurveTo(lx, ty, lx + w * 0.5, ty, lx + w * 0.5, topCenterY);
+                ctx.bezierCurveTo(lx + w * 0.5, ty, lx + w, ty, lx + w, topCenterY);
+                ctx.bezierCurveTo(lx + w, ty + h * 0.42, lx + w * 0.9, ty + h * 0.72, lx + w * 0.5, ty + h);
+                ctx.closePath();
             } else if (isCircle) {
                 const cx = (x1 + x2) / 2;
                 const cy = (y1 + y2) / 2;
@@ -839,15 +891,19 @@ export default function DigitalPrescription({
                 ctx.setLineDash([]);
                 ctx.lineDashOffset = 0;
             } else if (toolMode === 'pen' || toolMode === 'highlighter' || toolMode === 'line' || toolMode === 'circle' || toolMode === 'rect') {
+                const snapped = snappedShapeRef.current;
                 renderPath(ctx, {
                     points: currentPathRef.current,
                     color: penColor,
                     size: penSize * 0.25,
                     isEraser: false,
                     isHighlighter: toolMode === 'highlighter',
-                    isLine: toolMode === 'line' || isSnappedLineRef.current,
-                    isCircle: toolMode === 'circle',
-                    isRect: toolMode === 'rect',
+                    isLine: toolMode === 'line' || snapped === 'line',
+                    isCircle: toolMode === 'circle' || snapped === 'circle',
+                    isRect: toolMode === 'rect' || snapped === 'rect',
+                    isTriangle: snapped === 'triangle',
+                    isArrow: snapped === 'arrow',
+                    isHeart: snapped === 'heart',
                     brush: activeBrush,
                     opacity: penOpacity,
                 }, canvas.width, canvas.height);
@@ -1233,17 +1289,24 @@ export default function DigitalPrescription({
         if (isDrawingRef.current) return;
         if (!isInWritingArea(pos)) return;
 
+        // Apple Pencil / S-Pen barrel secondary button toggles Pen <-> Eraser
+        if (e.pointerType === 'pen' && e.button === 2) {
+            setToolMode((prev) => (prev === 'eraser' ? (activeBrush === 'marker' ? 'highlighter' : 'pen') : 'eraser'));
+            return;
+        }
+
         // Capture all future events for this pointer (critical for iPad Chrome)
         (e.target as HTMLElement).setPointerCapture(e.pointerId);
         activePointerIdRef.current = e.pointerId;
 
         isDrawingRef.current = true;
-        setIsDrawingUi(true);
-        isSnappedLineRef.current = false;
+        if (hoverCursorRef.current) hoverCursorRef.current.style.display = 'none';
+        snappedShapeRef.current = null;
+        tempEraserTipRef.current = e.pointerType === 'pen' && ((e.buttons & 32) !== 0 || e.button === 5);
         lastMoveAnchorRef.current = pos;
         if (holdSnapTimerRef.current) window.clearTimeout(holdSnapTimerRef.current);
 
-        if (toolMode === 'eraser') {
+        if (toolMode === 'eraser' || tempEraserTipRef.current) {
             currentPagePathsRef.current = [...(pages[currentPageIndex] || [])];
             lastEraserPosRef.current = pos;
             eraserModifiedRef.current = false;
@@ -1251,8 +1314,17 @@ export default function DigitalPrescription({
             return;
         }
 
-        const pressure = e.pressure || 0.5;
-        currentPathRef.current = [{ ...pos, pressure }];
+        const startPoint = computePointMetrics({
+            x: pos.x,
+            y: pos.y,
+            rawPressure: e.pressure ?? 0.5,
+            tiltX: e.tiltX,
+            tiltY: e.tiltY,
+            timestamp: e.timeStamp || performance.now(),
+            curve: pressureCurve,
+            stabilisation,
+        });
+        currentPathRef.current = [startPoint];
         isDirtyRef.current = true;
     };
 
@@ -1301,10 +1373,35 @@ export default function DigitalPrescription({
             return;
         }
 
+        // Apple Pencil Hover / S-Pen Air View preview when hovering (not drawing)
+        if (hoverCursorRef.current) {
+            if (e.pointerType === 'pen' && !isDrawingRef.current && toolMode !== 'eraser' && toolMode !== 'select') {
+                const sz = Math.max(6, Math.min(28, penSize * 1.4));
+                hoverCursorRef.current.style.width = `${sz}px`;
+                hoverCursorRef.current.style.height = `${sz}px`;
+                hoverCursorRef.current.style.borderColor = penColor;
+                hoverCursorRef.current.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%)`;
+                hoverCursorRef.current.style.display = 'block';
+            } else {
+                hoverCursorRef.current.style.display = 'none';
+            }
+        }
+
         if (!isDrawingRef.current) return;
         if (e.pointerId !== activePointerIdRef.current) return;
 
-        if (toolMode === 'eraser') {
+        // Proximity-only toolbar auto-fade (zero React re-renders, zero flicker)
+        if (toolbarRef.current) {
+            const tbRect = toolbarRef.current.getBoundingClientRect();
+            const nearToolbar =
+                e.clientX >= tbRect.left - 40 &&
+                e.clientX <= tbRect.right + 40 &&
+                e.clientY >= tbRect.top - 40 &&
+                e.clientY <= tbRect.bottom + 65;
+            toolbarRef.current.style.opacity = nearToolbar ? '0.25' : '1';
+        }
+
+        if (toolMode === 'eraser' || tempEraserTipRef.current) {
             const coalescedEvents = (e.nativeEvent as any).getCoalescedEvents
                 ? (e.nativeEvent as any).getCoalescedEvents()
                 : [e.nativeEvent];
@@ -1334,11 +1431,16 @@ export default function DigitalPrescription({
             return;
         }
 
-        // If already snapped via hold-to-snap, let user adjust the straight line endpoint smoothly
-        if (isSnappedLineRef.current && (toolMode === 'pen' || toolMode === 'highlighter')) {
+        // If already snapped via Hold-to-Snap QuickShape, let user adjust the shape endpoint smoothly
+        if (snappedShapeRef.current && (toolMode === 'pen' || toolMode === 'highlighter')) {
             const cPos = getCanvasPos(e.clientX, e.clientY);
             if (currentPathRef.current.length >= 1) {
-                currentPathRef.current = [currentPathRef.current[0], { ...cPos, pressure: 0.5 }];
+                if (snappedShapeRef.current === 'triangle' && currentPathRef.current.length >= 3) {
+                    const p0 = currentPathRef.current[0];
+                    currentPathRef.current = [p0, { x: cPos.x, y: cPos.y, pressure: 0.5 }, { x: p0.x - (cPos.x - p0.x), y: cPos.y, pressure: 0.5 }];
+                } else {
+                    currentPathRef.current = [currentPathRef.current[0], { ...cPos, pressure: 0.5 }];
+                }
                 isDirtyRef.current = true;
             }
             return;
@@ -1366,7 +1468,7 @@ export default function DigitalPrescription({
             currentPathRef.current.push(accepted);
         }
 
-        // Hold-to-Snap (QuickShape): holding still for 420ms snaps stroke into a straight line
+        // Smart QuickShape (Hold-to-Snap): holding still for 420ms snaps to Line / Circle / Rect / Triangle / Arrow
         if (toolMode === 'pen' || toolMode === 'highlighter') {
             const latest = currentPathRef.current[currentPathRef.current.length - 1];
             if (latest) {
@@ -1380,12 +1482,10 @@ export default function DigitalPrescription({
                     holdSnapTimerRef.current = window.setTimeout(() => {
                         holdSnapTimerRef.current = null;
                         if (!isDrawingRef.current || currentPathRef.current.length < 6) return;
-                        const first = currentPathRef.current[0];
-                        const last = currentPathRef.current[currentPathRef.current.length - 1];
-                        const chordLen = Math.hypot(last.x - first.x, last.y - first.y);
-                        if (chordLen >= 0.03) {
-                            currentPathRef.current = [first, last];
-                            isSnappedLineRef.current = true;
+                        const shape = recognizeQuickShape(currentPathRef.current);
+                        if (shape) {
+                            currentPathRef.current = shape.points;
+                            snappedShapeRef.current = shape.kind;
                             isDirtyRef.current = true;
                         }
                     }, 420);
@@ -1462,16 +1562,18 @@ export default function DigitalPrescription({
 
         const wasDrawing = isDrawingRef.current;
         isDrawingRef.current = false;
-        setIsDrawingUi(false);
         activePointerIdRef.current = null;
+        if (toolbarRef.current) toolbarRef.current.style.opacity = '1';
         if (holdSnapTimerRef.current) {
             window.clearTimeout(holdSnapTimerRef.current);
             holdSnapTimerRef.current = null;
         }
-        const snappedLine = isSnappedLineRef.current;
-        isSnappedLineRef.current = false;
+        const snappedShape = snappedShapeRef.current;
+        snappedShapeRef.current = null;
+        const usedEraserTip = tempEraserTipRef.current;
+        tempEraserTipRef.current = false;
 
-        if (toolMode === 'eraser') {
+        if (toolMode === 'eraser' || usedEraserTip) {
             lastEraserPosRef.current = null;
             if (staticNeedsRedrawRef.current && currentPagePathsRef.current) {
                 staticNeedsRedrawRef.current = false;
@@ -1507,15 +1609,41 @@ export default function DigitalPrescription({
                     if (newSelected.length > 0) setToolMode('select');
                 }
             } else if (toolMode === 'pen' || toolMode === 'highlighter' || toolMode === 'line' || toolMode === 'circle' || toolMode === 'rect') {
+                // Scribble-to-Erase (Apple Notes scratch-to-delete): rapid zigzag erases touched strokes
+                if (!snappedShape && (toolMode === 'pen' || toolMode === 'highlighter') && isScribbleEraseGesture(currentPathRef.current)) {
+                    currentPagePathsRef.current = [...(pages[currentPageIndex] || [])];
+                    eraserModifiedRef.current = false;
+                    const segs: Array<{ from: PathPoint; to: PathPoint }> = [];
+                    for (let i = 1; i < currentPathRef.current.length; i++) {
+                        segs.push({ from: currentPathRef.current[i - 1], to: currentPathRef.current[i] });
+                    }
+                    performEraseSegments(segs);
+                    if (eraserModifiedRef.current && currentPagePathsRef.current) {
+                        const updatedPages = [...pages];
+                        updatedPages[currentPageIndex] = currentPagePathsRef.current;
+                        setPages(updatedPages);
+                        pushHistory(updatedPages);
+                        if (onPathsChange) onPathsChange(updatedPages);
+                        redrawStatic(currentPagePathsRef.current);
+                        eraserModifiedRef.current = false;
+                        currentPathRef.current = [];
+                        isDirtyRef.current = true;
+                        return;
+                    }
+                }
+
                 const newPath: DrawnPath = {
                     points: [...currentPathRef.current],
                     color: penColor,
                     size: penSize * 0.25,
                     isEraser: false,
                     isHighlighter: toolMode === 'highlighter',
-                    isLine: toolMode === 'line' || snappedLine,
-                    isCircle: toolMode === 'circle',
-                    isRect: toolMode === 'rect',
+                    isLine: toolMode === 'line' || snappedShape === 'line',
+                    isCircle: toolMode === 'circle' || snappedShape === 'circle',
+                    isRect: toolMode === 'rect' || snappedShape === 'rect',
+                    isTriangle: snappedShape === 'triangle',
+                    isArrow: snappedShape === 'arrow',
+                    isHeart: snappedShape === 'heart',
                     brush: activeBrush,
                     opacity: penOpacity,
                 };
@@ -1696,6 +1824,42 @@ export default function DigitalPrescription({
         isDirtyRef.current = true;
     };
 
+    const rotateSelection = (deg: number) => {
+        if (selectedPathIndices.length === 0) return;
+        const bounds = getSelectionBounds();
+        if (!bounds) return;
+        const cx = (bounds.minX + bounds.maxX) / 2;
+        const cy = (bounds.minY + bounds.maxY) / 2;
+        const rad = (deg * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+
+        const updatedPages = [...pages];
+        const page = [...updatedPages[currentPageIndex]];
+        selectedPathIndices.forEach((idx) => {
+            if (page[idx]) {
+                page[idx] = {
+                    ...page[idx],
+                    points: page[idx].points.map((p) => {
+                        const dx = p.x - cx;
+                        const dy = p.y - cy;
+                        return {
+                            ...p,
+                            x: cx + dx * cos - dy * sin,
+                            y: cy + dx * sin + dy * cos,
+                        };
+                    }),
+                };
+            }
+        });
+        updatedPages[currentPageIndex] = page;
+        setPages(updatedPages);
+        pushHistory(updatedPages);
+        if (onPathsChange) onPathsChange(updatedPages);
+        redrawStatic(page);
+        isDirtyRef.current = true;
+    };
+
     const duplicateSelection = () => {
         if (selectedPathIndices.length === 0) return;
         const selectedPaths = selectedPathIndices.map(idx => pages[currentPageIndex][idx]);
@@ -1730,6 +1894,42 @@ export default function DigitalPrescription({
         setPages(updatedPages);
         pushHistory(updatedPages);
 
+        if (onPathsChange) onPathsChange(updatedPages);
+        redrawStatic(page);
+        isDirtyRef.current = true;
+    };
+
+    const rotateSelection = (deg: number) => {
+        if (selectedPathIndices.length === 0) return;
+        const bounds = getSelectionBounds();
+        if (!bounds) return;
+        const cx = (bounds.minX + bounds.maxX) / 2;
+        const cy = (bounds.minY + bounds.maxY) / 2;
+        const rad = (deg * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+
+        const updatedPages = [...pages];
+        const page = [...updatedPages[currentPageIndex]];
+        selectedPathIndices.forEach((idx) => {
+            if (page[idx]) {
+                page[idx] = {
+                    ...page[idx],
+                    points: page[idx].points.map((p) => {
+                        const dx = p.x - cx;
+                        const dy = p.y - cy;
+                        return {
+                            ...p,
+                            x: cx + dx * cos - dy * sin,
+                            y: cy + dx * sin + dy * cos,
+                        };
+                    }),
+                };
+            }
+        });
+        updatedPages[currentPageIndex] = page;
+        setPages(updatedPages);
+        pushHistory(updatedPages);
         if (onPathsChange) onPathsChange(updatedPages);
         redrawStatic(page);
         isDirtyRef.current = true;
@@ -1779,6 +1979,42 @@ export default function DigitalPrescription({
         isDirtyRef.current = true;
     };
 
+    const rotateSelection = (deg: number) => {
+        if (selectedPathIndices.length === 0) return;
+        const bounds = getSelectionBounds();
+        if (!bounds) return;
+        const cx = (bounds.minX + bounds.maxX) / 2;
+        const cy = (bounds.minY + bounds.maxY) / 2;
+        const rad = (deg * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+
+        const updatedPages = [...pages];
+        const page = [...updatedPages[currentPageIndex]];
+        selectedPathIndices.forEach((idx) => {
+            if (page[idx]) {
+                page[idx] = {
+                    ...page[idx],
+                    points: page[idx].points.map((p) => {
+                        const dx = p.x - cx;
+                        const dy = p.y - cy;
+                        return {
+                            ...p,
+                            x: cx + dx * cos - dy * sin,
+                            y: cy + dx * sin + dy * cos,
+                        };
+                    }),
+                };
+            }
+        });
+        updatedPages[currentPageIndex] = page;
+        setPages(updatedPages);
+        pushHistory(updatedPages);
+        if (onPathsChange) onPathsChange(updatedPages);
+        redrawStatic(page);
+        isDirtyRef.current = true;
+    };
+
     const pasteProtocol = (protocolPaths: any[] = []) => {
         if (!protocolPaths || protocolPaths.length === 0) return;
 
@@ -1816,6 +2052,13 @@ export default function DigitalPrescription({
         // Immediately discard any in-progress stroke — do NOT commit it
         isDrawingRef.current = false;
         activePointerIdRef.current = null;
+        if (toolbarRef.current) toolbarRef.current.style.opacity = '1';
+        if (holdSnapTimerRef.current) {
+            window.clearTimeout(holdSnapTimerRef.current);
+            holdSnapTimerRef.current = null;
+        }
+        snappedShapeRef.current = null;
+        tempEraserTipRef.current = false;
         lastEraserPosRef.current = null;
         currentPathRef.current = [];
         lastTouchDistanceRef.current = null;
@@ -1937,9 +2180,93 @@ export default function DigitalPrescription({
                     display: 'none'
                 }}
             />
+            {/* ── Apple Pencil Hover / S-Pen Air View Preview */}
+            <div
+                ref={hoverCursorRef}
+                style={{
+                    position: 'fixed',
+                    left: 0,
+                    top: 0,
+                    width: 0,
+                    height: 0,
+                    border: '1.5px solid #00009F',
+                    borderRadius: '50%',
+                    backgroundColor: 'rgba(255,255,255,0.2)',
+                    transform: 'translate3d(-50%, -50%, 0)',
+                    pointerEvents: 'none',
+                    zIndex: 200,
+                    display: 'none',
+                }}
+            />
+            {/* ── On-Screen Translucent Ruler Overlay (Apple Notes style) */}
+            {showRuler && (
+                <div
+                    className="fixed left-1/2 top-1/2 z-[60] w-[420px] max-w-[88vw] h-11 rounded-2xl bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 border border-white/80 dark:border-white/20 shadow-[0_12px_32px_rgba(15,23,42,0.18),inset_0_1px_0_rgba(255,255,255,0.9)] flex items-center justify-between px-3 select-none touch-none cursor-grab active:cursor-grabbing"
+                    style={{
+                        transform: `translate(calc(-50% + ${rulerState.x}px), calc(-50% + ${rulerState.y}px)) rotate(${rulerState.angle}deg)`,
+                    }}
+                    onPointerDown={(e) => {
+                        if ((e.target as HTMLElement).closest('button')) return;
+                        rulerDragRef.current = {
+                            active: true,
+                            mode: 'move',
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            initX: rulerState.x,
+                            initY: rulerState.y,
+                            initAngle: rulerState.angle,
+                        };
+                        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                    }}
+                    onPointerMove={(e) => {
+                        if (!rulerDragRef.current.active) return;
+                        setRulerState((s) => ({
+                            ...s,
+                            x: rulerDragRef.current.initX + (e.clientX - rulerDragRef.current.startX),
+                            y: rulerDragRef.current.initY + (e.clientY - rulerDragRef.current.startY),
+                        }));
+                    }}
+                    onPointerUp={(e) => {
+                        rulerDragRef.current.active = false;
+                        try { (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId); } catch {}
+                    }}
+                >
+                    <button
+                        type="button"
+                        onClick={() => setRulerState((s) => ({ ...s, angle: s.angle - 15 }))}
+                        className="px-2 py-1 rounded-lg text-[10px] font-black bg-slate-900/10 dark:bg-white/10 hover:bg-slate-900/20 text-slate-800 dark:text-white"
+                        title="Rotate -15°"
+                    >
+                        -15°
+                    </button>
+                    <div className="flex items-center gap-2 text-[11px] font-black text-slate-700 dark:text-slate-200 pointer-events-none">
+                        <Ruler className="w-3.5 h-3.5 text-primary" />
+                        <span>{((rulerState.angle % 360) + 360) % 360}°</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                        <button
+                            type="button"
+                            onClick={() => setRulerState((s) => ({ ...s, angle: s.angle + 15 }))}
+                            className="px-2 py-1 rounded-lg text-[10px] font-black bg-slate-900/10 dark:bg-white/10 hover:bg-slate-900/20 text-slate-800 dark:text-white"
+                            title="Rotate +15°"
+                        >
+                            +15°
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setShowRuler(false)}
+                            className="p-1 rounded-lg text-slate-500 hover:text-red-600"
+                            title="Hide Ruler"
+                        >
+                            <X className="w-3.5 h-3.5" />
+                        </button>
+                    </div>
+                </div>
+            )}
             {/* ── Floating Draggable Canvas Toolbar (Liquid Glass + Velocity Tilt + Dynamic Tablet Fit) ── */}
             <div 
-                className={`hidden md:flex fixed w-max max-w-[calc(100vw-1rem)] flex-wrap lg:flex-nowrap justify-center bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 border border-white/80 dark:border-white/20 px-2 py-1.5 lg:px-3 lg:py-2 rounded-3xl lg:rounded-full items-center gap-y-1 shadow-[0_14px_40px_-8px_rgba(15,23,42,0.22),inset_0_1.5px_1px_rgba(255,255,255,0.95)] z-50 select-none touch-none ${isDrawingUi ? 'opacity-25 pointer-events-none' : 'opacity-100'}`}
+                ref={toolbarRef}
+                className="hidden md:flex fixed w-max max-w-[calc(100vw-1rem)] flex-wrap lg:flex-nowrap justify-center bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 border border-white/80 dark:border-white/20 px-2 py-1.5 lg:px-3 lg:py-2 rounded-3xl lg:rounded-full items-center gap-y-1 shadow-[0_14px_40px_-8px_rgba(15,23,42,0.22),inset_0_1.5px_1px_rgba(255,255,255,0.95)] z-50 select-none touch-none"
                 style={{
                     transform: `translate3d(calc(-50% + ${toolbarPos.x}px), ${toolbarPos.y}px, 0) rotate(${toolbarTilt.toFixed(2)}deg)`,
                     transition: isDraggingToolbarRef.current ? 'opacity 180ms ease' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
@@ -1997,20 +2324,14 @@ export default function DigitalPrescription({
 
                     <div className="flex items-center gap-1 md:gap-1.5 bg-muted/60 dark:bg-slate-800/60 p-0.5 rounded-full flex-wrap sm:flex-nowrap">
                         <div className="flex items-center gap-1">
-                            <Button variant={toolMode === 'line' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('line'); setSelectedPathIndices([]);}} className={`h-8 w-8 p-0 rounded-full ${toolMode==='line' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Straight Line / Ruler">
-                                <Minus className={`w-4 h-4 -rotate-45 ${toolMode==='line' ? 'text-emerald-600' : 'text-muted-foreground'}`} />
-                            </Button>
-                            <Button variant={toolMode === 'circle' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('circle'); setSelectedPathIndices([]);}} className={`h-8 w-8 p-0 rounded-full ${toolMode==='circle' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Circle / Highlight Vitals">
-                                <Circle className={`w-4 h-4 ${toolMode==='circle' ? 'text-violet-600' : 'text-muted-foreground'}`} />
-                            </Button>
-                            <Button variant={toolMode === 'rect' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('rect'); setSelectedPathIndices([]);}} className={`h-8 w-8 p-0 rounded-full ${toolMode==='rect' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Box / Callout">
-                                <Square className={`w-4 h-4 ${toolMode==='rect' ? 'text-indigo-600' : 'text-muted-foreground'}`} />
-                            </Button>
                             <Button variant={toolMode === 'eraser' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('eraser'); setSelectedPathIndices([]);}} className={`h-8 w-8 p-0 rounded-full ${toolMode==='eraser' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Eraser">
                                 <Eraser className={`w-4 h-4 ${toolMode==='eraser' ? 'text-blue-600' : 'text-muted-foreground'}`} />
                             </Button>
                             <Button variant={toolMode === 'lasso' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('lasso'); setSelectedPathIndices([]);}} className={`h-8 w-8 p-0 rounded-full ${toolMode==='lasso' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Lasso Select">
                                 <Scissors className={`w-4 h-4 ${toolMode==='lasso' ? 'text-blue-600' : 'text-muted-foreground'}`} />
+                            </Button>
+                            <Button variant={showRuler ? "secondary" : "ghost"} size="sm" onClick={() => setShowRuler((v) => !v)} className={`h-8 w-8 p-0 rounded-full ${showRuler ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="On-Screen Ruler">
+                                <Ruler className={`w-4 h-4 ${showRuler ? 'text-primary' : 'text-muted-foreground'}`} />
                             </Button>
                             <div className="relative">
                                 <Button
@@ -2172,6 +2493,24 @@ export default function DigitalPrescription({
 
                                               <div className="h-[1px] bg-border my-1" />
                                               
+                                              <div className="px-3 py-1 text-[9px] font-bold text-slate-400 uppercase">Rotate</div>
+                                              <div className="flex gap-1 px-2 pb-1">
+                                                  <button 
+                                                      onClick={() => rotateSelection(-15)} 
+                                                      className="flex-1 text-center py-1 text-[10px] font-black bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 rounded border border-border flex items-center justify-center gap-1"
+                                                  >
+                                                      <RotateCw className="w-3 h-3 -scale-x-100" /> -15°
+                                                  </button>
+                                                  <button 
+                                                      onClick={() => rotateSelection(15)} 
+                                                      className="flex-1 text-center py-1 text-[10px] font-black bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 rounded border border-border flex items-center justify-center gap-1"
+                                                  >
+                                                      <RotateCw className="w-3 h-3" /> +15°
+                                                  </button>
+                                              </div>
+
+                                              <div className="h-[1px] bg-border my-1" />
+
                                               <div className="px-3 py-1 text-[9px] font-bold text-slate-400 uppercase">Color</div>
                                               <div className="flex gap-1.5 px-3 py-1 justify-center">
                                                   {['#00009F', '#dc2626', '#16a34a', '#000000'].map((color) => (

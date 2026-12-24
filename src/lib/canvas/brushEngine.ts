@@ -1,7 +1,7 @@
 import { getStroke } from 'perfect-freehand';
 import type { AcceptedPoint } from './pressureEngine';
 
-export type BrushId = 'inkPen' | 'pencil' | 'marker' | 'paint' | 'airbrush';
+export type BrushId = 'inkPen' | 'monoline' | 'pencil' | 'marker' | 'paint' | 'airbrush';
 
 export interface BrushSpec {
   id: BrushId;
@@ -18,9 +18,18 @@ export const BRUSH_SPECS: Record<BrushId, BrushSpec> = {
     id: 'inkPen',
     label: 'Ink Pen',
     defaultAlpha: 1,
-    thinning: 0.62,
+    thinning: 0.78,
     smoothing: 0.55,
     streamline: 0.55,
+    stampBased: false,
+  },
+  monoline: {
+    id: 'monoline',
+    label: 'Monoline',
+    defaultAlpha: 1,
+    thinning: 0,
+    smoothing: 0.6,
+    streamline: 0.6,
     stampBased: false,
   },
   pencil: {
@@ -94,9 +103,9 @@ export function renderStampBrush(
       const pressure = p.pressure || 0.5;
 
       if (brush === 'pencil') {
-        // Textured graphite grain + soft core (distinct even with laptop mouse)
-        const baseR = Math.max(0.7, size * (0.55 + pressure * 0.5) * (1 + tiltMag * 0.75));
-        ctx.globalAlpha = baseOpacity * spec.defaultAlpha * (0.28 + pressure * 0.42);
+        // Textured graphite grain + soft core with strong pressure response
+        const baseR = Math.max(0.6, size * (0.35 + pressure * 0.95) * (1 + tiltMag * 0.75));
+        ctx.globalAlpha = baseOpacity * spec.defaultAlpha * (0.2 + pressure * 0.62);
         ctx.beginPath();
         ctx.arc(sx, sy, baseR * 0.75, 0, Math.PI * 2);
         ctx.fill();

@@ -60,24 +60,25 @@ export function computePointMetrics(params: {
     outY = prevPoint.y + (y - prevPoint.y) * alpha;
   }
 
-  let speedPressure = 0.55;
+  let speedPressure = 0.58;
   if (prevPoint && typeof prevPoint.t === 'number') {
     const dt = Math.max(1, timestamp - prevPoint.t);
     const dist = Math.hypot(outX - prevPoint.x, outY - prevPoint.y);
     const velocity = dist / dt;
-    speedPressure = Math.max(0.24, Math.min(0.9, 0.8 - velocity * 28));
+    // Clear dynamic pressure range from speed (slow = thick/firm, fast = thin/light)
+    speedPressure = Math.max(0.14, Math.min(0.96, 0.88 - velocity * 42));
   }
 
   const hasHardwarePressure =
     typeof rawPressure === 'number' && rawPressure > 0 && rawPressure !== 0.5;
 
   const base = hasHardwarePressure
-    ? rawPressure * 0.75 + speedPressure * 0.25
+    ? rawPressure * 0.85 + speedPressure * 0.15
     : speedPressure;
 
   const curved = applyPressureCurve(base, curve);
   const tiltMag = Math.min(1, Math.hypot(tiltX, tiltY) / 90);
-  const finalPressure = Math.max(0.15, Math.min(1, curved + tiltMag * 0.1));
+  const finalPressure = Math.max(0.1, Math.min(1, curved + tiltMag * 0.12));
 
   return {
     x: outX,
