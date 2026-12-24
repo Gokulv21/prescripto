@@ -2635,8 +2635,8 @@ export default function DigitalPrescription({
                     ref={containerRef}
                     style={{
                         width: '100vw',
-                        minHeight: '1500px', // Extended vertical prescription writing space
-                        aspectRatio: '1 / 1.65',
+                        minHeight: '1130px', // Exact A4 height alignment with PrescriptionTemplate
+                        aspectRatio: '1 / 1.414',
                         position: 'relative',
                         flexShrink: 0,
                         boxShadow: 'none',
