@@ -1049,8 +1049,6 @@ export default function DigitalPrescription({
     // Two-finger tap = Undo, Three-finger tap = Redo (only when not drawing)
     const undoRef = useRef<() => void>(() => {});
     const redoRef = useRef<() => void>(() => {});
-    undoRef.current = handleUndo;
-    redoRef.current = handleRedo;
 
     useEffect(() => {
         if (!mounted) return;
@@ -1852,6 +1850,9 @@ export default function DigitalPrescription({
             if (onPathsChange) onPathsChange(snapshot);
         }
     };
+
+    undoRef.current = handleUndo;
+    redoRef.current = handleRedo;
 
     const handleClear = () => {
         const updated = [...pages];
