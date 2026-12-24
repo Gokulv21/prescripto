@@ -181,6 +181,9 @@ export default function DigitalPrescription({
     const [sliderTilt, setSliderTilt] = useState(0);
     const lastSizeValRef = useRef({ val: 4, ts: 0 });
     const sliderTiltTimerRef = useRef<number | null>(null);
+    const holdSnapTimerRef = useRef<number | null>(null);
+    const isSnappedLineRef = useRef(false);
+    const lastMoveAnchorRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
     // Draggable Floating Toolbar State + Velocity Tilt
     const [toolbarPos, setToolbarPos] = useState({ x: 0, y: 20 });
@@ -838,7 +841,7 @@ export default function DigitalPrescription({
                     size: penSize * 0.25,
                     isEraser: false,
                     isHighlighter: toolMode === 'highlighter',
-                    isLine: toolMode === 'line',
+                    isLine: toolMode === 'line' || isSnappedLineRef.current,
                     isCircle: toolMode === 'circle',
                     isRect: toolMode === 'rect',
                     brush: activeBrush,
@@ -1211,6 +1214,9 @@ export default function DigitalPrescription({
 
         isDrawingRef.current = true;
         setIsDrawingUi(true);
+        isSnappedLineRef.current = false;
+        lastMoveAnchorRef.current = pos;
+        if (holdSnapTimerRef.current) window.clearTimeout(holdSnapTimerRef.current);
 
         if (toolMode === 'eraser') {
             currentPagePathsRef.current = [...(pages[currentPageIndex] || [])];
@@ -1303,6 +1309,16 @@ export default function DigitalPrescription({
             return;
         }
 
+        // If already snapped via hold-to-snap, let user adjust the straight line endpoint smoothly
+        if (isSnappedLineRef.current && (toolMode === 'pen' || toolMode === 'highlighter')) {
+            const cPos = getCanvasPos(e.clientX, e.clientY);
+            if (currentPathRef.current.length >= 1) {
+                currentPathRef.current = [currentPathRef.current[0], { ...cPos, pressure: 0.5 }];
+                isDirtyRef.current = true;
+            }
+            return;
+        }
+
         // Process all coalesced (high-frequency) events for smooth strokes
         const coalescedEvents = (e.nativeEvent as any).getCoalescedEvents
             ? (e.nativeEvent as any).getCoalescedEvents()
@@ -1323,6 +1339,33 @@ export default function DigitalPrescription({
                 stabilisation,
             });
             currentPathRef.current.push(accepted);
+        }
+
+        // Hold-to-Snap (QuickShape): holding still for 420ms snaps stroke into a straight line
+        if (toolMode === 'pen' || toolMode === 'highlighter') {
+            const latest = currentPathRef.current[currentPathRef.current.length - 1];
+            if (latest) {
+                const movedDist = Math.hypot(
+                    latest.x - lastMoveAnchorRef.current.x,
+                    latest.y - lastMoveAnchorRef.current.y
+                );
+                if (movedDist > 0.008 || holdSnapTimerRef.current === null) {
+                    lastMoveAnchorRef.current = { x: latest.x, y: latest.y };
+                    if (holdSnapTimerRef.current) window.clearTimeout(holdSnapTimerRef.current);
+                    holdSnapTimerRef.current = window.setTimeout(() => {
+                        holdSnapTimerRef.current = null;
+                        if (!isDrawingRef.current || currentPathRef.current.length < 6) return;
+                        const first = currentPathRef.current[0];
+                        const last = currentPathRef.current[currentPathRef.current.length - 1];
+                        const chordLen = Math.hypot(last.x - first.x, last.y - first.y);
+                        if (chordLen >= 0.03) {
+                            currentPathRef.current = [first, last];
+                            isSnappedLineRef.current = true;
+                            isDirtyRef.current = true;
+                        }
+                    }, 420);
+                }
+            }
         }
         isDirtyRef.current = true;
     };
@@ -1396,6 +1439,12 @@ export default function DigitalPrescription({
         isDrawingRef.current = false;
         setIsDrawingUi(false);
         activePointerIdRef.current = null;
+        if (holdSnapTimerRef.current) {
+            window.clearTimeout(holdSnapTimerRef.current);
+            holdSnapTimerRef.current = null;
+        }
+        const snappedLine = isSnappedLineRef.current;
+        isSnappedLineRef.current = false;
 
         if (toolMode === 'eraser') {
             lastEraserPosRef.current = null;
@@ -1439,7 +1488,7 @@ export default function DigitalPrescription({
                     size: penSize * 0.25,
                     isEraser: false,
                     isHighlighter: toolMode === 'highlighter',
-                    isLine: toolMode === 'line',
+                    isLine: toolMode === 'line' || snappedLine,
                     isCircle: toolMode === 'circle',
                     isRect: toolMode === 'rect',
                     brush: activeBrush,
@@ -1862,7 +1911,7 @@ export default function DigitalPrescription({
             />
             {/* ── Floating Draggable Canvas Toolbar (Liquid Glass + Velocity Tilt + Auto-Fade While Drawing) ── */}
             <div 
-                className={`hidden md:flex fixed bg-white/65 dark:bg-slate-900/65 backdrop-blur-2xl backdrop-saturate-200 border border-white/75 dark:border-white/15 px-3 py-2 rounded-full items-center shadow-[0_14px_40px_-8px_rgba(15,23,42,0.22),inset_0_1px_1px_rgba(255,255,255,0.85)] z-50 select-none touch-none ${isDrawingUi ? 'opacity-25 pointer-events-none' : 'opacity-100'}`}
+                className={`hidden md:flex fixed bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 border border-white/80 dark:border-white/20 px-3 py-2 rounded-full items-center shadow-[0_14px_40px_-8px_rgba(15,23,42,0.22),inset_0_1.5px_1px_rgba(255,255,255,0.95)] z-50 select-none touch-none ${isDrawingUi ? 'opacity-25 pointer-events-none' : 'opacity-100'}`}
                 style={{
                     transform: `translate3d(calc(-50% + ${toolbarPos.x}px), ${toolbarPos.y}px, 0) rotate(${toolbarTilt.toFixed(2)}deg)`,
                     transition: isDraggingToolbarRef.current ? 'opacity 180ms ease' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
@@ -1954,7 +2003,7 @@ export default function DigitalPrescription({
                                     <span className="hidden lg:inline">{BRUSH_SPECS[activeBrush].label}</span>
                                 </Button>
                                 {isBrushPanelOpen && (
-                                    <div className="absolute top-full left-0 mt-2 w-64 rounded-2xl border border-white/75 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl shadow-2xl p-3 z-[120] space-y-3">
+                                    <div className="absolute top-full left-0 mt-2 w-64 rounded-2xl border border-white/80 dark:border-white/15 bg-white/65 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.25),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-3 z-[120] space-y-3 animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
                                         <div>
                                             <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Brushes</p>
                                             <div className="grid grid-cols-3 gap-1">
@@ -2067,7 +2116,7 @@ export default function DigitalPrescription({
                                           <Settings2 className="w-4 h-4" />
                                       </Button>
                                       {isActionsMenuOpen && (
-                                          <div className="absolute top-full left-0 mt-1 w-44 bg-white dark:bg-slate-900 border border-border rounded-xl shadow-xl p-2 z-[101]">
+                                          <div className="absolute top-full left-0 mt-1.5 w-44 bg-white/65 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200 border border-white/80 dark:border-white/15 rounded-2xl shadow-[0_16px_40px_-10px_rgba(15,23,42,0.24),inset_0_1px_1px_rgba(255,255,255,0.9)] p-2 z-[101] animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
                                               <button 
                                                   onClick={() => { duplicateSelection(); setIsActionsMenuOpen(false); }} 
                                                   className="w-full text-left px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg flex items-center gap-2"
@@ -2260,7 +2309,7 @@ export default function DigitalPrescription({
                                   )}
                                 </Button>
                                 {isDropdownOpen && (
-                                    <div className="absolute top-full left-0 mt-1 w-64 bg-white dark:bg-slate-900 border border-border rounded-xl shadow-2xl p-2 z-[100] max-h-80 overflow-y-auto">
+                                    <div className="absolute top-full left-0 mt-1.5 w-64 bg-white/65 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200 border border-white/80 dark:border-white/15 rounded-2xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.25),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-2 z-[100] max-h-80 overflow-y-auto animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
                                         {/* Action to save current page or selection */}
                                         <div className="pb-2 border-b border-border space-y-1">
                                             <Button
