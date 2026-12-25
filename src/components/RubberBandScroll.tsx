@@ -167,12 +167,14 @@ export function RubberBandContainer({
       isRefreshingRef.current = true;
       snapTo(46);
       window.dispatchEvent(new CustomEvent(PULL_REFRESH_EVENT));
-      Promise.resolve(queryClient.refetchQueries({ type: 'active' })).finally(() => {
+      const refetchPromise = Promise.resolve(queryClient.refetchQueries({ type: 'active' })).catch(() => {});
+      const timeoutPromise = new Promise<void>((resolve) => window.setTimeout(resolve, 4500));
+      Promise.race([refetchPromise, timeoutPromise]).finally(() => {
         window.setTimeout(() => {
           setIsRefreshing(false);
           isRefreshingRef.current = false;
           snapTo(0);
-        }, 420);
+        }, 320);
       });
     };
 

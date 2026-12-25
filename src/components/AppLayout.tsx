@@ -119,25 +119,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
     }
   }, [isCurrentlyDashboard, slug]);
 
-  // Idle preload critical route chunks so page transitions are instantaneous and never fail
-  useEffect(() => {
-    const preloadRoutes = () => {
-      import('@/pages/Dashboard').catch(() => {});
-      import('@/pages/DoctorConsultation').catch(() => {});
-      import('@/pages/PrintQueue').catch(() => {});
-      import('@/pages/PatientList').catch(() => {});
-      import('@/pages/NurseEntry').catch(() => {});
-      import('@/pages/DoctorProfile').catch(() => {});
-      import('@/pages/ClinicSettings').catch(() => {});
-    };
-    if (typeof window !== 'undefined') {
-      if ('requestIdleCallback' in window) {
-        (window as any).requestIdleCallback(preloadRoutes, { timeout: 3000 });
-      } else {
-        setTimeout(preloadRoutes, 1500);
-      }
-    }
-  }, []);
+  // Route chunks load on demand so mobile/iPad devices stay fast and responsive
 
   // Instagram-style Tab Navigation:
   // When switching between tabs on mobile, replace the current history entry
@@ -188,19 +170,10 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
         return;
       }
 
-      // 3. Instagram Rule: Whichever non-Home tab/page the user was on, pressing Back goes straight to Home (Dashboard)
-      const currentPath = window.location.pathname;
-      const isDestinationDashboard =
-        currentPath.endsWith('/dashboard') ||
-        currentPath.endsWith('/prescripto/') ||
-        currentPath.endsWith('/prescripto');
-
-      if (!isDestinationDashboard && !isCurrentlyDashboardRef.current) {
-        // Defer slightly so React Router's own popstate update completes first, then replace directly with Home
-        setTimeout(() => {
-          navigate(dashboardPath, { replace: true });
-        }, 0);
-      }
+      // Note: Do NOT force-navigate to Dashboard on arbitrary popstate events
+      // (closing nested dialogs, keyboard dismissals, or edge-swipes during Consultation).
+      // Because Dashboard is placed as the root entry behind the current tab, real Back presses
+      // pop cleanly to Dashboard without kicking users out mid-consultation.
     };
 
     window.addEventListener('popstate', handlePopState);

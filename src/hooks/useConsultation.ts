@@ -116,10 +116,9 @@ export function useConsultation(clinic: any) {
     }
   }, [clinic?.id, fetchProtocols, fetchDiagnosisHistory]);
 
-  // Draft Saving Helper
-  const saveCurrentToDraft = useCallback(async (visitId: string) => {
-    if (!visitId) return;
-    if (visitId !== lastLoadedVisitId.current) return;
+  // Immediate Local Draft Backup Helper (guarantees the very last stroke is never lost!)
+  const persistLocalDraft = useCallback((visitId: string) => {
+    if (!visitId || visitId !== lastLoadedVisitId.current) return null;
 
     const draftData = {
       diagnosis: diagnosis.trim().toUpperCase(),
@@ -137,13 +136,23 @@ export function useConsultation(clinic: any) {
 
     const hasPaths = Array.isArray(prescriptionPaths) && prescriptionPaths.some(pg => Array.isArray(pg) && pg.length > 0);
     const hasContent = diagnosis || (diagnoses && diagnoses.length > 0) || clinicalNotes || medicines.some(m => m.name) || advice || prescriptionImage || hasPaths;
-    if (!hasContent) return;
+    if (!hasContent) return null;
 
-    // 1. Back up locally (contains full data including drawings)
-    localStorage.setItem(`draft_${visitId}`, JSON.stringify(draftData));
-    localStorage.setItem('active_consultation_id', visitId);
+    try {
+      localStorage.setItem(`draft_${visitId}`, JSON.stringify(draftData));
+      localStorage.setItem('active_consultation_id', visitId);
+    } catch {
+      // Ignore storage quota errors silently
+    }
+    return draftData;
+  }, [diagnosis, diagnoses, clinicalNotes, medicines, advice, prescriptionImage, prescriptionPaths, isWritingMode, lastInputWay, user?.id]);
 
-    // 2. Sync to Cloud (lightweight version excluding heavy base64 images and paths)
+  // Draft Saving Helper
+  const saveCurrentToDraft = useCallback(async (visitId: string) => {
+    const draftData = persistLocalDraft(visitId);
+    if (!draftData) return;
+
+    // Sync lightweight text metadata to Cloud (excluding heavy base64 images and paths)
     if (navigator.onLine) {
       setSyncStatus('syncing');
       try {
@@ -166,9 +175,16 @@ export function useConsultation(clinic: any) {
     } else {
       setSyncStatus('offline_saved');
     }
-  }, [diagnosis, diagnoses, clinicalNotes, medicines, advice, prescriptionImage, prescriptionPaths, isWritingMode, lastInputWay]);
+  }, [persistLocalDraft]);
 
-  // Debounced Auto-save
+  // Persist local draft IMMEDIATELY on every change (zero debounce) so closing/reloading never drops the last stroke
+  useEffect(() => {
+    if (selectedVisit?.id && selectedVisit.id === lastLoadedVisitId.current) {
+      persistLocalDraft(selectedVisit.id);
+    }
+  }, [selectedVisit?.id, persistLocalDraft]);
+
+  // Debounced Cloud Auto-save (text metadata only)
   useEffect(() => {
     if (selectedVisit?.id && selectedVisit.id === lastLoadedVisitId.current) {
       const timer = setTimeout(() => {

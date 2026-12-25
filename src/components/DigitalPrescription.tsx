@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { computePointMetrics, type PressureCurveMode } from '@/lib/canvas/pressureEngine';
 import { renderStampBrush, buildVectorBrushPath2D, BRUSH_SPECS, type BrushId } from '@/lib/canvas/brushEngine';
-import { recognizeQuickShape, isScribbleEraseGesture } from '@/lib/canvas/quickShape';
+import { isScribbleEraseGesture } from '@/lib/canvas/quickShape';
 import PrescriptionTemplate from './PrescriptionTemplate';
 import { getStroke } from 'perfect-freehand';
 import { polygonContains } from 'd3-polygon';
@@ -185,10 +185,7 @@ export default function DigitalPrescription({
     const [sliderTilt, setSliderTilt] = useState(0);
     const lastSizeValRef = useRef({ val: 4, ts: 0 });
     const sliderTiltTimerRef = useRef<number | null>(null);
-    const holdSnapTimerRef = useRef<number | null>(null);
-    const snappedShapeRef = useRef<'line' | 'circle' | 'rect' | 'triangle' | 'arrow' | 'heart' | null>(null);
     const tempEraserTipRef = useRef(false);
-    const lastMoveAnchorRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
     const [showRuler, setShowRuler] = useState(false);
     const [rulerState, setRulerState] = useState({ x: 0, y: 0, angle: 0 });
     const rulerDragRef = useRef<{ active: boolean; mode: 'move' | 'rotate'; startX: number; startY: number; initX: number; initY: number; initAngle: number }>({
@@ -891,19 +888,15 @@ export default function DigitalPrescription({
                 ctx.setLineDash([]);
                 ctx.lineDashOffset = 0;
             } else if (toolMode === 'pen' || toolMode === 'highlighter' || toolMode === 'line' || toolMode === 'circle' || toolMode === 'rect') {
-                const snapped = snappedShapeRef.current;
                 renderPath(ctx, {
                     points: currentPathRef.current,
                     color: penColor,
                     size: penSize * 0.25,
                     isEraser: false,
                     isHighlighter: toolMode === 'highlighter',
-                    isLine: toolMode === 'line' || snapped === 'line',
-                    isCircle: toolMode === 'circle' || snapped === 'circle',
-                    isRect: toolMode === 'rect' || snapped === 'rect',
-                    isTriangle: snapped === 'triangle',
-                    isArrow: snapped === 'arrow',
-                    isHeart: snapped === 'heart',
+                    isLine: toolMode === 'line',
+                    isCircle: toolMode === 'circle',
+                    isRect: toolMode === 'rect',
                     brush: activeBrush,
                     opacity: penOpacity,
                 }, canvas.width, canvas.height);
@@ -1240,10 +1233,7 @@ export default function DigitalPrescription({
 
         isDrawingRef.current = true;
         if (hoverCursorRef.current) hoverCursorRef.current.style.display = 'none';
-        snappedShapeRef.current = null;
         tempEraserTipRef.current = e.pointerType === 'pen' && ((e.buttons & 32) !== 0 || e.button === 5);
-        lastMoveAnchorRef.current = pos;
-        if (holdSnapTimerRef.current) window.clearTimeout(holdSnapTimerRef.current);
 
         if (toolMode === 'eraser' || tempEraserTipRef.current) {
             currentPagePathsRef.current = [...(pages[currentPageIndex] || [])];
@@ -1329,16 +1319,7 @@ export default function DigitalPrescription({
         if (!isDrawingRef.current) return;
         if (e.pointerId !== activePointerIdRef.current) return;
 
-        // Proximity-only toolbar auto-fade (zero React re-renders, zero flicker)
-        if (toolbarRef.current) {
-            const tbRect = toolbarRef.current.getBoundingClientRect();
-            const nearToolbar =
-                e.clientX >= tbRect.left - 40 &&
-                e.clientX <= tbRect.right + 40 &&
-                e.clientY >= tbRect.top - 40 &&
-                e.clientY <= tbRect.bottom + 65;
-            toolbarRef.current.style.opacity = nearToolbar ? '0.25' : '1';
-        }
+        // Keep toolbar GPU-stable while writing (changing opacity over a 60fps blurred canvas causes flickering on iPad)
 
         if (toolMode === 'eraser' || tempEraserTipRef.current) {
             const coalescedEvents = (e.nativeEvent as any).getCoalescedEvents
@@ -1370,19 +1351,6 @@ export default function DigitalPrescription({
             return;
         }
 
-        // If already snapped via Hold-to-Snap QuickShape:
-        // Open shapes (line/arrow) let user adjust endpoint; closed shapes (circle/rect/triangle/heart) preserve their snapped geometry
-        if (snappedShapeRef.current && (toolMode === 'pen' || toolMode === 'highlighter')) {
-            if (snappedShapeRef.current === 'line' || snappedShapeRef.current === 'arrow') {
-                const cPos = getCanvasPos(e.clientX, e.clientY);
-                if (currentPathRef.current.length >= 1) {
-                    currentPathRef.current = [currentPathRef.current[0], { ...cPos, pressure: 0.5 }];
-                    isDirtyRef.current = true;
-                }
-            }
-            return;
-        }
-
         // Process all coalesced (high-frequency) events for smooth strokes
         const coalescedEvents = (e.nativeEvent as any).getCoalescedEvents
             ? (e.nativeEvent as any).getCoalescedEvents()
@@ -1403,33 +1371,6 @@ export default function DigitalPrescription({
                 stabilisation,
             });
             currentPathRef.current.push(accepted);
-        }
-
-        // Smart QuickShape (Hold-to-Snap): holding still for 420ms snaps to Line / Circle / Rect / Triangle / Arrow
-        if (toolMode === 'pen' || toolMode === 'highlighter') {
-            const latest = currentPathRef.current[currentPathRef.current.length - 1];
-            if (latest) {
-                const movedDist = Math.hypot(
-                    latest.x - lastMoveAnchorRef.current.x,
-                    latest.y - lastMoveAnchorRef.current.y
-                );
-                if (movedDist > 0.008 || holdSnapTimerRef.current === null) {
-                    lastMoveAnchorRef.current = { x: latest.x, y: latest.y };
-                    if (holdSnapTimerRef.current) window.clearTimeout(holdSnapTimerRef.current);
-                    holdSnapTimerRef.current = window.setTimeout(() => {
-                        holdSnapTimerRef.current = null;
-                        if (!isDrawingRef.current || currentPathRef.current.length < 6) return;
-                        const c = canvasRef.current;
-                        const aspect = c && c.width > 0 ? c.height / c.width : 1.65;
-                        const shape = recognizeQuickShape(currentPathRef.current, aspect);
-                        if (shape) {
-                            currentPathRef.current = shape.points;
-                            snappedShapeRef.current = shape.kind;
-                            isDirtyRef.current = true;
-                        }
-                    }, 420);
-                }
-            }
         }
         isDirtyRef.current = true;
     };
@@ -1503,12 +1444,6 @@ export default function DigitalPrescription({
         isDrawingRef.current = false;
         activePointerIdRef.current = null;
         if (toolbarRef.current) toolbarRef.current.style.opacity = '1';
-        if (holdSnapTimerRef.current) {
-            window.clearTimeout(holdSnapTimerRef.current);
-            holdSnapTimerRef.current = null;
-        }
-        const snappedShape = snappedShapeRef.current;
-        snappedShapeRef.current = null;
         const usedEraserTip = tempEraserTipRef.current;
         tempEraserTipRef.current = false;
 
@@ -1549,7 +1484,7 @@ export default function DigitalPrescription({
                 }
             } else if (toolMode === 'pen' || toolMode === 'highlighter' || toolMode === 'line' || toolMode === 'circle' || toolMode === 'rect') {
                 // Scribble-to-Erase (Apple Notes scratch-to-delete): rapid zigzag erases touched strokes
-                if (!snappedShape && (toolMode === 'pen' || toolMode === 'highlighter') && isScribbleEraseGesture(currentPathRef.current)) {
+                if ((toolMode === 'pen' || toolMode === 'highlighter') && isScribbleEraseGesture(currentPathRef.current)) {
                     currentPagePathsRef.current = [...(pages[currentPageIndex] || [])];
                     eraserModifiedRef.current = false;
                     const segs: Array<{ from: PathPoint; to: PathPoint }> = [];
@@ -1577,16 +1512,13 @@ export default function DigitalPrescription({
                     size: penSize * 0.25,
                     isEraser: false,
                     isHighlighter: toolMode === 'highlighter',
-                    isLine: toolMode === 'line' || snappedShape === 'line',
-                    isCircle: toolMode === 'circle' || snappedShape === 'circle',
-                    isRect: toolMode === 'rect' || snappedShape === 'rect',
-                    isTriangle: snappedShape === 'triangle',
-                    isArrow: snappedShape === 'arrow',
-                    isHeart: snappedShape === 'heart',
+                    isLine: toolMode === 'line',
+                    isCircle: toolMode === 'circle',
+                    isRect: toolMode === 'rect',
                     brush: activeBrush,
                     opacity: penOpacity,
                 };
-                setRecentColors((prev) => [penColor, ...prev.filter((c) => c !== penColor)].slice(0, 6));
+                setRecentColors((prev) => (prev[0] === penColor ? prev : [penColor, ...prev.filter((c) => c !== penColor)].slice(0, 6)));
                 const updatedPages = [...pages];
                 updatedPages[currentPageIndex] = [...(updatedPages[currentPageIndex] || []), newPath];
 
@@ -1920,11 +1852,6 @@ export default function DigitalPrescription({
         isDrawingRef.current = false;
         activePointerIdRef.current = null;
         if (toolbarRef.current) toolbarRef.current.style.opacity = '1';
-        if (holdSnapTimerRef.current) {
-            window.clearTimeout(holdSnapTimerRef.current);
-            holdSnapTimerRef.current = null;
-        }
-        snappedShapeRef.current = null;
         tempEraserTipRef.current = false;
         lastEraserPosRef.current = null;
         currentPathRef.current = [];
@@ -2127,13 +2054,15 @@ export default function DigitalPrescription({
                     </div>
                 </div>
             )}
-            {/* ── Floating Draggable Canvas Toolbar (Liquid Glass + Velocity Tilt + Dynamic Tablet Fit) ── */}
+            {/* ── Floating Draggable Canvas Toolbar (GPU-Stable Liquid Glass + Velocity Tilt + Dynamic Tablet Fit) ── */}
             <div 
                 ref={toolbarRef}
-                className="hidden md:flex fixed w-max max-w-[calc(100vw-1rem)] flex-wrap lg:flex-nowrap justify-center bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 border border-white/80 dark:border-white/20 px-2 py-1.5 lg:px-3 lg:py-2 rounded-3xl lg:rounded-full items-center gap-y-1 shadow-[0_14px_40px_-8px_rgba(15,23,42,0.22),inset_0_1.5px_1px_rgba(255,255,255,0.95)] z-50 select-none touch-none"
+                className="hidden md:flex fixed w-max max-w-[calc(100vw-1rem)] flex-wrap lg:flex-nowrap justify-center bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-white/80 dark:border-white/20 px-2 py-1.5 lg:px-3 lg:py-2 rounded-3xl lg:rounded-full items-center gap-y-1 shadow-[0_14px_40px_-8px_rgba(15,23,42,0.22),inset_0_1.5px_1px_rgba(255,255,255,0.95)] z-50 select-none touch-none"
                 style={{
                     transform: `translate3d(calc(-50% + ${toolbarPos.x}px), ${toolbarPos.y}px, 0) rotate(${toolbarTilt.toFixed(2)}deg)`,
-                    transition: isDraggingToolbarRef.current ? 'opacity 180ms ease' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
+                    transition: isDraggingToolbarRef.current ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    willChange: 'transform',
+                    isolation: 'isolate',
                     left: '50%',
                     top: '0px',
                 }}

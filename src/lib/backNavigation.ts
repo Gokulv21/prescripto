@@ -47,7 +47,7 @@ function ensureListener() {
  * or if an ignore-pop is currently in flight, so route-level popstate handlers don't jump away.
  */
 export function wasHandledByModalBack(): boolean {
-  return ignoreNextPopCount > 0 || modalStack.length > 0 || (Date.now() - lastModalPopTimestamp < 150);
+  return ignoreNextPopCount > 0 || modalStack.length > 0 || (Date.now() - lastModalPopTimestamp < 500);
 }
 
 /**

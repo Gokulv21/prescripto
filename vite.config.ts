@@ -18,13 +18,13 @@ export default defineConfig(({ mode }) => ({
     // mode === 'development' &&
     // componentTagger(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       injectRegister: 'auto',
       strategies: 'generateSW',
       includeAssets: ['favicon.ico', 'prescriptionLogo.png', 'logo.png', 'badge-icon.png', 'push-sw.js'],
       workbox: {
-        skipWaiting: true,
-        clientsClaim: true,
+        skipWaiting: false,
+        clientsClaim: false,
         cleanupOutdatedCaches: true,
         importScripts: ['push-sw.js'],
         maximumFileSizeToCacheInBytes: 5000000,
