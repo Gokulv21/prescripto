@@ -6,6 +6,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Medicine } from '@/types/consultation';
 import { uploadPrescriptionImage } from '@/lib/prescriptionStorage';
+import {
+  saveDraftIDB,
+  loadDraftIDB,
+  deleteDraftIDB,
+  pruneExpiredDraftsIDB,
+  DRAFT_TTL_MS,
+} from '@/lib/draftStorage';
 
 export type SyncStatus = 'synced' | 'syncing' | 'offline_saved' | 'error';
 
@@ -33,6 +40,10 @@ export function useConsultation(clinic: any) {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
   
   const lastLoadedVisitId = useRef<string | null>(null);
+  const hydratedVisitIdRef = useRef<string | null>(null);
+  const hadDraftRef = useRef<boolean>(false);
+  const visitLoadTokenRef = useRef(0);
+  const latestDraftPayloadRef = useRef<{ visitId: string; data: any } | null>(null);
 
   // Fetch my profile info
   const { data: myProfile } = useQuery({
@@ -70,7 +81,7 @@ export function useConsultation(clinic: any) {
       return (data || []).filter(v => v.patients);
     },
     enabled: !!clinic?.id,
-    staleTime: 5000,
+    staleTime: 15000,
     refetchOnWindowFocus: true,
   });
 
@@ -116,9 +127,34 @@ export function useConsultation(clinic: any) {
     }
   }, [clinic?.id, fetchProtocols, fetchDiagnosisHistory]);
 
-  // Immediate Local Draft Backup Helper (guarantees the very last stroke is never lost!)
+  // Prune expired IndexedDB drafts lazily once on mount
+  useEffect(() => {
+    void pruneExpiredDraftsIDB(DRAFT_TTL_MS);
+  }, []);
+
+  // Clear a visit's local + cached draft (called when user clears the prescription)
+  const clearLocalDraft = useCallback((visitId: string) => {
+    void deleteDraftIDB(`draft_${visitId}`);
+    try {
+      localStorage.removeItem(`draft_${visitId}`);
+      localStorage.removeItem(`draft_meta_${visitId}`);
+      if (localStorage.getItem('active_consultation_id') === visitId) {
+        localStorage.removeItem('active_consultation_id');
+      }
+    } catch {}
+    if (latestDraftPayloadRef.current?.visitId === visitId) {
+      latestDraftPayloadRef.current = null;
+    }
+    queryClient.setQueryData(['visitQueue', clinic?.id, user?.id, profile?.id || myProfile?.id], (oldQueue: any[] | undefined) => {
+      if (!Array.isArray(oldQueue)) return oldQueue;
+      return oldQueue.map((v) => (v.id === visitId ? { ...v, draft_data: null } : v));
+    });
+  }, [clinic?.id, user?.id, profile?.id, myProfile?.id, queryClient]);
+
+  // Immediate Local Draft Backup Helper (IndexedDB primary + tiny text-only localStorage fallback)
+  // Guarantees the very last stroke is never lost even when drafts exceed 5MB localStorage quota!
   const persistLocalDraft = useCallback((visitId: string) => {
-    if (!visitId || visitId !== lastLoadedVisitId.current) return null;
+    if (!visitId || visitId !== lastLoadedVisitId.current || hydratedVisitIdRef.current !== visitId) return null;
 
     const draftData = {
       diagnosis: diagnosis.trim().toUpperCase(),
@@ -135,22 +171,74 @@ export function useConsultation(clinic: any) {
     };
 
     const hasPaths = Array.isArray(prescriptionPaths) && prescriptionPaths.some(pg => Array.isArray(pg) && pg.length > 0);
-    const hasContent = diagnosis || (diagnoses && diagnoses.length > 0) || clinicalNotes || medicines.some(m => m.name) || advice || prescriptionImage || hasPaths;
-    if (!hasContent) return null;
+    const hasContent = Boolean(
+      diagnosis.trim() ||
+      (diagnoses && diagnoses.length > 0) ||
+      clinicalNotes.trim() ||
+      medicines.some(m => m.name.trim()) ||
+      advice.trim() ||
+      prescriptionImage ||
+      hasPaths
+    );
+    if (!hasContent) {
+      // User cleared the entire prescription: wipe any previously stored draft so it never resurrects!
+      if (hadDraftRef.current) {
+        clearLocalDraft(visitId);
+        setIsDraftRestored(false);
+      }
+      return null;
+    }
 
+    hadDraftRef.current = true;
+    latestDraftPayloadRef.current = { visitId, data: draftData };
+
+    // 1. Primary durable store: IndexedDB (handles large base64 images & thousands of vector points safely)
+    void saveDraftIDB(`draft_${visitId}`, draftData);
+
+    // 2. Tiny lightweight metadata backup in localStorage (no heavy paths/images so quota never overflows)
     try {
-      localStorage.setItem(`draft_${visitId}`, JSON.stringify(draftData));
+      const metaBackup = {
+        diagnosis: draftData.diagnosis,
+        diagnoses: draftData.diagnoses,
+        clinicalNotes: draftData.clinicalNotes,
+        medicines: draftData.medicines,
+        advice: draftData.advice,
+        isWritingMode: draftData.isWritingMode,
+        lastInputWay: draftData.lastInputWay,
+        userId: draftData.userId,
+        timestamp: draftData.timestamp,
+      };
+      localStorage.setItem(`draft_meta_${visitId}`, JSON.stringify(metaBackup));
       localStorage.setItem('active_consultation_id', visitId);
+      // Remove legacy oversized key if present to reclaim 5MB quota
+      localStorage.removeItem(`draft_${visitId}`);
     } catch {
-      // Ignore storage quota errors silently
+      // IndexedDB still safely holds the full draft
     }
     return draftData;
-  }, [diagnosis, diagnoses, clinicalNotes, medicines, advice, prescriptionImage, prescriptionPaths, isWritingMode, lastInputWay, user?.id]);
+  }, [diagnosis, diagnoses, clinicalNotes, medicines, advice, prescriptionImage, prescriptionPaths, isWritingMode, lastInputWay, user?.id, clearLocalDraft]);
 
   // Draft Saving Helper
   const saveCurrentToDraft = useCallback(async (visitId: string) => {
+    if (!visitId || hydratedVisitIdRef.current !== visitId) return;
     const draftData = persistLocalDraft(visitId);
-    if (!draftData) return;
+    if (!draftData) {
+      // If user previously had a draft and cleared it, also clear cloud draft_data
+      if (hadDraftRef.current) {
+        hadDraftRef.current = false;
+        clearLocalDraft(visitId);
+        setIsDraftRestored(false);
+        if (navigator.onLine) {
+          try {
+            await supabase.from('visits').update({ draft_data: null }).eq('id', visitId);
+            setSyncStatus('synced');
+          } catch (err) {
+            console.error("Cloud draft clear failed", err);
+          }
+        }
+      }
+      return;
+    }
 
     // Sync lightweight text metadata to Cloud (excluding heavy base64 images and paths)
     if (navigator.onLine) {
@@ -175,7 +263,7 @@ export function useConsultation(clinic: any) {
     } else {
       setSyncStatus('offline_saved');
     }
-  }, [persistLocalDraft]);
+  }, [persistLocalDraft, clearLocalDraft]);
 
   // Persist local draft IMMEDIATELY on every change (zero debounce) so closing/reloading never drops the last stroke
   useEffect(() => {
@@ -194,16 +282,47 @@ export function useConsultation(clinic: any) {
     }
   }, [selectedVisit?.id, diagnosis, diagnoses, clinicalNotes, medicines, advice, prescriptionImage, prescriptionPaths, isWritingMode, lastInputWay, saveCurrentToDraft]);
 
-  // App / tab closed backup
+  // App / tab closed / iPadOS backgrounded backup (visibilitychange + pagehide + beforeunload + unmount)
   useEffect(() => {
-    const handleBeforeUnload = () => {
+    const flushLatest = () => {
+      const payload = latestDraftPayloadRef.current;
+      if (payload?.visitId && payload.visitId === lastLoadedVisitId.current) {
+        void saveDraftIDB(`draft_${payload.visitId}`, { ...payload.data, timestamp: Date.now() });
+      }
       if (selectedVisit?.id) {
-        saveCurrentToDraft(selectedVisit.id);
+        persistLocalDraft(selectedVisit.id);
       }
     };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [selectedVisit?.id, saveCurrentToDraft]);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushLatest();
+      }
+    };
+    window.addEventListener('beforeunload', flushLatest);
+    window.addEventListener('pagehide', flushLatest);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      flushLatest();
+      window.removeEventListener('beforeunload', flushLatest);
+      window.removeEventListener('pagehide', flushLatest);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [selectedVisit?.id, persistLocalDraft]);
+
+  const validateDraft = (parsed: any, visitId: string) => {
+    if (!parsed || typeof parsed !== 'object') return null;
+    const isExpired = !parsed.timestamp || (Date.now() - parsed.timestamp > DRAFT_TTL_MS);
+    const isDifferentUser = Boolean(parsed.userId && user?.id && parsed.userId !== user.id);
+    if (isExpired || isDifferentUser) {
+      void deleteDraftIDB(`draft_${visitId}`);
+      try {
+        localStorage.removeItem(`draft_${visitId}`);
+        localStorage.removeItem(`draft_meta_${visitId}`);
+      } catch {}
+      return null;
+    }
+    return parsed;
+  };
 
   // Select patient & load draft
   const selectVisit = async (visit: any, checkForDrafts = true) => {
@@ -211,6 +330,10 @@ export function useConsultation(clinic: any) {
       await saveCurrentToDraft(lastLoadedVisitId.current);
     }
 
+    const loadToken = ++visitLoadTokenRef.current;
+    hydratedVisitIdRef.current = null;
+    hadDraftRef.current = false;
+    latestDraftPayloadRef.current = null;
     setSelectedVisit(visit);
     setPatient(visit.patients);
     lastLoadedVisitId.current = visit.id;
@@ -219,43 +342,74 @@ export function useConsultation(clinic: any) {
       supabase.from('patients').update({ last_opened_at: new Date().toISOString() }).eq('id', visit.patients.id).then();
     }
 
-    // Load History
-    const { data: historyRes } = await supabase
+    // Load History asynchronously WITHOUT blocking draft restoration or overwriting newer selections
+    supabase
       .from('visits')
       .select('*, prescriptions(*)')
       .eq('patient_id', visit.patient_id)
       .neq('id', visit.id)
       .order('created_at', { ascending: false })
-      .limit(10);
-    setHistory(historyRes || []);
-
-    // Load draft (with 24h TTL expiry & user ownership check)
-    let restoredDraft = null;
-    const savedDraft = localStorage.getItem(`draft_${visit.id}`);
-    let localDraft: any = null;
-    if (savedDraft) {
-      try {
-        const parsed = JSON.parse(savedDraft);
-        const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
-        const isExpired = !parsed?.timestamp || (Date.now() - parsed.timestamp > DRAFT_TTL_MS);
-        const isDifferentUser = Boolean(parsed?.userId && user?.id && parsed.userId !== user.id);
-        if (isExpired || isDifferentUser) {
-          localStorage.removeItem(`draft_${visit.id}`);
-        } else {
-          localDraft = parsed;
+      .limit(10)
+      .then(({ data: historyRes }) => {
+        if (visitLoadTokenRef.current === loadToken) {
+          setHistory(historyRes || []);
         }
-      } catch {
-        localStorage.removeItem(`draft_${visit.id}`);
+      });
+
+    // Load draft immediately: IndexedDB (full drawings) -> legacy localStorage -> lightweight meta backup
+    let localDraft: any = null;
+    if (checkForDrafts) {
+      const idbDraft = await loadDraftIDB(`draft_${visit.id}`);
+      if (visitLoadTokenRef.current !== loadToken) return;
+      localDraft = validateDraft(idbDraft, visit.id);
+
+      if (!localDraft) {
+        try {
+          const legacyRaw = localStorage.getItem(`draft_${visit.id}`);
+          if (legacyRaw) {
+            localDraft = validateDraft(JSON.parse(legacyRaw), visit.id);
+          }
+        } catch {
+          localStorage.removeItem(`draft_${visit.id}`);
+        }
+      }
+
+      if (!localDraft) {
+        try {
+          const metaRaw = localStorage.getItem(`draft_meta_${visit.id}`);
+          if (metaRaw) {
+            localDraft = validateDraft(JSON.parse(metaRaw), visit.id);
+          }
+        } catch {
+          localStorage.removeItem(`draft_meta_${visit.id}`);
+        }
       }
     }
 
-    if (visit.draft_data) {
-      // Merge cloud draft text with local draft drawings
-      restoredDraft = {
-        ...visit.draft_data,
-        prescriptionImage: localDraft?.prescriptionImage || visit.draft_data.prescriptionImage || null,
-        prescriptionPaths: localDraft?.prescriptionPaths || visit.draft_data.prescriptionPaths || []
-      };
+    let restoredDraft: any = null;
+    if (visit.draft_data && localDraft) {
+      // Prefer the newest draft between local & cloud, always preserving local drawings
+      const cloudNewer = (visit.draft_data.timestamp || 0) > (localDraft.timestamp || 0);
+      restoredDraft = cloudNewer
+        ? {
+            ...visit.draft_data,
+            prescriptionImage: localDraft.prescriptionImage || visit.draft_data.prescriptionImage || null,
+            prescriptionPaths:
+              (Array.isArray(localDraft.prescriptionPaths) && localDraft.prescriptionPaths.length > 0)
+                ? localDraft.prescriptionPaths
+                : (visit.draft_data.prescriptionPaths || []),
+          }
+        : {
+            ...visit.draft_data,
+            ...localDraft,
+            prescriptionImage: localDraft.prescriptionImage || visit.draft_data.prescriptionImage || null,
+            prescriptionPaths:
+              (Array.isArray(localDraft.prescriptionPaths) && localDraft.prescriptionPaths.length > 0)
+                ? localDraft.prescriptionPaths
+                : (visit.draft_data.prescriptionPaths || []),
+          };
+    } else if (visit.draft_data) {
+      restoredDraft = visit.draft_data;
     } else if (localDraft) {
       restoredDraft = localDraft;
     }
@@ -272,11 +426,17 @@ export function useConsultation(clinic: any) {
       setClinicalNotes(restoredDraft.clinicalNotes || '');
       setMedicines(restoredDraft.medicines || [{ type: 'Tab.', name: '', dosage: '', frequency: '', duration: '' }]);
       setAdvice(restoredDraft.advice || '');
-      setPrescriptionImage(restoredDraft.prescriptionImage);
+      setPrescriptionImage(restoredDraft.prescriptionImage || null);
       setPrescriptionPaths(restoredDraft.prescriptionPaths || []);
       setIsWritingMode(restoredDraft.isWritingMode ?? false);
       setLastInputWay(restoredDraft.lastInputWay || (restoredDraft.isWritingMode ? 'writing' : 'typing'));
       setIsDraftRestored(true);
+      hadDraftRef.current = true;
+      setTimeout(() => {
+        if (visitLoadTokenRef.current === loadToken) {
+          hydratedVisitIdRef.current = visit.id;
+        }
+      }, 0);
       toast.info(`Restored draft for ${visit.patients?.name || 'patient'}`, { duration: 3000 });
       return;
     }
@@ -321,6 +481,12 @@ export function useConsultation(clinic: any) {
       setLastInputWay('typing');
     }
 
+    setTimeout(() => {
+      if (visitLoadTokenRef.current === loadToken) {
+        hydratedVisitIdRef.current = visit.id;
+      }
+    }, 0);
+
     // Optimistic status update Waiting -> Consultation
     if (visit.status === 'waiting') {
       const previousQueue = queryClient.getQueryData<any[]>(['visitQueue', clinic?.id, user?.id, profile?.id || myProfile?.id]);
@@ -339,6 +505,24 @@ export function useConsultation(clinic: any) {
     }
   };
 
+  // Exit consultation cleanly back to queue list (saves/clears draft, stops auto-reopen on tab switch)
+  const exitConsultation = useCallback(() => {
+    const activeId = lastLoadedVisitId.current;
+    if (activeId && hydratedVisitIdRef.current === activeId) {
+      void saveCurrentToDraft(activeId);
+    }
+    try {
+      localStorage.removeItem('active_consultation_id');
+    } catch {}
+    lastLoadedVisitId.current = null;
+    hydratedVisitIdRef.current = null;
+    hadDraftRef.current = false;
+    latestDraftPayloadRef.current = null;
+    setIsDraftRestored(false);
+    setSelectedVisit(null);
+    setPatient(null);
+  }, [saveCurrentToDraft]);
+
   // Auto-restore in-progress consultation draft if tab recovered after an unexpected reload
   const hasAttemptedAutoRestore = useRef(false);
   useEffect(() => {
@@ -347,8 +531,6 @@ export function useConsultation(clinic: any) {
     try {
       const activeId = localStorage.getItem('active_consultation_id');
       if (!activeId) return;
-      const savedDraft = localStorage.getItem(`draft_${activeId}`);
-      if (!savedDraft) return;
       const matchingVisit = queue.find((v: any) => v.id === activeId);
       if (matchingVisit) {
         selectVisit(matchingVisit, true);
@@ -561,8 +743,11 @@ export function useConsultation(clinic: any) {
         throw visitError;
       }
 
+      void deleteDraftIDB(`draft_${selectedVisit.id}`);
       localStorage.removeItem(`draft_${selectedVisit.id}`);
+      localStorage.removeItem(`draft_meta_${selectedVisit.id}`);
       localStorage.removeItem('active_consultation_id');
+      latestDraftPayloadRef.current = null;
 
       toast.success('Prescription saved & sent to Checkout Desk');
       
@@ -611,9 +796,12 @@ export function useConsultation(clinic: any) {
       }
 
       toast.success('Patient visit removed');
+      void deleteDraftIDB(`draft_${visitToDelete.id}`);
       localStorage.removeItem(`draft_${visitToDelete.id}`);
+      localStorage.removeItem(`draft_meta_${visitToDelete.id}`);
       if (selectedVisit?.id === visitToDelete.id) {
         localStorage.removeItem('active_consultation_id');
+        latestDraftPayloadRef.current = null;
         setSelectedVisit(null);
         setPatient(null);
         setHistory([]);
@@ -641,6 +829,7 @@ export function useConsultation(clinic: any) {
     selectedVisit,
     setSelectedVisit,
     selectVisit,
+    exitConsultation,
     patient,
     setPatient,
     history,

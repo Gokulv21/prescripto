@@ -60,7 +60,7 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
         if (isChunkErr && typeof window !== 'undefined') {
           try {
             const lastRetry = parseInt(sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0', 10);
-            if (!lastRetry || Date.now() - lastRetry > 10000) {
+            if (!lastRetry || Date.now() - lastRetry > 60000) {
               sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
               void clearStalePwaCacheAndReload();
               return new Promise<{ default: T }>(() => {});

@@ -59,6 +59,7 @@ export default function DoctorConsultation() {
     selectedVisit,
     setSelectedVisit,
     selectVisit,
+    exitConsultation,
     patient,
     setPatient,
     history,
@@ -421,7 +422,7 @@ Wishing you a quick recovery!
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setSelectedVisit(null)}
+            onClick={exitConsultation}
             className="w-12 h-12 rounded-2xl text-muted-foreground hover:text-red-500 hover:bg-red-50"
             title="Exit Consultation"
           >
@@ -565,7 +566,7 @@ Wishing you a quick recovery!
                     <Button 
                       variant="ghost" 
                       size="icon" 
-                      onClick={() => setSelectedVisit(null)} 
+                      onClick={exitConsultation} 
                       className="h-9 w-9 sm:h-10 sm:w-10 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90 shrink-0"
                       title="Back to Queue"
                     >
@@ -738,7 +739,12 @@ Wishing you a quick recovery!
           onSave={handlePrescriptionSave}
           onPathsChange={(pages) => {
             setPrescriptionPaths(pages);
-            setLastInputWay('writing');
+            const hasAnyStroke = Array.isArray(pages) && pages.some((pg) => Array.isArray(pg) && pg.length > 0);
+            if (!hasAnyStroke) {
+              setPrescriptionImage(null);
+            } else {
+              setLastInputWay('writing');
+            }
           }}
           onClose={() => setShowDigitalRx(false)}
           doctorId={user?.id}

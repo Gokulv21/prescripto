@@ -16,6 +16,7 @@ import ReleaseVideoModal, { RELEASE_VIDEO_STORAGE_KEY } from './ReleaseVideoModa
 import { useModalBackHandler, wasHandledByModalBack } from '@/lib/backNavigation';
 import { isProFeatureUnlocked } from '@/lib/subscriptionService';
 import { RubberBandContainer } from './RubberBandScroll';
+import { ErrorBoundary } from './ErrorBoundary';
 
 interface NavItem {
   label: string;
@@ -531,15 +532,17 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
             </div>
           )}
           <RubberBandContainer scrollContainerRef={scrollRef} enablePullToRefresh={enablePullToRefresh}>
-            <motion.div
-              key={location.pathname}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-              style={{ willChange: 'transform, opacity' }}
-            >
-              {children}
-            </motion.div>
+            <ErrorBoundary key={location.pathname} inline>
+              <motion.div
+                key={location.pathname}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                style={{ willChange: 'transform, opacity' }}
+              >
+                {children}
+              </motion.div>
+            </ErrorBoundary>
           </RubberBandContainer>
         </div>
         </div>

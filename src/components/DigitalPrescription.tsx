@@ -10,6 +10,7 @@ import {
 import { computePointMetrics, type PressureCurveMode } from '@/lib/canvas/pressureEngine';
 import { renderStampBrush, buildVectorBrushPath2D, BRUSH_SPECS, type BrushId } from '@/lib/canvas/brushEngine';
 import { isScribbleEraseGesture } from '@/lib/canvas/quickShape';
+import { saveDraftIDB, loadDraftIDB } from '@/lib/draftStorage';
 import PrescriptionTemplate from './PrescriptionTemplate';
 import { getStroke } from 'perfect-freehand';
 import { polygonContains } from 'd3-polygon';
@@ -201,6 +202,20 @@ export default function DigitalPrescription({
     const toolbarTiltTimerRef = useRef<number | null>(null);
     const dashOffsetRef = useRef(0);
 
+    const syncLayoutRefs = useRef<{
+        fitCanvas: () => void;
+        redrawStatic: (p: DrawnPath[]) => void;
+        redrawPage: () => void;
+        pages: DrawnPath[][];
+        pageIndex: number;
+    }>({
+        fitCanvas: () => {},
+        redrawStatic: () => {},
+        redrawPage: () => {},
+        pages: [[]],
+        pageIndex: 0,
+    });
+
     useEffect(() => {
         const syncLayoutForOrientation = () => {
             const isTabletPortrait = window.innerWidth >= 768 && window.innerWidth <= 1024 && window.innerHeight > window.innerWidth;
@@ -213,9 +228,10 @@ export default function DigitalPrescription({
                     y: Math.min(maxY, prev.y === 135 || prev.y === 20 ? defaultY : prev.y),
                 };
             });
-            fitCanvas();
-            redrawStatic(pages[currentPageIndex] || []);
-            redrawPage();
+            const s = syncLayoutRefs.current;
+            s.fitCanvas();
+            s.redrawStatic(s.pages[s.pageIndex] || []);
+            s.redrawPage();
         };
         syncLayoutForOrientation();
         window.addEventListener('resize', syncLayoutForOrientation);
@@ -342,6 +358,26 @@ export default function DigitalPrescription({
 
     const getStorageKey = (cId: string, dId?: string) => cId ? `prescripto_snippets_${cId}_${dId || 'common'}` : null;
 
+    const persistSnippetsCache = async (key: string | null, items: HandwrittenSnippet[]): Promise<boolean> => {
+        if (!key) return false;
+        // Primary durable store: IndexedDB (no 5MB quota crash)
+        const idbOk = await saveDraftIDB(key, items);
+        let lsOk = false;
+        try {
+            const serialized = JSON.stringify(items);
+            if (serialized.length < 100_000) {
+                localStorage.setItem(key, serialized);
+                lsOk = true;
+            } else {
+                // Keep localStorage clean so consultation metadata & tool prefs never hit QuotaExceededError
+                localStorage.removeItem(key);
+            }
+        } catch {
+            try { localStorage.removeItem(key); } catch {}
+        }
+        return idbOk || lsOk;
+    };
+
     const [savedProtocols, setSavedProtocols] = useState<HandwrittenSnippet[]>(() => {
         if (!effectiveClinicId) return [];
         const key = getStorageKey(effectiveClinicId, effectiveDoctorId);
@@ -376,19 +412,25 @@ export default function DigitalPrescription({
         }
 
         const key = getStorageKey(effectiveClinicId, effectiveDoctorId);
+        let isSubscribed = true;
         if (key) {
             try {
                 const rawCached = JSON.parse(localStorage.getItem(key) || '[]');
                 const validCached = Array.isArray(rawCached)
                     ? rawCached.filter((s: HandwrittenSnippet) => s.clinic_id === effectiveClinicId && (!s.doctor_id || !effectiveDoctorId || s.doctor_id === effectiveDoctorId))
                     : [];
-                setSavedProtocols(validCached);
+                if (validCached.length > 0) setSavedProtocols(validCached);
             } catch {
-                setSavedProtocols([]);
+                // Will hydrate from IndexedDB / cloud below
             }
+            // Hydrate larger snippet caches safely from IndexedDB
+            loadDraftIDB<HandwrittenSnippet[]>(key).then((idbItems) => {
+                if (!isSubscribed || !Array.isArray(idbItems) || idbItems.length === 0) return;
+                const validIdb = idbItems.filter((s: HandwrittenSnippet) => s.clinic_id === effectiveClinicId && (!s.doctor_id || !effectiveDoctorId || s.doctor_id === effectiveDoctorId));
+                if (validIdb.length > 0) setSavedProtocols(validIdb);
+            });
         }
 
-        let isSubscribed = true;
         async function fetchSupabaseSnippets() {
             if (!effectiveClinicId) return;
             try {
@@ -446,13 +488,7 @@ export default function DigitalPrescription({
 
                     const merged = Array.from(combinedMap.values());
                     setSavedProtocols(merged);
-                    if (key) {
-                        try {
-                            localStorage.setItem(key, JSON.stringify(merged));
-                        } catch {
-                            // Ignore localStorage quota limits silently when snippets contain large paths
-                        }
-                    }
+                    persistSnippetsCache(key, merged);
                 }
             } catch (err) {
                 console.warn('Could not sync snippets from cloud:', err);
@@ -523,6 +559,49 @@ export default function DigitalPrescription({
     const [historyStep, setHistoryStep] = useState(0);
     const historyRef = useRef<DrawnPath[][][]>(history);
     const historyStepRef = useRef(0);
+    const latestPagesRef = useRef<DrawnPath[][]>(pages);
+    const onPathsChangeRef = useRef(onPathsChange);
+    const hasPendingFlushRef = useRef(false);
+    const [draftSavedTick, setDraftSavedTick] = useState(0);
+
+    useEffect(() => {
+        latestPagesRef.current = pages;
+    }, [pages]);
+
+    useEffect(() => {
+        onPathsChangeRef.current = onPathsChange;
+    }, [onPathsChange]);
+
+    const emitPathsChange = useCallback((updatedPages: DrawnPath[][]) => {
+        latestPagesRef.current = updatedPages;
+        hasPendingFlushRef.current = true;
+        setDraftSavedTick(Date.now());
+        if (onPathsChangeRef.current) {
+            onPathsChangeRef.current(updatedPages);
+            hasPendingFlushRef.current = false;
+        }
+    }, []);
+
+    // Safety net: flush latest strokes on close OR accidental back-swipe/unmount
+    const safeClose = useCallback(() => {
+        if (hasPendingFlushRef.current && onPathsChangeRef.current) {
+            try {
+                onPathsChangeRef.current(latestPagesRef.current);
+            } catch {}
+            hasPendingFlushRef.current = false;
+        }
+        onClose();
+    }, [onClose]);
+
+    useEffect(() => {
+        return () => {
+            if (hasPendingFlushRef.current && onPathsChangeRef.current) {
+                try {
+                    onPathsChangeRef.current(latestPagesRef.current);
+                } catch {}
+            }
+        };
+    }, []);
 
     const pushHistory = useCallback((updatedPages: DrawnPath[][]) => {
         const sliced = historyRef.current.slice(0, historyStepRef.current + 1);
@@ -559,8 +638,10 @@ export default function DigitalPrescription({
     }, []);
 
     const renderPath = (ctx: CanvasRenderingContext2D, path: DrawnPath, canvasWidth: number, canvasHeight: number) => {
-        const { points, color, size, isEraser, isHighlighter, isLine, isCircle, isRect, isTriangle, isArrow, isHeart, brush, opacity } = path;
-        if (!points || points.length === 0) return;
+        if (!path || !Array.isArray(path.points) || path.points.length === 0) return;
+        const points = path.points.filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y));
+        if (points.length === 0) return;
+        const { color, size, isEraser, isHighlighter, isLine, isCircle, isRect, isTriangle, isArrow, isHeart, brush, opacity } = path;
 
         const effectiveBrush: BrushId = isHighlighter ? 'marker' : brush || 'inkPen';
         const baseAlpha = opacity ?? 1;
@@ -707,8 +788,16 @@ export default function DigitalPrescription({
         if (!sctx) return;
 
         sctx.clearRect(0, 0, sc.width, sc.height);
+        if (!Array.isArray(pathsToRender)) {
+            isDirtyRef.current = true;
+            return;
+        }
         for (let i = 0; i < pathsToRender.length; i++) {
-            renderPath(sctx, pathsToRender[i], sc.width, sc.height);
+            try {
+                renderPath(sctx, pathsToRender[i], sc.width, sc.height);
+            } catch (err) {
+                console.warn('[DigitalPrescription] Skipped malformed stroke at index', i, err);
+            }
         }
         isDirtyRef.current = true;
     }, []);
@@ -1460,7 +1549,7 @@ export default function DigitalPrescription({
                 pushHistory(updatedPages);
 
                 if (onPathsChange) {
-                    onPathsChange(updatedPages);
+                    emitPathsChange(updatedPages);
                 }
                 eraserModifiedRef.current = false;
             }
@@ -1497,7 +1586,7 @@ export default function DigitalPrescription({
                         updatedPages[currentPageIndex] = currentPagePathsRef.current;
                         setPages(updatedPages);
                         pushHistory(updatedPages);
-                        if (onPathsChange) onPathsChange(updatedPages);
+                        emitPathsChange(updatedPages);
                         redrawStatic(currentPagePathsRef.current);
                         eraserModifiedRef.current = false;
                         currentPathRef.current = [];
@@ -1526,9 +1615,7 @@ export default function DigitalPrescription({
                 setPages(updatedPages);
                 pushHistory(updatedPages);
 
-                if (onPathsChange) {
-                    onPathsChange(updatedPages);
-                }
+                emitPathsChange(updatedPages);
             }
         }
 
@@ -1590,15 +1677,44 @@ export default function DigitalPrescription({
             const updated = [newSnippet, ...savedProtocols.filter(p => p.name.toLowerCase() !== name.toLowerCase())];
             setSavedProtocols(updated);
             const key = getStorageKey(effectiveClinicId, effectiveDoctorId);
-            if (key) {
+            const savedLocally = await persistSnippetsCache(key, updated);
+
+            // Cloud sync to Supabase table handwritten_protocols strictly with clinic_id
+            let savedCloud = false;
+            if (effectiveClinicId) {
                 try {
-                    localStorage.setItem(key, JSON.stringify(updated));
-                } catch (e) {
-                    console.warn('LocalStorage quota exceeded', e);
+                    const { data, error } = await supabase.from('handwritten_protocols').insert({
+                        name: newSnippet.name,
+                        clinic_id: effectiveClinicId,
+                        doctor_id: effectiveDoctorId || null,
+                        raw_paths: newSnippet.paths
+                    }).select().maybeSingle();
+
+                    if (!error && data?.id) {
+                        savedCloud = true;
+                        newSnippet.id = data.id;
+                        const withId = updated.map(p => p.name === name ? { ...p, id: data.id } : p);
+                        setSavedProtocols(withId);
+                        await persistSnippetsCache(key, withId);
+                    } else if (error) {
+                        console.warn('Snippet cloud insert error:', error);
+                    }
+                } catch (cloudErr) {
+                    console.warn('Snippet cloud sync error:', cloudErr);
                 }
             }
 
-            toast.success(`Snippet "${name}" saved!`);
+            if (savedLocally && savedCloud) {
+                toast.success(`Snippet "${name}" saved!`);
+            } else if (savedLocally) {
+                toast.warning(`Snippet "${name}" saved locally, but cloud sync failed.`);
+            } else if (savedCloud) {
+                toast.success(`Snippet "${name}" saved to cloud.`);
+            } else {
+                toast.error(`Could not save snippet "${name}". Please try again.`);
+                return;
+            }
+
             setIsSaveSnippetModalOpen(false);
             setSnippetNameInput('');
 
@@ -1606,30 +1722,9 @@ export default function DigitalPrescription({
                 setToolMode('pen');
                 setSelectedPathIndices([]);
             }
-
-            // Cloud sync to Supabase table handwritten_protocols strictly with clinic_id
-            if (effectiveClinicId) {
-                const { data, error } = await supabase.from('handwritten_protocols').insert({
-                    name: newSnippet.name,
-                    clinic_id: effectiveClinicId,
-                    doctor_id: effectiveDoctorId || null,
-                    raw_paths: newSnippet.paths
-                }).select().maybeSingle();
-
-                if (!error && data?.id) {
-                    newSnippet.id = data.id;
-                    const withId = updated.map(p => p.name === name ? { ...p, id: data.id } : p);
-                    setSavedProtocols(withId);
-                    if (key) {
-                        try {
-                            localStorage.setItem(key, JSON.stringify(withId));
-                        } catch {}
-                    }
-                }
-            }
-        } catch (err) {
+        } catch (err: any) {
             console.error('Error saving snippet:', err);
-            toast.error('Could not save to cloud, but saved locally on this device.');
+            toast.error(`Could not save snippet: ${err?.message || 'Unexpected error'}`);
         } finally {
             setIsSavingSnippet(false);
         }
@@ -1639,11 +1734,7 @@ export default function DigitalPrescription({
         const updated = savedProtocols.filter((_, idx) => idx !== index);
         setSavedProtocols(updated);
         const key = getStorageKey(effectiveClinicId, effectiveDoctorId);
-        if (key) {
-            try {
-                localStorage.setItem(key, JSON.stringify(updated));
-            } catch {}
-        }
+        persistSnippetsCache(key, updated);
 
         toast.success(`Snippet "${snippet.name}" deleted`);
 
@@ -1871,7 +1962,7 @@ export default function DigitalPrescription({
             setPages(snapshot);
             redrawStatic(snapshot[currentPageIndex] || []);
             isDirtyRef.current = true;
-            if (onPathsChange) onPathsChange(snapshot);
+            emitPathsChange(snapshot);
         }
     };
 
@@ -1884,7 +1975,7 @@ export default function DigitalPrescription({
             setPages(snapshot);
             redrawStatic(snapshot[currentPageIndex] || []);
             isDirtyRef.current = true;
-            if (onPathsChange) onPathsChange(snapshot);
+            emitPathsChange(snapshot);
         }
     };
 
@@ -1893,7 +1984,7 @@ export default function DigitalPrescription({
         updated[currentPageIndex] = [];
         setPages(updated);
         pushHistory(updated);
-        if (onPathsChange) onPathsChange(updated);
+        emitPathsChange(updated);
 
         requestAnimationFrame(() => {
             redrawStatic([]);
@@ -1912,24 +2003,46 @@ export default function DigitalPrescription({
         const newPages = pages.filter((_, i) => i !== currentPageIndex);
         setPages(newPages);
         setCurrentPageIndex(Math.max(0, currentPageIndex - 1));
+        emitPathsChange(newPages);
     };
+
+    // Keep orientation/resize listener synced to latest pages & canvas helpers (no stale closure wipe!)
+    useEffect(() => {
+        syncLayoutRefs.current = {
+            fitCanvas,
+            redrawStatic,
+            redrawPage,
+            pages,
+            pageIndex: currentPageIndex,
+        };
+    }, [fitCanvas, redrawStatic, redrawPage, pages, currentPageIndex]);
 
     const handleSave = async () => {
         const canvas = canvasRef.current;
         if (!canvas) return;
+        const activePages = Array.isArray(latestPagesRef.current) ? latestPagesRef.current : pages;
 
-        // Render each page to image
-        const images: string[] = [];
-        for (let i = 0; i < pages.length; i++) {
-            redrawStatic(pages[i]);
+        try {
+            if (canvas.width <= 0 || canvas.height <= 0) {
+                fitCanvas();
+            }
+            // Render each page to image
+            const images: string[] = [];
+            for (let i = 0; i < activePages.length; i++) {
+                redrawStatic(activePages[i] || []);
+                redrawPage();
+                images.push(canvas.toDataURL('image/png', 1.0));
+            }
+
+            // Return to current page state for UI
+            redrawStatic(activePages[currentPageIndex] || []);
             redrawPage();
-            images.push(canvas.toDataURL('image/png', 1.0));
+            hasPendingFlushRef.current = false;
+            onSave(images.length > 1 ? images : images[0], activePages);
+        } catch (err: any) {
+            console.error('[DigitalPrescription] Save render error:', err);
+            toast.error(`Could not export canvas image: ${err?.message || 'Export failed'}. Please keep this view open and try Save again.`);
         }
-
-        // Return to current page state for UI
-        redrawStatic(pages[currentPageIndex]);
-        redrawPage();
-        onSave(images.length > 1 ? images : images[0], pages);
     };
 
     const handleWheel = (e: React.WheelEvent) => {
@@ -2077,7 +2190,7 @@ export default function DigitalPrescription({
                 </div>
 
                 <div className="flex items-center gap-1 md:gap-2 min-w-0">
-                    <Button variant="ghost" size="icon" onClick={onClose} className="shrink-0 h-8 w-8 text-foreground hover:bg-muted rounded-full"><X className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="icon" onClick={safeClose} className="shrink-0 h-8 w-8 text-foreground hover:bg-muted rounded-full" title="Close (draft auto-saved)"><X className="w-4 h-4" /></Button>
 
                     <div className="flex items-center gap-0.5 bg-muted/60 dark:bg-slate-800/60 p-0.5 rounded-full shrink-0">
                         <Button variant="ghost" size="sm" onClick={handleUndo} disabled={historyStep === 0} className="h-7 w-7 p-0 text-foreground disabled:opacity-30 rounded-full">
@@ -2530,6 +2643,14 @@ export default function DigitalPrescription({
                 </div>
 
                 <div className="flex items-center gap-2 ml-auto pl-2">
+                    {draftSavedTick > 0 && (
+                        <span
+                            className="hidden xl:inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/12 border border-emerald-500/25 px-2 py-0.5 rounded-full shrink-0"
+                            title="All strokes auto-saved safely on this device"
+                        >
+                            <Check className="w-2.5 h-2.5" /> Saved
+                        </span>
+                    )}
                     <div className="hidden sm:flex items-center gap-1 bg-muted px-2 py-1 rounded-md">
                         <span className="text-[10px] font-bold text-muted-foreground">{Math.round(canvasTransform.scale * 100)}%</span>
                         <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground" onClick={() => setCanvasTransform({ x: 0, y: 0, scale: 1 })}>
@@ -2695,7 +2816,7 @@ export default function DigitalPrescription({
                 <Button 
                     variant="secondary" 
                     size="icon" 
-                    onClick={onClose} 
+                    onClick={safeClose} 
                     className="h-12 w-12 rounded-full shadow-2xl bg-background/90 backdrop-blur border border-border"
                 >
                     <X className="w-6 h-6 text-foreground" />

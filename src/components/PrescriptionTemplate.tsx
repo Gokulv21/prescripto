@@ -11,8 +11,8 @@ import QRCode from 'qrcode';
 const EXPORT_W = 1240;
 const EXPORT_H = 1754;
 
-const renderFrequencyForPrescription = (freq: string) => {
-    if (!freq) return '—';
+const renderFrequencyForPrescription = (freq: unknown) => {
+    if (typeof freq !== 'string' || !freq.trim()) return '—';
     const parts = freq.trim().split('-');
     if (parts.length === 3) {
         return (
@@ -938,7 +938,7 @@ return (
                         <div>
                             {dispDoctorName && (
                                 <div style={{ fontWeight: 900, color: '#0f172a', fontSize: '2.1em', lineHeight: 1, letterSpacing: '0.01em' }}>
-                                    {dispDoctorName.toLowerCase().startsWith('dr') ? dispDoctorName : `Dr. ${dispDoctorName}`}
+                                    {String(dispDoctorName).toLowerCase().startsWith('dr') ? dispDoctorName : `Dr. ${dispDoctorName}`}
                                 </div>
                             )}
                             {dispQualifications && (
@@ -1002,7 +1002,7 @@ return (
                         <div>
                             {dispDoctorName && (
                                 <div style={{ fontWeight: 800, color: '#1e293b', fontSize: '1.8em', lineHeight: 1 }}>
-                                    {dispDoctorName.toLowerCase().startsWith('dr') ? dispDoctorName : `Dr. ${dispDoctorName}`}
+                                    {String(dispDoctorName).toLowerCase().startsWith('dr') ? dispDoctorName : `Dr. ${dispDoctorName}`}
                                 </div>
                             )}
                             <div style={{ display: 'flex', gap: '0.8em', marginTop: '0.2em', fontSize: '0.8em', color: '#64748b', fontWeight: 600 }}>
@@ -1054,7 +1054,7 @@ return (
                         <div>
                             {dispDoctorName && (
                                 <div style={{ fontWeight: 800, color: '#334155', fontSize: '2em', lineHeight: 1, letterSpacing: '0.01em' }}>
-                                    {dispDoctorName.toLowerCase().startsWith('dr') ? dispDoctorName : `Dr. ${dispDoctorName}`}
+                                    {String(dispDoctorName).toLowerCase().startsWith('dr') ? dispDoctorName : `Dr. ${dispDoctorName}`}
                                 </div>
                             )}
                             {dispQualifications && (
