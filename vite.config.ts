@@ -23,8 +23,8 @@ export default defineConfig(({ mode }) => ({
       strategies: 'generateSW',
       includeAssets: ['favicon.ico', 'prescriptionLogo.png', 'logo.png', 'badge-icon.png', 'push-sw.js'],
       workbox: {
-        skipWaiting: false,
-        clientsClaim: false,
+        skipWaiting: true,
+        clientsClaim: true,
         cleanupOutdatedCaches: true,
         importScripts: ['push-sw.js'],
         maximumFileSizeToCacheInBytes: 5000000,

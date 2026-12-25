@@ -33,7 +33,7 @@
       window.addEventListener('vite:preloadError', function(event) {
         try {
           var last = parseInt(sessionStorage.getItem('prescripto_preload_reload') || '0', 10);
-          if (!last || Date.now() - last > 10000) {
+          if (!last || Date.now() - last > 60000) {
             sessionStorage.setItem('prescripto_preload_reload', String(Date.now()));
             event.preventDefault();
             var clearAndReload = function() { window.location.reload(); };
