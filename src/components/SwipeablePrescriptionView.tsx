@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -7,9 +7,9 @@ interface SwipeablePrescriptionViewProps {
   itemKey: string;
   currentIndex: number;
   total: number;
-  /** Swipe RIGHT -> previous (older) prescription */
+  /** Older / previous visit */
   onPrev: () => void;
-  /** Swipe LEFT -> next (newer) prescription */
+  /** Newer / next visit */
   onNext: () => void;
   canPrev: boolean;
   canNext: boolean;
@@ -30,30 +30,31 @@ export function SwipeablePrescriptionView({
 }: SwipeablePrescriptionViewProps) {
   const startRef = useRef<{ x: number; y: number; locked: 'h' | 'v' | null } | null>(null);
   const [dragX, setDragX] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
   const [enterDir, setEnterDir] = useState(0);
 
   const triggerPrev = () => {
     if (!canPrev) return;
-    setEnterDir(-1);
+    setEnterDir(1);
     onPrev();
   };
 
   const triggerNext = () => {
     if (!canNext) return;
-    setEnterDir(1);
+    setEnterDir(-1);
     onNext();
   };
 
-  // Keyboard navigation (ArrowRight = previous/older, ArrowLeft = next/newer)
+  // Keyboard navigation (ArrowLeft = Next, ArrowRight = Previous)
   useEffect(() => {
     if (total <= 1) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if (e.key === 'ArrowRight' && canPrev) {
-        triggerPrev();
-      } else if (e.key === 'ArrowLeft' && canNext) {
+      if (e.key === 'ArrowRight' && canNext) {
         triggerNext();
+      } else if (e.key === 'ArrowLeft' && canPrev) {
+        triggerPrev();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -64,6 +65,7 @@ export function SwipeablePrescriptionView({
     if (total <= 1 || e.touches.length !== 1) return;
     startRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, locked: null };
     setDragX(0);
+    setIsDragging(false);
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
@@ -78,9 +80,10 @@ export function SwipeablePrescriptionView({
     }
 
     if (start.locked === 'h') {
-      // Gentle elastic resistance at boundaries
-      const atEdge = (dx > 0 && !canPrev) || (dx < 0 && !canNext);
-      setDragX(atEdge ? dx * 0.16 : dx * 0.45);
+      setIsDragging(true);
+      const atEdge = (dx > 0 && !canNext) || (dx < 0 && !canPrev);
+      // Smooth iOS logarithmic-like drag resistance at edges
+      setDragX(atEdge ? dx * 0.16 : dx * 0.62);
     }
   };
 
@@ -88,34 +91,38 @@ export function SwipeablePrescriptionView({
     const start = startRef.current;
     startRef.current = null;
     setDragX(0);
+    setIsDragging(false);
     if (!start || start.locked !== 'h') return;
 
     const endX = e.changedTouches[0]?.clientX ?? start.x;
     const dx = endX - start.x;
-    const THRESHOLD = 55;
+    const THRESHOLD = 52;
 
-    if (dx > THRESHOLD && canPrev) {
-      // Swipe RIGHT -> previous prescription
-      triggerPrev();
-    } else if (dx < -THRESHOLD && canNext) {
-      // Swipe LEFT -> next prescription
+    if (dx > THRESHOLD && canNext) {
       triggerNext();
+    } else if (dx < -THRESHOLD && canPrev) {
+      triggerPrev();
     }
   };
 
+  const dragScale = isDragging ? Math.max(0.96, 1 - Math.abs(dragX) / 2200) : 1;
+  const dragOpacity = isDragging ? Math.max(0.75, 1 - Math.abs(dragX) / 900) : 1;
+  const dragTilt = isDragging ? Math.max(-2.5, Math.min(2.5, dragX * 0.014)) : 0;
+
   return (
     <div
-      className="w-full flex flex-col items-center gap-3 touch-pan-y select-none"
+      className="w-full flex flex-col items-center gap-3 touch-pan-y select-none overflow-hidden"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={() => {
         startRef.current = null;
         setDragX(0);
+        setIsDragging(false);
       }}
     >
       {total > 1 && (
-        <div className="flex items-center justify-between gap-2 w-full max-w-[850px] bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-700/80 rounded-full px-2 py-1 shadow-sm">
+        <div className="flex items-center justify-between gap-2 w-full max-w-[850px] bg-white/85 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-900/[0.06] dark:border-white/[0.05] rounded-full px-2 py-1 shadow-sm">
           <Button
             type="button"
             variant="ghost"
@@ -123,19 +130,19 @@ export function SwipeablePrescriptionView({
             disabled={!canNext}
             onClick={triggerNext}
             className="h-7 px-2.5 rounded-full text-[11px] font-bold gap-1"
-            title="Newer prescription (Swipe left)"
+            title="Next prescription (Swipe right)"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Next</span>
           </Button>
 
           <div className="flex items-center gap-2 text-[11px] font-bold text-slate-700 dark:text-slate-200 min-w-0">
-            <span className="px-2 py-0.5 rounded-full bg-blue-500/12 text-blue-600 dark:text-blue-400 font-black tabular-nums">
+            <span className="px-2 py-0.5 rounded-full bg-primary/12 text-primary font-black tabular-nums">
               {currentIndex + 1} / {total}
             </span>
             {dateLabel && <span className="truncate">{dateLabel}</span>}
             <span className="hidden md:inline text-[10px] font-semibold text-slate-400">
-              · Swipe right for previous
+              · Swipe right for next, left for previous
             </span>
           </div>
 
@@ -146,7 +153,7 @@ export function SwipeablePrescriptionView({
             disabled={!canPrev}
             onClick={triggerPrev}
             className="h-7 px-2.5 rounded-full text-[11px] font-bold gap-1"
-            title="Previous prescription (Swipe right)"
+            title="Previous prescription (Swipe left)"
           >
             <span className="hidden sm:inline">Previous</span>
             <ChevronRight className="w-3.5 h-3.5" />
@@ -157,20 +164,27 @@ export function SwipeablePrescriptionView({
       <div
         className="w-full max-w-[850px]"
         style={{
-          transform: dragX !== 0 ? `translate3d(${dragX}px, 0, 0)` : undefined,
-          transition: dragX !== 0 ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
-          willChange: 'transform',
+          transform: `translate3d(${dragX}px, 0, 0) scale(${dragScale}) rotate(${dragTilt}deg)`,
+          opacity: dragOpacity,
+          transition: isDragging
+            ? 'none'
+            : 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease-out',
+          willChange: 'transform, opacity',
         }}
       >
-        <motion.div
-          key={itemKey}
-          initial={enterDir === 0 ? false : { x: enterDir * 36, opacity: 0.65 }}
-          animate={{ x: 0, opacity: 1 }}
-          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-          className="w-full"
-        >
-          {children}
-        </motion.div>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.div
+            key={itemKey}
+            initial={enterDir === 0 ? false : { x: enterDir * 68, scale: 0.96, opacity: 0.35 }}
+            animate={{ x: 0, scale: 1, opacity: 1 }}
+            exit={{ x: enterDir * -48, scale: 0.97, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 30, mass: 0.85 }}
+            style={{ willChange: 'transform, opacity' }}
+            className="w-full"
+          >
+            {children}
+          </motion.div>
+        </AnimatePresence>
       </div>
     </div>
   );
