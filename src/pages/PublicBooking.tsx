@@ -297,7 +297,7 @@ export default function PublicBooking() {
     <div className="min-h-screen bg-gradient-to-br from-sky-50/90 via-white to-blue-50/80 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 py-6 px-4 font-jakarta-sans">
       <div className="max-w-xl mx-auto space-y-5">
         {/* Clinic Header (iOS Liquid Glass + Clinic Logo) */}
-        <Card className="rounded-[1.75rem] border border-white/80 dark:border-slate-800/80 bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl shadow-[0_8px_32px_rgba(15,23,42,0.06)]">
+        <Card className="rounded-[1.75rem] border border-slate-900/[0.06] dark:border-slate-800/80 bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl shadow-[0_8px_32px_rgba(15,23,42,0.06)]">
           <CardContent className="p-5 flex items-center gap-4">
             <div className="w-14 h-14 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 shadow-xs flex items-center justify-center shrink-0 overflow-hidden p-1.5">
               {clinicLogoUrl ? (
@@ -320,7 +320,7 @@ export default function PublicBooking() {
 
         <form onSubmit={handleBook} className="space-y-5">
           {/* Step 1: Old vs New Patient + QR Recommendation */}
-          <Card className="rounded-[1.75rem] border border-white/80 dark:border-slate-800/80 bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl shadow-[0_8px_32px_rgba(15,23,42,0.06)]">
+          <Card className="rounded-[1.75rem] border border-slate-900/[0.06] dark:border-slate-800/80 bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl shadow-[0_8px_32px_rgba(15,23,42,0.06)]">
             <CardContent className="p-5 space-y-4">
               <Label className="text-xs font-black uppercase tracking-wider text-muted-foreground">
                 1. Patient Type
@@ -420,7 +420,7 @@ export default function PublicBooking() {
           </Card>
 
           {/* Step 2: Date & Two-Way Doctor/Time Availability */}
-          <Card className="rounded-[1.75rem] border border-white/80 dark:border-slate-800/80 bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl shadow-[0_8px_32px_rgba(15,23,42,0.06)]">
+          <Card className="rounded-[1.75rem] border border-slate-900/[0.06] dark:border-slate-800/80 bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl shadow-[0_8px_32px_rgba(15,23,42,0.06)]">
             <CardContent className="p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label className="text-xs font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">

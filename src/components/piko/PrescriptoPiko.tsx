@@ -60,6 +60,8 @@ interface PrescriptoPikoProps {
 const STORAGE_SESSION_KEY = 'prescripto_piko_active_session';
 const STORAGE_OPEN_KEY = 'prescripto_piko_active_open';
 const STORAGE_RELOAD_HANDLED_KEY = 'prescripto_piko_reload_handled';
+const STORAGE_LAST_ACTIVE_KEY = 'prescripto_piko_last_active_ts';
+const SESSION_IDLE_MS = 30 * 60 * 1000; // 30 mins idle -> start a fresh New Chat (like ChatGPT / Claude)
 
 // Unique instance ID for this specific page lifecycle
 const PAGE_INSTANCE_ID = (typeof window !== 'undefined' && (window as any).__prescripto_page_instance) ||
@@ -69,17 +71,20 @@ const PAGE_INSTANCE_ID = (typeof window !== 'undefined' && (window as any).__pre
     return id;
   })();
 
-// Check if this was a fresh browser reload (F5 / browser refresh)
-// If so, clear previous session ONCE per document reload
+// Check if this was a fresh browser reload (F5 / browser refresh) OR idle session timeout
+// If so, clear previous active chat ONCE so Piko opens on a fresh New Chat (old chats stay in History!)
 (() => {
   try {
     const nav = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
     const isHardReload = nav.length > 0 && nav[0].type === 'reload';
     const lastHandledInstance = sessionStorage.getItem(STORAGE_RELOAD_HANDLED_KEY);
+    const lastActive = Number(sessionStorage.getItem(STORAGE_LAST_ACTIVE_KEY) || '0');
+    const isIdleExpired = lastActive > 0 && Date.now() - lastActive > SESSION_IDLE_MS;
 
-    if (isHardReload && lastHandledInstance !== PAGE_INSTANCE_ID) {
+    if ((isHardReload && lastHandledInstance !== PAGE_INSTANCE_ID) || isIdleExpired) {
       sessionStorage.removeItem(STORAGE_SESSION_KEY);
       sessionStorage.removeItem(STORAGE_OPEN_KEY);
+      sessionStorage.removeItem(STORAGE_LAST_ACTIVE_KEY);
       sessionStorage.setItem(STORAGE_RELOAD_HANDLED_KEY, PAGE_INSTANCE_ID);
     }
   } catch {}
@@ -249,32 +254,46 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
     return () => window.removeEventListener('prescripto-open-piko', onOpenPiko);
   }, []);
 
-  // Load 7-day cross-device Piko chat threads from Supabase (and auto-purge >7d rows & storage images)
+  // Load 7-day cross-device Piko chat threads from Supabase into History ONLY
+  // Always keep current session as a fresh New Chat until the user explicitly opens a past thread
   useEffect(() => {
     if (!user?.id) return;
     let cancelled = false;
     loadPikoChatThreads(user.id, activeClinicId).then((loadedThreads) => {
       if (cancelled || !loadedThreads) return;
       setThreads(loadedThreads);
-      if (loadedThreads.length > 0) {
-        const latest = loadedThreads
-          .slice()
-          .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0];
-        if (latest) {
-          setCurrentSessionId(latest.sessionId);
-          setMessages([initialGreeting, ...latest.messages]);
-        }
-      }
     });
     return () => {
       cancelled = true;
     };
   }, [user?.id, activeClinicId]);
 
-  // Persist session to sessionStorage across in-app navigation
+  // Auto-reset to New Chat when returning after 30+ mins idle
+  useEffect(() => {
+    const checkIdleReset = () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const lastActive = Number(sessionStorage.getItem(STORAGE_LAST_ACTIVE_KEY) || '0');
+        if (lastActive > 0 && Date.now() - lastActive > SESSION_IDLE_MS) {
+          setCurrentSessionId(makeNewSessionId());
+          setMessages([initialGreeting]);
+          setActivePatientId(undefined);
+          sessionStorage.removeItem(STORAGE_SESSION_KEY);
+          sessionStorage.removeItem(STORAGE_LAST_ACTIVE_KEY);
+        }
+      } catch {}
+    };
+    document.addEventListener('visibilitychange', checkIdleReset);
+    return () => document.removeEventListener('visibilitychange', checkIdleReset);
+  }, []);
+
+  // Persist active session to sessionStorage across in-app navigation (clears automatically when recent tabs are closed)
   useEffect(() => {
     try {
       sessionStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(messages));
+      if (messages.length > 1) {
+        sessionStorage.setItem(STORAGE_LAST_ACTIVE_KEY, String(Date.now()));
+      }
     } catch {}
   }, [messages]);
 
@@ -521,6 +540,30 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
         </motion.button>
       </div>
 
+      {/* Click-outside backdrop to close Piko window */}
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            key="piko-outside-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onClick={() => {
+              if (!cameraOpen && !upgradeOpen) {
+                setIsOpen(false);
+              }
+            }}
+            aria-hidden="true"
+            className={
+              isFullScreen
+                ? "fixed inset-0 z-[65] bg-slate-950/25 backdrop-blur-[2px]"
+                : "fixed inset-0 z-[45] bg-slate-950/10"
+            }
+          />
+        )}
+      </AnimatePresence>
+
       {/* Slide-out Window with smooth 60fps expand/collapse */}
       <AnimatePresence>
         {isOpen && (
@@ -542,74 +585,80 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                 : "fixed bottom-24 right-4 sm:right-10 md:right-16 lg:right-24 xl:right-28 md:bottom-22 z-50 w-[calc(100vw-2rem)] sm:w-[395px] max-w-[420px] h-[580px] max-h-[80vh] flex flex-col rounded-3xl bg-white/55 dark:bg-slate-950/60 backdrop-blur-2xl backdrop-saturate-200 border border-white/75 dark:border-white/15 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28),inset_0_1px_1px_rgba(255,255,255,0.85)] dark:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.75),inset_0_1px_1px_rgba(255,255,255,0.12)] overflow-hidden font-sans"
             }
           >
-            {/* Header: Clean ぴこ AI by Zevox Branding */}
-            <div className="px-4 py-3 bg-white/45 dark:bg-slate-900/50 backdrop-blur-xl border-b border-white/60 dark:border-white/10 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center overflow-hidden p-1 shadow-xs">
-                  <img src={pikoLogo} alt="ぴこ AI" className="w-full h-full object-contain" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <h3 className="text-xs font-extrabold text-slate-900 dark:text-white leading-tight">
-                      ぴこ AI
-                    </h3>
-                    <span className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                      by Zevox
-                    </span>
+            {/* Header: Clean ChatGPT-Style Top Bar with Two-Bar Sidebar Icon on Left & Touch-Friendly Buttons */}
+            <div className="px-3 sm:px-4 py-2.5 bg-white/55 dark:bg-slate-900/60 backdrop-blur-xl border-b border-white/60 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                {isUnlocked && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="Open Chat History"
+                        onClick={() => setShowHistory((v) => !v)}
+                        className={`h-10 w-10 rounded-full flex items-center justify-center transition-all active:scale-95 shrink-0 ${
+                          showHistory
+                            ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-900/8 dark:hover:bg-white/10'
+                        }`}
+                      >
+                        {/* ChatGPT-style two rounded horizontal bars */}
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                          <line x1="4" y1="8.5" x2="20" y2="8.5" />
+                          <line x1="4" y1="15.5" x2="14" y2="15.5" />
+                        </svg>
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" className="text-[10px] font-bold">Chat History (7 days)</TooltipContent>
+                  </Tooltip>
+                )}
+
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-8 h-8 rounded-full bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center overflow-hidden p-1 shadow-xs shrink-0">
+                    <img src={pikoLogo} alt="ぴこ AI" className="w-full h-full object-contain" />
                   </div>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                    Clinical Operations & Intelligence
-                  </p>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <h3 className="text-sm font-extrabold text-slate-900 dark:text-white leading-tight truncate">
+                        ぴこ AI
+                      </h3>
+                      <span className="hidden sm:inline text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider shrink-0">
+                        by Zevox
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1 shrink-0">
                 {isUnlocked && (
-                  <>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          onClick={() => setShowHistory((v) => !v)}
-                          className={`p-1.5 rounded-xl border transition-all active:scale-95 ${
-                            showHistory
-                              ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                              : 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-200/70 dark:border-blue-800/50 hover:bg-blue-100 dark:hover:bg-blue-900/50'
-                          }`}
-                        >
-                          <History className="w-3.5 h-3.5" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent side="bottom" className="text-[10px] font-bold">7-Day History</TooltipContent>
-                    </Tooltip>
-
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          onClick={handleClearChat}
-                          className="p-1.5 rounded-xl border bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200/70 dark:border-rose-800/50 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-all active:scale-95"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent side="bottom" className="text-[10px] font-bold">Clear All Chats</TooltipContent>
-                    </Tooltip>
-                  </>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="New Chat"
+                        onClick={handleStartNewChat}
+                        className="h-10 w-10 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-900/8 dark:hover:bg-white/10 transition-all active:scale-95"
+                      >
+                        <Plus className="w-5 h-5" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" className="text-[10px] font-bold">New Chat</TooltipContent>
+                  </Tooltip>
                 )}
 
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <button
                       type="button"
+                      aria-label={isFullScreen ? 'Exit Full Screen' : 'Expand Full Screen'}
                       onClick={() => setIsFullScreen((v) => !v)}
-                      className={`p-1.5 rounded-xl border transition-all active:scale-95 ${
+                      className={`h-10 w-10 rounded-full flex items-center justify-center transition-all active:scale-95 ${
                         isFullScreen
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                          : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200/70 dark:border-emerald-800/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-900/8 dark:hover:bg-white/10'
                       }`}
                     >
-                      {isFullScreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                      {isFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                     </button>
                   </TooltipTrigger>
                   <TooltipContent side="bottom" className="text-[10px] font-bold">
@@ -621,10 +670,11 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                   <TooltipTrigger asChild>
                     <button
                       type="button"
+                      aria-label="Close"
                       onClick={() => setIsOpen(false)}
-                      className="p-1.5 rounded-xl border bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all active:scale-95"
+                      className="h-10 w-10 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-900/8 dark:hover:bg-white/10 transition-all active:scale-95"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="w-5 h-5" />
                     </button>
                   </TooltipTrigger>
                   <TooltipContent side="bottom" className="text-[10px] font-bold">Close</TooltipContent>
@@ -924,6 +974,18 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                         });
                       })()}
                     </div>
+                    {threads.length > 0 && (
+                      <div className="p-2 border-t border-slate-200/70 dark:border-slate-800/70 shrink-0">
+                        <button
+                          type="button"
+                          onClick={handleClearChat}
+                          className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Clear All Chats
+                        </button>
+                      </div>
+                    )}
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -1080,14 +1142,15 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                     <button
                       type="button"
                       disabled={isTyping}
+                      aria-label="Attach or Capture Photo"
                       onClick={() => setPhotoMenuOpen((v) => !v)}
-                      className={`w-8 h-8 rounded-xl border flex items-center justify-center transition-all active:scale-95 disabled:opacity-40 ${
+                      className={`h-10 w-10 rounded-full border flex items-center justify-center transition-all active:scale-95 disabled:opacity-40 ${
                         photoMenuOpen
-                          ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                          : 'border-blue-200/80 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50'
+                          ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 shadow-sm'
+                          : 'border-slate-200/80 dark:border-white/15 bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
-                      <ImagePlus className="w-4 h-4" />
+                      <ImagePlus className="w-5 h-5" />
                     </button>
                   </TooltipTrigger>
                   <TooltipContent side="bottom" className="text-[10px] font-bold">Upload or Capture Photo</TooltipContent>
@@ -1133,17 +1196,18 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                 type="text"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                placeholder="Ask a question or attach image..."
-                className="flex-1 bg-white/60 dark:bg-slate-900/55 backdrop-blur-xl border border-white/75 dark:border-white/15 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-400/40"
+                placeholder="Ask anything..."
+                className="flex-1 bg-white/75 dark:bg-slate-900/70 backdrop-blur-xl border border-slate-200/80 dark:border-white/15 rounded-full px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-400/40"
               />
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
                     type="submit"
+                    aria-label="Send Message"
                     disabled={(!inputValue.trim() && !pendingImage) || isTyping}
-                    className="w-8 h-8 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 flex items-center justify-center disabled:opacity-40 hover:brightness-110 active:scale-95 transition-all shrink-0"
+                    className="h-10 w-10 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 flex items-center justify-center disabled:opacity-35 hover:brightness-110 active:scale-95 transition-all shrink-0"
                   >
-                    <Send className="w-3.5 h-3.5" />
+                    <Send className="w-4 h-4" />
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="bottom" className="text-[10px] font-bold">Send Message</TooltipContent>

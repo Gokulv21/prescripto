@@ -92,7 +92,7 @@ export default function ClinicSelection() {
     const targetDays = action === 'remove' ? 0 : parseInt(planDialog.durationDays || '0', 10);
 
     try {
-      const { error: rpcErr } = await supabase.rpc('admin_update_clinic_subscription', {
+      const { data: rpcData, error: rpcErr } = await (supabase as any).rpc('admin_update_clinic_subscription', {
         p_clinic_id: planDialog.clinic.id,
         p_plan: targetPlan,
         p_status: targetStatus,
@@ -100,14 +100,22 @@ export default function ClinicSelection() {
       });
 
       if (rpcErr) throw rpcErr;
+      if (rpcData !== true) {
+        throw new Error('Database did not confirm the subscription update. Please verify SuperAdmin permissions and try again.');
+      }
 
       toast.success(
         action === 'remove'
           ? `Subscription removed/suspended for ${planDialog.clinic.name}`
           : `${planDialog.clinic.name} updated to ${targetPlan.toUpperCase()} (${targetDays === 0 ? 'Lifetime' : `${targetDays} days`})`
       );
-      queryClient.invalidateQueries({ queryKey: ['clinics'] });
-      queryClient.invalidateQueries({ queryKey: ['clinic'] });
+      // Invalidate ALL clinic-related caches (including available-clinics & saas_clinics_subscriptions)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['available-clinics'] }),
+        queryClient.invalidateQueries({ queryKey: ['clinics'] }),
+        queryClient.invalidateQueries({ queryKey: ['clinic'] }),
+        queryClient.invalidateQueries({ queryKey: ['saas_clinics_subscriptions'] }),
+      ]);
       setPlanDialog(p => ({ ...p, open: false, saving: false }));
     } catch (err: any) {
       toast.error(err?.message || 'Failed to update clinic subscription');
@@ -189,16 +197,21 @@ export default function ClinicSelection() {
 
   const toggleBlockMutation = useMutation({
     mutationFn: async ({ clinicId, isBlocked, reason }: { clinicId: string, isBlocked: boolean, reason?: string }) => {
-      const { error: clinicError } = await supabase
+      const { data: updatedClinic, error: clinicError } = await supabase
         .from('clinics')
         .update({ 
           is_blocked: isBlocked,
           block_reason: reason,
           blocked_at: isBlocked ? new Date().toISOString() : null
         })
-        .eq('id', clinicId);
+        .eq('id', clinicId)
+        .select('id, is_blocked')
+        .single();
 
       if (clinicError) throw clinicError;
+      if (!updatedClinic || updatedClinic.is_blocked !== isBlocked) {
+        throw new Error('Could not update clinic block status in database (check RLS permissions).');
+      }
 
       const { error: historyError } = await supabase
         .from('clinic_block_history')
@@ -242,6 +255,9 @@ export default function ClinicSelection() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['available-clinics'] });
+      queryClient.invalidateQueries({ queryKey: ['clinic'] });
+      queryClient.invalidateQueries({ queryKey: ['clinics'] });
+      queryClient.invalidateQueries({ queryKey: ['saas_clinics_subscriptions'] });
       queryClient.invalidateQueries({ queryKey: ['clinic-block-history'] });
       setBlockDialogOpen({ open: false, clinic: null });
       setBlockReason("");
@@ -578,7 +594,7 @@ export default function ClinicSelection() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-8 bg-slate-50 dark:bg-slate-950">
+      <div className="min-h-screen flex flex-col items-center justify-center p-8 skynex-mesh-bg">
         <Loader2 className="w-12 h-12 animate-spin text-blue-600 mb-4" />
         <p className="text-slate-500 font-bold animate-pulse">Loading Clinical Network...</p>
       </div>
@@ -586,7 +602,7 @@ export default function ClinicSelection() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 font-jakarta-sans">
+    <div className="min-h-screen skynex-mesh-bg font-jakarta-sans">
       {/* Header */}
       <header className="border-b bg-white/50 dark:bg-slate-900/50 backdrop-blur-md sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
@@ -1133,7 +1149,7 @@ export default function ClinicSelection() {
                 {blockHistory.map((item: any, idx: number) => (
                   <div key={item.id} className="relative pl-8">
                     <div className={cn(
-                      "absolute -left-[9px] top-0 w-4 h-4 rounded-full border-4 border-white shadow-sm",
+                      "absolute -left-[9px] top-0 w-4 h-4 rounded-full border-4 border-slate-900/[0.06] shadow-sm",
                       item.status === 'blocked' ? "bg-red-500" : "bg-emerald-500"
                     )} />
                     <div className="space-y-1">

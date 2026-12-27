@@ -30,6 +30,7 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
 import PageBanner from '@/components/PageBanner';
+import appointmentsImg from '@/assets/Appointments.png';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -551,7 +552,13 @@ export default function Appointments() {
       <PageBanner
         title="Appointments & Shifts"
         description="Phone, walk-in & QR self-booked appointments, two-way doctor availability, and 24/7 team shift management."
-      />
+      >
+        <img
+          src={appointmentsImg}
+          alt="Appointments & Shifts"
+          className="h-24 sm:h-32 md:h-36 lg:h-40 w-auto object-contain select-none pointer-events-none drop-shadow-sm"
+        />
+      </PageBanner>
 
       {schemaMissing ? (
         <Card className="rounded-3xl border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20 p-6">
@@ -640,12 +647,12 @@ export default function Appointments() {
                     type="date"
                     value={selectedDate}
                     onChange={(e) => setSelectedDate(e.target.value)}
-                    className="w-auto h-9 rounded-xl text-xs font-bold bg-card"
+                    className="w-auto h-9 rounded-xl text-xs font-bold bg-white/80 dark:bg-slate-900/60"
                   />
                   <select
                     value={doctorFilter}
                     onChange={(e) => setDoctorFilter(e.target.value)}
-                    className="h-9 rounded-xl border border-input bg-card px-3 text-xs font-bold"
+                    className="h-9 rounded-xl border border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 px-3 text-xs font-bold"
                   >
                     <option value="all">All Doctors</option>
                     {doctorsList.map((d) => (
@@ -679,7 +686,7 @@ export default function Appointments() {
               ) : (
                 <div className="space-y-2.5">
                   {filteredAppointments.map((appt) => (
-                    <Card key={appt.id} className="rounded-2xl border-border bg-card">
+                    <Card key={appt.id} className="rounded-[22px]">
                       <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
@@ -766,7 +773,7 @@ export default function Appointments() {
                     {shiftRequests.map((req) => (
                       <div
                         key={req.id}
-                        className="p-3.5 rounded-2xl border border-border bg-card flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        className="p-3.5 rounded-[20px] border border-slate-900/[0.06] dark:border-white/12 bg-white/82 dark:bg-slate-900/65 backdrop-blur-xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
                         <div className="space-y-0.5 text-xs">
                           <p className="font-black text-foreground">
@@ -853,7 +860,7 @@ export default function Appointments() {
               )}
 
               {/* Team Schedule Viewer / Owner Editor */}
-              <Card className="rounded-3xl border-border bg-card">
+              <Card className="rounded-[24px]">
                 <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <CardTitle className="text-base font-black flex items-center gap-2">
@@ -950,7 +957,7 @@ export default function Appointments() {
                         return (
                           <div
                             key={dow}
-                            className="p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-card"
+                            className="p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white/60 dark:bg-slate-900/45"
                           >
                             <div className="flex items-center gap-3 min-w-[140px]">
                               <Switch

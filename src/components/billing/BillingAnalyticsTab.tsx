@@ -414,7 +414,7 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Controls Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-card border border-border rounded-2xl p-3 sm:p-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[22px] border border-white/90 dark:border-white/12 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_28px_-10px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.95)] p-3 sm:p-4">
         <div className="flex items-center gap-2 flex-wrap">
           <Calendar className="w-4 h-4 text-primary shrink-0" />
           <span className="text-xs font-black uppercase tracking-wider text-muted-foreground mr-1">
@@ -462,7 +462,7 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
 
       {/* Executive KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-        <Card className="rounded-2xl border-border bg-card">
+        <Card className="rounded-[22px]">
           <CardContent className="p-4 space-y-1.5">
             <div className="flex items-center justify-between">
               <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
@@ -495,7 +495,7 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border-border bg-card">
+        <Card className="rounded-[22px]">
           <CardContent className="p-4 space-y-1.5">
             <div className="flex items-center justify-between">
               <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
@@ -512,7 +512,7 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border-border bg-card">
+        <Card className="rounded-[22px]">
           <CardContent className="p-4 space-y-1.5">
             <div className="flex items-center justify-between">
               <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
@@ -527,7 +527,7 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border-border bg-card">
+        <Card className="rounded-[22px]">
           <CardContent className="p-4 space-y-1.5">
             <div className="flex items-center justify-between">
               <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
@@ -544,7 +544,7 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border-border bg-card">
+        <Card className="rounded-[22px]">
           <CardContent className="p-4 space-y-1.5">
             <div className="flex items-center justify-between">
               <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
@@ -561,7 +561,7 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border-border bg-card">
+        <Card className="rounded-[22px]">
           <CardContent className="p-4 space-y-1.5">
             <div className="flex items-center justify-between">
               <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
@@ -592,7 +592,7 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
             {analytics.insights.map((ins, idx) => (
               <div
                 key={idx}
-                className="rounded-2xl border border-border/80 bg-card/90 p-3.5 flex items-start gap-3"
+                className="rounded-[22px] border border-white/90 dark:border-white/12 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_6px_20px_-6px_rgba(15,23,42,0.1),inset_0_1px_0_rgba(255,255,255,0.95)] p-3.5 flex items-start gap-3"
               >
                 <div
                   className={cn(
@@ -616,14 +616,14 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
       )}
 
       {analytics.invoiceCount === 0 ? (
-        <Card className="rounded-3xl border-border p-10 text-center text-muted-foreground text-sm">
+        <Card className="rounded-[26px] p-10 text-center text-muted-foreground text-sm">
           No invoices recorded in this period yet. Generate bills in Checkout Desk or Billing Desk to see live charts &amp; growth analytics.
         </Card>
       ) : (
         <>
           {/* Charts Row 1: Revenue Trend & Category Mix */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <Card className="lg:col-span-2 rounded-3xl border-border bg-card">
+            <Card className="lg:col-span-2 rounded-[26px]">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-black">Revenue Trend (Collected vs Pending)</CardTitle>
               </CardHeader>
@@ -665,7 +665,7 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
               </CardContent>
             </Card>
 
-            <Card className="rounded-3xl border-border bg-card">
+            <Card className="rounded-[26px]">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-black">Revenue by Category</CardTitle>
               </CardHeader>
@@ -710,7 +710,7 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
 
           {/* Charts Row 2: Payment Mode Split & Day-of-Week Pattern */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Card className="rounded-3xl border-border bg-card">
+            <Card className="rounded-[26px]">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-black">Payment Channel Mix</CardTitle>
               </CardHeader>
@@ -773,7 +773,7 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
               </CardContent>
             </Card>
 
-            <Card className="rounded-3xl border-border bg-card">
+            <Card className="rounded-[26px]">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-black">Day-of-Week Revenue Pattern</CardTitle>
               </CardHeader>
@@ -793,7 +793,7 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
 
           {/* Row 3: Top Revenue Services & Doctor Contribution */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Card className="rounded-3xl border-border bg-card">
+            <Card className="rounded-[26px]">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-black">Top Revenue Services &amp; Items</CardTitle>
               </CardHeader>
@@ -826,7 +826,7 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
               </CardContent>
             </Card>
 
-            <Card className="rounded-3xl border-border bg-card">
+            <Card className="rounded-[26px]">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-black flex items-center gap-2">
                   <Stethoscope className="w-4 h-4 text-primary" />

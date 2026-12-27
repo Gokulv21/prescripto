@@ -212,25 +212,6 @@ export default function NotificationCenter() {
     } else if (perm === 'granted' && pushEnabled) {
       void subscribeBrowserToWebPush({ userId: user.id, clinicId: profile?.clinic_id || undefined });
     }
-
-    // One-time Piko AI v1.6 release notification per user (never repeats)
-    const pikoNotifKey = `prescripto_piko_v16_release_notif_${user.id}`;
-    try {
-      if (localStorage.getItem(pikoNotifKey) !== 'true') {
-        localStorage.setItem(pikoNotifKey, 'true');
-        const targetUrl = slug ? `/prescripto/${slug}/about` : '/prescripto/';
-        void triggerNativePwaNotification({
-          title: '✨ New ぴこ AI Features Live!',
-          body: 'Surgery & treatment copilot, X-Ray/Lab Vision tables, realtime patient fetch & 7-day history are now live.',
-          tag: 'prescripto-piko-v16',
-          userId: user.id,
-          url: targetUrl,
-        });
-        toast.info('✨ New ぴこ AI Features Live!', {
-          description: 'Surgery & treatment copilot, X-Ray/Lab Vision tables & 7-day history are ready.',
-        });
-      }
-    } catch {}
   }, [user?.id, profile?.clinic_id, pushEnabled, slug]);
 
   const fetchPendingRevisions = async () => {
@@ -249,28 +230,30 @@ export default function NotificationCenter() {
     fetchSystemNotifications();
     fetchPendingRevisions();
 
-    // Subscribe to password resets
-    const channelResets = supabase
-      .channel(`password_resets_${user?.id || 'guest'}`)
-      .on('postgres_changes', {
-        event: '*',
-        schema: 'public',
-        table: 'password_reset_requests'
-      }, (payload: any) => {
-        if (payload.eventType === 'INSERT') {
-          if (isSoundEnabledForUser(user?.id)) playChime();
-          const base = import.meta.env.BASE_URL || '/';
-          triggerNativePwaNotification({
-            title: 'Password Reset Request',
-            body: `${payload.new?.email || 'A staff member'} requested a password reset.`,
-            tag: `reset-${payload.new?.id || Date.now()}`,
-            userId: user?.id,
-            url: `${base}${slug ? `${slug}/users` : 'users'}`,
-          });
-        }
-        fetchRequests();
-      })
-      .subscribe();
+    // Subscribe to password resets (Owner / SuperAdmin only — avoids idle realtime channels for regular staff)
+    const channelResets = (isOwner || isSuper)
+      ? supabase
+          .channel(`password_resets_${user?.id || 'guest'}`)
+          .on('postgres_changes', {
+            event: '*',
+            schema: 'public',
+            table: 'password_reset_requests'
+          }, (payload: any) => {
+            if (payload.eventType === 'INSERT') {
+              if (isSoundEnabledForUser(user?.id)) playChime();
+              const base = import.meta.env.BASE_URL || '/';
+              triggerNativePwaNotification({
+                title: 'Password Reset Request',
+                body: `${payload.new?.email || 'A staff member'} requested a password reset.`,
+                tag: `reset-${payload.new?.id || Date.now()}`,
+                userId: user?.id,
+                url: `${base}${slug ? `${slug}/users` : 'users'}`,
+              });
+            }
+            fetchRequests();
+          })
+          .subscribe()
+      : null;
 
     // Subscribe to pending bill edit approvals (Owner / SuperAdmin)
     const channelRevisions = (isOwner || isSuper) && clinicId
@@ -348,7 +331,7 @@ export default function NotificationCenter() {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channelResets);
+      if (channelResets) supabase.removeChannel(channelResets);
       if (channelRevisions) supabase.removeChannel(channelRevisions);
       supabase.removeChannel(channelNotifs);
     };

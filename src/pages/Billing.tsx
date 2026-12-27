@@ -262,7 +262,7 @@ export default function Billing() {
           </div>
         </Card>
       ) : !settings?.is_enabled ? (
-        <Card className="rounded-3xl border-border bg-card p-8 text-center space-y-4">
+        <Card className="p-8 text-center space-y-4">
           <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto">
             <Receipt className="w-7 h-7" />
           </div>
@@ -302,7 +302,7 @@ export default function Billing() {
             </Button>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <Card className="rounded-2xl border-border bg-card shadow-2xs">
+            <Card className="rounded-[22px]">
               <CardContent className="p-4 space-y-1">
                 <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Today Collected</p>
                 <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
@@ -310,7 +310,7 @@ export default function Billing() {
                 </p>
               </CardContent>
             </Card>
-            <Card className="rounded-2xl border-border bg-card shadow-2xs">
+            <Card className="rounded-[22px]">
               <CardContent className="p-4 space-y-1">
                 <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                   <Banknote className="w-3 h-3" /> Cash
@@ -320,7 +320,7 @@ export default function Billing() {
                 </p>
               </CardContent>
             </Card>
-            <Card className="rounded-2xl border-border bg-card shadow-2xs">
+            <Card className="rounded-[22px]">
               <CardContent className="p-4 space-y-1">
                 <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                   <Smartphone className="w-3 h-3" /> UPI / Card
@@ -330,7 +330,7 @@ export default function Billing() {
                 </p>
               </CardContent>
             </Card>
-            <Card className="rounded-2xl border-border bg-card shadow-2xs">
+            <Card className="rounded-[22px]">
               <CardContent className="p-4 space-y-1">
                 <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                   <Clock className="w-3 h-3" /> Pending Dues
@@ -406,7 +406,7 @@ export default function Billing() {
                     ? `${inv.patients.title ? inv.patients.title + ' ' : ''}${inv.patients.name}`
                     : 'Patient';
                   return (
-                    <Card key={req.id} className="rounded-2xl border-border">
+                    <Card key={req.id} className="rounded-[22px]">
                       <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
@@ -503,7 +503,7 @@ export default function Billing() {
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search invoice #, patient name, or token #..."
-                className="pl-9 rounded-xl bg-card"
+                className="pl-9 rounded-xl bg-white/80 dark:bg-slate-900/60"
               />
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -511,7 +511,7 @@ export default function Billing() {
                 aria-label="Sort invoices"
                 value={sortOrder}
                 onChange={(e) => handleSortOrderChange(e.target.value as 'newest' | 'oldest')}
-                className="h-9 rounded-xl border border-input bg-card px-3 text-xs font-bold"
+                className="h-9 rounded-xl border border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 px-3 text-xs font-bold"
               >
                 <option value="newest">Newest First</option>
                 <option value="oldest">Oldest First</option>
@@ -567,7 +567,7 @@ export default function Billing() {
                         setSelectedVisitForBill(v);
                         setModalOpen(true);
                       }}
-                      className="px-3 py-2 rounded-xl bg-card border border-border hover:border-primary text-left text-xs transition-all shadow-2xs"
+                      className="px-3 py-2 rounded-xl bg-white/82 dark:bg-slate-900/65 border border-slate-900/[0.06] dark:border-white/12 hover:border-primary/40 text-left text-xs transition-all shadow-xs"
                     >
                       <span className="font-black text-primary mr-1.5">#{v.token_number}</span>
                       <span className="font-bold text-foreground">
@@ -597,7 +597,7 @@ export default function Billing() {
               </Card>
             ) : (
               filteredInvoices.map((inv) => (
-                <Card key={inv.id} className="rounded-2xl border-border bg-card shadow-2xs overflow-hidden">
+                <Card key={inv.id} className="rounded-[22px] overflow-hidden">
                   <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">

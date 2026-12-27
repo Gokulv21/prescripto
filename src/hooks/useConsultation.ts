@@ -342,15 +342,19 @@ export function useConsultation(clinic: any) {
       supabase.from('patients').update({ last_opened_at: new Date().toISOString() }).eq('id', visit.patients.id).then();
     }
 
-    // Load History asynchronously WITHOUT blocking draft restoration or overwriting newer selections
+    // Load History asynchronously WITHOUT pulling heavy raw_paths/base64 images for all 10 past visits
     supabase
       .from('visits')
-      .select('*, prescriptions(*)')
+      .select('id, token_number, created_at, status, weight, blood_pressure, pulse_rate, spo2, temperature, cbg, diagnosis, assigned_doctor_id, prescriptions(id, visit_id, diagnosis, created_at, is_writing_mode)')
       .eq('patient_id', visit.patient_id)
       .neq('id', visit.id)
       .order('created_at', { ascending: false })
       .limit(10)
-      .then(({ data: historyRes }) => {
+      .then(({ data: historyRes, error: historyErr }) => {
+        if (historyErr) {
+          console.error('[useConsultation] Visit history fetch error:', historyErr);
+          return;
+        }
         if (visitLoadTokenRef.current === loadToken) {
           setHistory(historyRes || []);
         }

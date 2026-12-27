@@ -220,7 +220,7 @@ export default function SaaSManagement() {
             </TabsContent>
 
             <TabsContent value="piko" className="space-y-6">
-                <Card className="border-border rounded-[2rem] overflow-hidden bg-card/30 backdrop-blur-md">
+                <Card className="rounded-[26px] overflow-hidden">
                     <CardHeader className="border-b border-border bg-muted/20">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div>
@@ -301,7 +301,7 @@ export default function SaaSManagement() {
             </TabsContent>
 
             <TabsContent value="audit" className="space-y-6">
-                <Card className="border-border rounded-[2rem] overflow-hidden bg-card/30 backdrop-blur-md">
+                <Card className="rounded-[26px] overflow-hidden">
                     <CardHeader className="border-b border-border bg-muted/20">
                         <div className="flex items-center justify-between">
                             <div>

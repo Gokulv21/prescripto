@@ -27,6 +27,7 @@ import { cn, formatAge, getPatientCurrentAge, calculateDobFromAge } from '@/lib/
 import { buildPatientSearchFilter } from '@/lib/patientSearch';
 import { validateNumericRange } from '@/lib/security-sanitize';
 import { useModalBackHandler } from '@/lib/backNavigation';
+import { SwipeablePrescriptionView } from '@/components/SwipeablePrescriptionView';
 import {
   Pagination,
   PaginationContent,
@@ -319,7 +320,10 @@ export default function PatientList() {
     setBillModalOpen(true);
   };
 
+  const rxLoadTokenRef = useRef(0);
   const handleViewPrescription = async (v: any) => {
+    if (!v) return;
+    const token = ++rxLoadTokenRef.current;
     setViewingRx(v);
     setLoadingRx(true);
     setCurrentRx(null);
@@ -332,11 +336,11 @@ export default function PatientList() {
         .eq('visit_id', v.id)
         .maybeSingle();
 
-      if (data) setCurrentRx(data);
+      if (rxLoadTokenRef.current === token && data) setCurrentRx(data);
     } catch (err) {
       console.error("Error fetching prescription:", err);
     } finally {
-      setLoadingRx(false);
+      if (rxLoadTokenRef.current === token) setLoadingRx(false);
     }
   };
 
@@ -467,14 +471,14 @@ export default function PatientList() {
       </PageBanner>
 
       <div className="space-y-6">
-        <div className="relative">
-          <Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
-          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name, phone or ID..." className="pl-10" />
+        <div className="relative rounded-[22px] border border-slate-900/[0.06] dark:border-white/12 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_28px_-10px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_-10px_rgba(0,0,0,0.6),inset_0_1px_0_0_rgba(255,255,255,0.06)] p-2">
+          <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name, phone or ID..." className="pl-10 border-0 bg-transparent shadow-none focus-visible:ring-0 h-10" />
         </div>
 
         <div className="grid gap-3">
         {patients.map(p => (
-          <Card key={p.id} className="cursor-pointer hover:shadow-md transition-shadow bg-card border-border" onClick={() => viewPatient(p)}>
+          <Card key={p.id} className="cursor-pointer hover:shadow-lg active:scale-[0.99] transition-all" onClick={() => viewPatient(p)}>
             <CardContent className="py-4 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-muted rounded-full">
@@ -565,7 +569,7 @@ export default function PatientList() {
                   <div className="col-span-1">
                     <Label>Title</Label>
                     <Select value={editForm.title} onValueChange={v => setEditForm(f => ({ ...f, title: v }))}>
-                      <SelectTrigger className="border-border bg-card focus:ring-primary/10"><SelectValue placeholder="Title" /></SelectTrigger>
+                      <SelectTrigger className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10"><SelectValue placeholder="Title" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="Mr.">Mr.</SelectItem>
                         <SelectItem value="Mast.">Mast.</SelectItem>
@@ -579,7 +583,7 @@ export default function PatientList() {
                     <Label className="text-muted-foreground">Name</Label>
                     <Input 
                       ref={editNameRef}
-                      className="border-border bg-card focus:ring-primary/10" 
+                      className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10" 
                       value={editForm.name} 
                       onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))} 
                       onKeyDown={e => handleEditKeyDown(e, editAgeRef)}
@@ -616,7 +620,7 @@ export default function PatientList() {
                   <div>
                     <Label>Gender</Label>
                     <Select value={editForm.sex} onValueChange={v => setEditForm(f => ({ ...f, sex: v }))}>
-                      <SelectTrigger className="border-border bg-card"><SelectValue placeholder="Gender" /></SelectTrigger>
+                      <SelectTrigger className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60"><SelectValue placeholder="Gender" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="Male">Male</SelectItem>
                         <SelectItem value="Female">Female</SelectItem>
@@ -628,7 +632,7 @@ export default function PatientList() {
                     <Label className="text-muted-foreground">Phone</Label>
                     <Input 
                       ref={editPhoneRef}
-                      className="border-border bg-card focus:ring-primary/10"
+                      className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10"
                       value={editForm.phone} 
                       onChange={e => {
                         const val = e.target.value.replace(/\D/g, '').slice(0, 10);
@@ -642,7 +646,7 @@ export default function PatientList() {
                   <Label className="text-muted-foreground">Address</Label>
                   <Input 
                     ref={editAddressRef}
-                    className="border-border bg-card focus:ring-primary/10" 
+                    className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10" 
                     value={editForm.address} 
                     onChange={e => setEditForm(f => ({ ...f, address: e.target.value }))} 
                     onKeyDown={e => handleEditKeyDown(e)}
@@ -944,37 +948,54 @@ export default function PatientList() {
               </Button>
             </div>
           </div>
-          <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-6 md:p-8 bg-slate-100 dark:bg-slate-950/80 flex justify-center items-start">
-            {viewingRx && (
-                <div className="w-full max-w-[850px] bg-white shadow-xl rounded-lg relative min-h-[400px]">
-                  {loadingRx ? (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/80 dark:bg-slate-900/80 z-50">
-                      <Loader2 className="animate-spin w-8 h-8 text-blue-600 mb-2" />
-                      <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">Loading Clinical Record...</p>
-                    </div>
-                  ) : (
-                    <PrescriptionTemplate
-                      patient={selectedPatient}
-                      visit={viewingRx}
-                      handwrittenImage={currentRx?.advice_image}
-                      clinicalNotes={currentRx?.clinical_notes}
-                      diagnosis={currentRx?.diagnosis || viewingRx.diagnosis}
-                      medicines={currentRx?.medicines}
-                      advice={currentRx?.advice_image && !String(currentRx.advice_image).startsWith('data:image') && !String(currentRx.advice_image).startsWith('[') ? currentRx.advice_image : ''}
-                      isWritingMode={currentRx?.is_writing_mode ?? (!!currentRx?.advice_image && (String(currentRx.advice_image).startsWith('data:image') || String(currentRx.advice_image).startsWith('[')))}
-                      hideShare={true}
-                      doctorId={currentRx?.doctor_id || viewingRx.assigned_doctor_id}
-                      prescriptionCreatedAt={viewingRx?.created_at || currentRx?.created_at}
-                      doctorName={currentRx?.doctor_id === user?.id ? profile?.full_name : undefined}
-                      doctorQualifications={currentRx?.doctor_id === user?.id ? (profile as any)?.qualifications : undefined}
-                      doctorRegId={currentRx?.doctor_id === user?.id ? (profile as any)?.registration_id : undefined}
-                      clinicName={clinic?.name}
-                      clinicAddress={clinic?.address}
-                      clinicPhone={clinic?.phone}
-                    />
-                  )}
-                </div>
-            )}
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-6 md:p-8 bg-slate-100 dark:bg-slate-950/80 flex justify-center items-start">
+            {viewingRx && (() => {
+              const visitIdx = visits.findIndex((item: any) => item.id === viewingRx.id);
+              const safeIdx = visitIdx >= 0 ? visitIdx : 0;
+              const canPrev = safeIdx < visits.length - 1;
+              const canNext = safeIdx > 0;
+              return (
+                <SwipeablePrescriptionView
+                  itemKey={viewingRx.id}
+                  currentIndex={safeIdx}
+                  total={visits.length}
+                  canPrev={canPrev}
+                  canNext={canNext}
+                  onPrev={() => canPrev && void handleViewPrescription(visits[safeIdx + 1])}
+                  onNext={() => canNext && void handleViewPrescription(visits[safeIdx - 1])}
+                  dateLabel={new Date(viewingRx.created_at).toLocaleDateString()}
+                >
+                  <div className="w-full max-w-[850px] bg-white shadow-xl rounded-lg relative min-h-[400px]">
+                    {loadingRx ? (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/80 dark:bg-slate-900/80 z-50">
+                        <Loader2 className="animate-spin w-8 h-8 text-blue-600 mb-2" />
+                        <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">Loading Clinical Record...</p>
+                      </div>
+                    ) : (
+                      <PrescriptionTemplate
+                        patient={selectedPatient}
+                        visit={viewingRx}
+                        handwrittenImage={currentRx?.advice_image}
+                        clinicalNotes={currentRx?.clinical_notes}
+                        diagnosis={currentRx?.diagnosis || viewingRx.diagnosis}
+                        medicines={currentRx?.medicines}
+                        advice={currentRx?.advice_image && !String(currentRx.advice_image).startsWith('data:image') && !String(currentRx.advice_image).startsWith('[') ? currentRx.advice_image : ''}
+                        isWritingMode={currentRx?.is_writing_mode ?? (!!currentRx?.advice_image && (String(currentRx.advice_image).startsWith('data:image') || String(currentRx.advice_image).startsWith('[')))}
+                        hideShare={true}
+                        doctorId={currentRx?.doctor_id || viewingRx.assigned_doctor_id}
+                        prescriptionCreatedAt={viewingRx?.created_at || currentRx?.created_at}
+                        doctorName={currentRx?.doctor_id === user?.id ? profile?.full_name : undefined}
+                        doctorQualifications={currentRx?.doctor_id === user?.id ? (profile as any)?.qualifications : undefined}
+                        doctorRegId={currentRx?.doctor_id === user?.id ? (profile as any)?.registration_id : undefined}
+                        clinicName={clinic?.name}
+                        clinicAddress={clinic?.address}
+                        clinicPhone={clinic?.phone}
+                      />
+                    )}
+                  </div>
+                </SwipeablePrescriptionView>
+              );
+            })()}
           </div>
         </DialogContent>
       </Dialog>

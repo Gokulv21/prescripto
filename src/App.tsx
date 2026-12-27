@@ -171,10 +171,11 @@ const queryClient = new QueryClient({
 function ClinicWrapper() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { user, roles } = useAuth();
+  const { user, roles, signOut } = useAuth();
   const { data: clinic, isLoading, error, refetch } = useQuery({
     queryKey: ['clinic', slug],
-    staleTime: 1000 * 60 * 5, // Cache for 5 mins; realtime listener below updates immediately on DB change
+    staleTime: 1000 * 30, // Keep fresh so SuperAdmin block/plan changes take effect promptly
+    refetchOnWindowFocus: true,
     queryFn: async () => {
       if (!slug) return null;
       const { data, error } = await supabase.from('clinics').select('*').eq('slug', slug).single();
@@ -299,14 +300,21 @@ function ClinicWrapper() {
             </div>
           )}
         </div>
-        <div className="flex flex-col gap-4 w-full max-w-xs">
+        <div className="flex flex-col gap-3 w-full max-w-xs">
            <Button 
               onClick={() => navigate('/')} 
               className="w-full h-14 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-black uppercase tracking-widest text-[10px] hover:scale-105 transition-all shadow-xl"
            >
               Back to Clinical Network
            </Button>
-           <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-4">
+           <Button
+              variant="outline"
+              onClick={() => void signOut()}
+              className="w-full h-11 rounded-2xl font-bold text-xs gap-2"
+           >
+              <LogOut className="w-4 h-4" /> Sign Out
+           </Button>
+           <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-2">
               Prescripto Security Operations
            </p>
         </div>
@@ -342,6 +350,13 @@ function ClinicWrapper() {
               className="w-full h-10 rounded-xl font-bold text-xs"
             >
               Back to Clinics
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() => void signOut()}
+              className="w-full h-9 rounded-xl font-bold text-xs gap-1.5 text-muted-foreground"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Sign Out
             </Button>
           </div>
         </div>

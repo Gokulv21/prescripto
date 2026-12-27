@@ -68,69 +68,87 @@ export default function QueuePanel({
   };
 
   return (
-    <div className="h-full flex flex-col bg-card">
-      <div className="p-4 border-b border-border bg-card sticky top-0 z-10 flex items-center justify-between">
-        <div>
-          <h2 className="font-heading font-bold text-lg flex items-center gap-2">
-            <Users className="w-5 h-5 text-primary" />
-            Patient Queue
-          </h2>
-          {queue.length > 0 ? (
-            <p className="text-sm text-muted-foreground">{queue.length} patients today</p>
-          ) : (
-            <p className="text-xs text-muted-foreground/60 uppercase tracking-widest font-bold">Queue is Empty</p>
-          )}
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={(e) => {
-            e.currentTarget.blur();
-            refetchQueue();
-          }}
-          className="h-8 w-8 rounded-full overflow-hidden text-foreground hover:bg-muted/80 hover:text-foreground active:bg-primary/10 active:text-primary transition-all duration-200 active:scale-95"
-          title="Refresh Queue"
-        >
-          <motion.div
-            animate={isLoadingQueue ? { rotate: 360 } : { rotate: 0 }}
-            transition={isLoadingQueue ? { repeat: Infinity, duration: 1, ease: "linear" } : { type: "spring", stiffness: 500, damping: 30 }}
+    <div className="h-full p-2.5 sm:p-3 md:p-4 pb-24 md:pb-4 flex flex-col min-h-0">
+      <div className="h-full max-h-full flex flex-col rounded-[26px] overflow-hidden bg-white/65 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_14px_40px_-12px_rgba(15,23,42,0.16)] dark:shadow-[0_16px_44px_-12px_rgba(0,0,0,0.65)]">
+        {/* Header */}
+        <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-2xl bg-primary/12 dark:bg-primary/20 text-primary flex items-center justify-center shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]">
+              <Users className="w-[18px] h-[18px]" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-heading font-extrabold text-[17px] leading-tight tracking-tight text-slate-900 dark:text-white truncate">
+                Patient Queue
+              </h2>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                {queue.length === 0
+                  ? 'No patients waiting'
+                  : `${queue.length} ${queue.length === 1 ? 'patient' : 'patients'} today`}
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              refetchQueue();
+            }}
+            className="h-9 w-9 rounded-full bg-slate-900/[0.045] dark:bg-white/[0.08] border border-slate-200/70 dark:border-white/[0.04] text-slate-700 dark:text-slate-200 hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.14] transition-all duration-200 active:scale-90 shrink-0"
+            title="Refresh Queue"
           >
-            {isLoadingQueue ? <Loader2 className="w-4 h-4 animate-spin text-primary" /> : <RefreshCw className="w-4 h-4" />}
-          </motion.div>
-        </Button>
-      </div>
-
-      <div className="px-3 py-2 border-b border-border/70 bg-muted/30 flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-1">
-          {(['all', 'waiting', 'in_consultation'] as const).map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={cn(
-                "px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors",
-                statusFilter === st
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-muted"
-              )}
+            <motion.div
+              animate={isLoadingQueue ? { rotate: 360 } : { rotate: 0 }}
+              transition={isLoadingQueue ? { repeat: Infinity, duration: 1, ease: "linear" } : { type: "spring", stiffness: 500, damping: 30 }}
             >
-              {st === 'all' ? 'All' : st === 'waiting' ? 'Wait' : 'Active'}
-            </button>
-          ))}
+              {isLoadingQueue ? <Loader2 className="w-4 h-4 animate-spin text-primary" /> : <RefreshCw className="w-4 h-4" />}
+            </motion.div>
+          </Button>
         </div>
-        <select
-          value={sortBy}
-          onChange={(e) => setSortBy(e.target.value as 'token' | 'wait' | 'priority')}
-          aria-label="Sort patient queue"
-          className="h-7 rounded-lg border border-border bg-background px-2 text-[11px] font-semibold text-foreground"
-        >
-          <option value="token">Sort: Token #</option>
-          <option value="wait">Sort: Longest Wait</option>
-          <option value="priority">Sort: Alerts First</option>
-        </select>
-      </div>
 
-      <div className="flex-1 overflow-auto p-2 space-y-1">
+        {/* Apple-style Segmented Control & Sort Pill */}
+        <div className="px-4 pb-3 border-b border-slate-900/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 flex-wrap shrink-0">
+          <div className="flex items-center p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.04] dark:border-white/[0.06]">
+            {(['all', 'waiting', 'in_consultation'] as const).map((st) => {
+              const isActive = statusFilter === st;
+              return (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={cn(
+                    "relative px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider transition-colors z-10",
+                    isActive
+                      ? "text-slate-900 dark:text-white"
+                      : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                  )}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="queue-filter-pill"
+                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                      className="absolute inset-0 rounded-full bg-white dark:bg-slate-800 shadow-[0_2px_8px_rgba(15,23,42,0.12)] -z-10"
+                    />
+                  )}
+                  {st === 'all' ? 'All' : st === 'waiting' ? 'Wait' : 'Active'}
+                </button>
+              );
+            })}
+          </div>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as 'token' | 'wait' | 'priority')}
+            aria-label="Sort patient queue"
+            className="h-8 rounded-full border border-slate-200/80 dark:border-white/[0.04] bg-white/90 dark:bg-slate-800/80 px-3 text-[11px] font-bold text-slate-700 dark:text-slate-200 shadow-[0_2px_6px_rgba(15,23,42,0.06)] focus:outline-none focus:ring-2 focus:ring-primary/30"
+          >
+            <option value="token">Token #</option>
+            <option value="wait">Longest Wait</option>
+            <option value="priority">Alerts First</option>
+          </select>
+        </div>
+
+        {/* Patient Cards List */}
+        <div className="flex-1 overflow-y-auto p-3 space-y-2.5 bg-slate-900/[0.025] dark:bg-black/10">
         {(() => {
           const filteredQueue = queue
             .filter((v) => statusFilter === 'all' || v.status === statusFilter)
@@ -151,42 +169,53 @@ export default function QueuePanel({
 
           if (filteredQueue.length === 0) {
             return (
-              <div className="text-center py-8 text-muted-foreground">
-                <p className="text-sm">No patients matching filter.</p>
+              <div className="text-center py-12 px-4 text-slate-400 dark:text-slate-500">
+                <p className="text-xs font-bold uppercase tracking-wider">No patients matching filter</p>
               </div>
             );
           }
 
           return filteredQueue.map(visit => {
             const vitalsAlerts = checkVitalsAlerts(visit);
+            const isSelected = selectedVisit?.id === visit.id;
+            const isWaiting = visit.status === 'waiting';
+            const isActive = visit.status === 'in_consultation';
             return (
               <div
                 key={visit.id}
                 onClick={() => selectVisit(visit, true)}
                 className={cn(
-                  "w-full p-3 rounded-xl border border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-all cursor-pointer flex flex-col gap-2",
-                  selectedVisit?.id === visit.id && "bg-blue-50/50 border-blue-100 dark:bg-blue-950/20 dark:border-blue-900/50 shadow-sm"
+                  "w-full p-3.5 rounded-[20px] border transition-all duration-200 cursor-pointer flex flex-col gap-2.5 active:scale-[0.985]",
+                  isSelected
+                    ? "bg-blue-50/95 dark:bg-blue-950/50 border-blue-400/70 dark:border-blue-500/50 shadow-[0_8px_24px_-6px_rgba(37,99,235,0.22)]"
+                    : "bg-white/90 dark:bg-slate-800/80 border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_4px_14px_-4px_rgba(15,23,42,0.09)] dark:shadow-[0_6px_16px_-4px_rgba(0,0,0,0.5)] hover:bg-white dark:hover:bg-slate-800 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.14)]"
                 )}
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className={cn(
-                      "w-9 h-9 rounded-xl flex items-center justify-center shrink-0 font-heading font-black text-sm",
-                      selectedVisit?.id === visit.id ? "bg-blue-600 text-white shadow-md shadow-blue-500/10" : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+                      "w-10 h-10 rounded-[14px] flex items-center justify-center shrink-0 font-heading font-black text-[13px] tracking-tight tabular-nums border",
+                      isSelected
+                        ? "bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-600/25"
+                        : isActive
+                        ? "bg-blue-500/12 text-blue-700 dark:text-blue-300 border-blue-200/80 dark:border-blue-700/50"
+                        : isWaiting
+                        ? "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-700/50"
+                        : "bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-600"
                     )}>
                       #{visit.token_number}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-bold text-sm text-foreground truncate md:whitespace-normal md:break-words lg:truncate">
+                      <p className="font-extrabold text-[14px] leading-snug text-slate-900 dark:text-white truncate">
                         {(visit.patients?.title ? visit.patients.title + ' ' : '') + visit.patients?.name}
                       </p>
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[11px] font-bold text-muted-foreground">
+                      <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                           {formatAge(visit.patients)} · {visit.patients?.sex}
                         </span>
-                        {visit.status === 'waiting' && (
+                        {isWaiting && (
                           <>
-                            <span className="text-slate-300 dark:text-slate-700 text-xs">•</span>
+                            <span className="text-slate-300 dark:text-slate-600 text-xs">•</span>
                             <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1">
                               <Clock className="w-3 h-3 shrink-0" />
                               {getWaitTime(visit.created_at)}
@@ -197,9 +226,9 @@ export default function QueuePanel({
                     </div>
                   </div>
                   
-                  <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                    <Badge variant="outline" className={cn("text-[9px] px-1.5 py-0 h-5 font-black uppercase tracking-wider", getStatusColor(visit.status))}>
-                      {visit.status === 'waiting' ? 'Wait' : visit.status === 'in_consultation' ? 'Active' : 'Done'}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Badge variant="outline" className={cn("text-[9px] px-2 py-0 h-5 rounded-full font-black uppercase tracking-wider", getStatusColor(visit.status))}>
+                      {isWaiting ? 'Wait' : isActive ? 'Active' : 'Done'}
                     </Badge>
                     <Button
                       size="icon"
@@ -208,28 +237,28 @@ export default function QueuePanel({
                         e.stopPropagation();
                         onCallPatient(visit);
                       }}
-                      className="h-8 w-8 hover:bg-emerald-50 text-emerald-600 dark:hover:bg-emerald-950/30 rounded-xl"
+                      className="h-8 w-8 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 active:scale-90 transition-all"
                       title="Call Patient"
                     >
-                      <Bell className="w-4 h-4 animate-pulse" />
+                      <Bell className="w-3.5 h-3.5" />
                     </Button>
                   </div>
                 </div>
 
                 {/* Vitals Warnings Banner */}
                 {vitalsAlerts.length > 0 && (
-                  <div className="flex items-center gap-1.5 flex-wrap pl-12">
+                  <div className="flex items-center gap-1.5 flex-wrap pl-[52px]">
                     {vitalsAlerts.map((alert, idx) => (
                       <span
                         key={idx}
                         className={cn(
-                          "text-[10px] font-extrabold px-2 py-0.5 rounded-full flex items-center gap-1 border",
+                          "text-[10px] font-extrabold px-2.5 py-0.5 rounded-full flex items-center gap-1 border",
                           alert.critical 
-                            ? "bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400 border-red-200 dark:border-red-900/50"
-                            : "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400 border-amber-200 dark:border-amber-900/50"
+                            ? "bg-red-500/12 text-red-700 dark:text-red-300 border-red-300/60 dark:border-red-800/60"
+                            : "bg-amber-500/14 text-amber-800 dark:text-amber-300 border-amber-300/70 dark:border-amber-700/60"
                         )}
                       >
-                        <AlertTriangle className={cn("w-3 h-3", alert.critical ? "text-red-500 animate-bounce" : "text-amber-500")} />
+                        <AlertTriangle className={cn("w-3 h-3", alert.critical ? "text-red-500" : "text-amber-600 dark:text-amber-400")} />
                         {alert.label}
                       </span>
                     ))}
@@ -239,6 +268,7 @@ export default function QueuePanel({
             );
           });
         })()}
+        </div>
       </div>
     </div>
   );

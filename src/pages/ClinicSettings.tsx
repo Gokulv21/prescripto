@@ -671,16 +671,17 @@ export default function ClinicSettings() {
           </p>
           <div className="pt-2">
             <Button
+              variant={isClinicOwner ? "default" : "outline"}
               onClick={handleSaveAllSettings}
               disabled={savingSettings || !isClinicOwner}
               className={cn(
                 "h-11 px-6 rounded-xl font-black text-xs uppercase tracking-wider transition-all gap-2",
                 isClinicOwner
-                ? "bg-blue-600 hover:bg-blue-700 text-white shadow-sm hover:shadow"
-                : "bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-200 dark:border-slate-700"
+                ? "shadow-sm hover:shadow"
+                : "bg-amber-500/15 dark:bg-amber-500/15 text-amber-900 dark:text-amber-200 cursor-not-allowed border border-amber-500/40 disabled:opacity-100"
               )}
             >
-              {savingSettings ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+              {savingSettings ? <Loader2 className="w-4 h-4 animate-spin" /> : isClinicOwner ? <Check className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
               {isClinicOwner ? 'Save Clinic Settings' : 'Owner Only (Locked)'}
             </Button>
           </div>
@@ -706,7 +707,7 @@ export default function ClinicSettings() {
       )}
 
       {/* ── TOP HORIZONTAL SETTINGS TAB BAR (Responsive: 2x2 Grid on Mobile, Seamless Strip on Desktop) ── */}
-      <div className="bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl rounded-2xl border border-slate-200/80 dark:border-slate-800 p-2 sm:p-1.5 shadow-xs grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-1.5 sm:overflow-x-auto scrollbar-none">
+      <div className="bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl rounded-2xl sm:rounded-full border border-slate-900/[0.06] dark:border-white/[0.04] p-2 sm:p-1.5 shadow-[0_8px_24px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.65)] grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-1.5 sm:overflow-x-auto scrollbar-none">
         {[
           { 
             id: 'clinic_info', 
@@ -757,17 +758,24 @@ export default function ClinicSettings() {
               type="button"
               onClick={() => setActiveTab(tab.id as any)}
               className={cn(
-                "w-full flex items-center gap-2 sm:gap-2.5 p-2 sm:px-3.5 sm:py-2.5 rounded-xl transition-all group sm:flex-1 sm:min-w-[170px]",
+                "relative z-10 w-full flex items-center gap-2 sm:gap-2.5 p-2 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-full transition-colors group sm:flex-1 sm:min-w-[170px]",
                 isActive
-                  ? "bg-blue-600 text-white shadow-sm font-bold"
-                  : "bg-slate-50/70 sm:bg-transparent dark:bg-slate-800/40 sm:dark:bg-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-100 sm:hover:bg-slate-50 dark:hover:bg-slate-800/60 font-medium"
+                  ? "text-primary-foreground font-bold"
+                  : "bg-slate-50/70 sm:bg-transparent dark:bg-slate-800/40 sm:dark:bg-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-medium"
               )}
             >
+              {isActive && (
+                <motion.span
+                  layoutId="settings-tab-pill"
+                  transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 rounded-xl sm:rounded-full bg-[linear-gradient(135deg,hsl(var(--primary))_0%,color-mix(in_srgb,hsl(var(--primary))_78%,#0f172a)_100%)] shadow-[0_6px_18px_-5px_hsl(var(--primary)/0.45),inset_0_1px_0_rgba(255,255,255,0.28)] -z-10"
+                />
+              )}
               <div className={cn(
-                "p-1.5 sm:p-2 rounded-lg transition-colors shrink-0",
+                "p-1.5 sm:p-2 rounded-lg sm:rounded-full transition-colors shrink-0",
                 isActive 
-                  ? "bg-white/20 text-white" 
-                  : "bg-white dark:bg-slate-800 text-slate-500 shadow-2xs group-hover:text-blue-600 dark:group-hover:text-blue-400 group-hover:bg-blue-50 dark:group-hover:bg-blue-900/30"
+                  ? "bg-white/20 text-primary-foreground" 
+                  : "bg-white/90 dark:bg-slate-800 text-slate-500 shadow-2xs group-hover:text-primary dark:group-hover:text-primary"
               )}>
                 <Icon className="w-4 h-4" />
               </div>
@@ -776,12 +784,12 @@ export default function ClinicSettings() {
                   <span className="text-xs sm:text-sm tracking-tight truncate hidden sm:inline">{tab.label}</span>
                   <span className="text-xs tracking-tight truncate sm:hidden font-bold">{tab.shortLabel}</span>
                   {tab.ownerOnly && !isClinicOwner && (
-                    <Lock className={cn("w-3 h-3 shrink-0 ml-auto sm:ml-0", isActive ? "text-white/70" : "text-amber-500")} />
+                    <Lock className={cn("w-3 h-3 shrink-0 ml-auto sm:ml-0", isActive ? "text-primary-foreground/80" : "text-amber-500")} />
                   )}
                 </div>
                 <p className={cn(
                   "text-[10px] truncate hidden sm:block",
-                  isActive ? "text-blue-100" : "text-slate-400"
+                  isActive ? "text-primary-foreground/80" : "text-slate-400"
                 )}>
                   {tab.desc}
                 </p>
@@ -800,7 +808,7 @@ export default function ClinicSettings() {
           {/* ── SUBSECTION 1: CLINIC INFORMATION (Owner Only) ── */}
           {activeTab === 'clinic_info' && (
             <>
-            <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
+            <Card className="rounded-[2rem] border-slate-900/[0.06] dark:border-white/[0.04] p-6 space-y-6 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)]">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 bg-blue-50 dark:bg-blue-950/40 text-blue-600 rounded-xl">
@@ -972,7 +980,7 @@ export default function ClinicSettings() {
             </Card>
 
             {/* ── CLINIC QR CODE (Website Redirect + Booking Fallback) ── */}
-            <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
+            <Card className="rounded-[2rem] border-slate-900/[0.06] dark:border-white/[0.04] p-6 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)]">
               <div className="flex flex-col sm:flex-row items-center gap-6">
                 <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-sm shrink-0">
                   {clinicBookingQrUrl ? (
@@ -1057,7 +1065,7 @@ export default function ClinicSettings() {
           {/* ── SUBSECTION 2: PRESCRIPTIONS & CLINIC BRANDING (Owner Only) ── */}
           {activeTab === 'prescriptions' && (
             <>
-            <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
+            <Card className="rounded-[2rem] border-slate-900/[0.06] dark:border-white/[0.04] p-6 space-y-6 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)]">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 rounded-xl">
@@ -1338,7 +1346,7 @@ export default function ClinicSettings() {
                 </Button>
               </div>
             </Card>
-            <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
+            <Card className="rounded-[2rem] border-slate-900/[0.06] dark:border-white/[0.04] p-6 space-y-6 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)]">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 bg-purple-50 dark:bg-purple-950/40 text-purple-600 rounded-xl">
@@ -1410,7 +1418,7 @@ export default function ClinicSettings() {
                       className={cn(
                         "flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-semibold transition-all",
                         primaryColor === c.hex
-                          ? "border-slate-900 dark:border-white shadow-xs ring-1 ring-slate-400/30"
+                          ? "border-slate-900 dark:border-slate-900/[0.06] shadow-xs ring-1 ring-slate-400/30"
                           : "border-slate-200 dark:border-slate-800 hover:border-slate-300",
                         !isClinicOwner && "cursor-not-allowed opacity-60"
                       )}
@@ -1589,7 +1597,7 @@ export default function ClinicSettings() {
           {activeTab === 'themes' && (
             <div className="space-y-6 max-w-4xl">
               {/* Dashboard Quick Actions Customizer */}
-              <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 space-y-4 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
+              <Card className="rounded-[2rem] border-slate-900/[0.06] dark:border-white/[0.04] p-5 sm:p-6 space-y-4 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)]">
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-3">
                     <div className="p-2 bg-blue-50 dark:bg-blue-950/40 text-blue-600 rounded-xl shrink-0">
@@ -1648,7 +1656,7 @@ export default function ClinicSettings() {
                 </div>
               </Card>
 
-              <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 space-y-5 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
+              <Card className="rounded-[2rem] border-slate-900/[0.06] dark:border-white/[0.04] p-5 sm:p-6 space-y-5 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)]">
                 <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
                   <div className="p-2 bg-purple-50 dark:bg-purple-950/40 text-purple-600 rounded-xl shrink-0">
                     <Palette className="w-4 h-4" />
@@ -1709,8 +1717,8 @@ export default function ClinicSettings() {
                           className={cn(
                             "px-3 py-1.5 rounded-full border flex items-center gap-2 transition-all text-left",
                             isSelected
-                              ? "border-slate-900 dark:border-white shadow-xs ring-1 ring-slate-400/30 bg-white dark:bg-slate-800"
-                              : "border-slate-200 dark:border-slate-800 hover:border-slate-300 bg-white/65 dark:bg-slate-900/55"
+                              ? "border-slate-900 dark:border-slate-900/[0.06] shadow-xs ring-1 ring-slate-400/30 bg-white dark:bg-slate-800"
+                              : "border-slate-900/[0.06] dark:border-white/[0.04] bg-white/78 dark:bg-slate-900/65 backdrop-blur-xl"
                           )}
                         >
                           <span className="w-4 h-4 rounded-full shrink-0 border border-black/10 flex items-center justify-center" style={{ backgroundColor: acc.color }}>
@@ -1827,7 +1835,7 @@ export default function ClinicSettings() {
               </Card>
 
               {/* Phone & Alert Notification Preferences (Accessible to EVERYONE) */}
-              <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 sm:p-7 space-y-5 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
+              <Card className="rounded-[2rem] border-slate-900/[0.06] dark:border-white/[0.04] p-6 sm:p-7 space-y-5 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)]">
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-3">
                     <div className="p-2.5 rounded-xl bg-amber-500/15 text-amber-600">

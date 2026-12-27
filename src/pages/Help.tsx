@@ -1,4 +1,4 @@
-﻿import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import {
   Info, HelpCircle, LogIn, ClipboardPlus, Stethoscope, Printer,
@@ -199,13 +199,13 @@ export default function Help() {
       {/* Salient Features Section */}
       <div className="space-y-8">
         <div className="flex items-center gap-3">
-          <Sparkles className="w-6 h-6 text-amber-500" />
+          <ShieldCheck className="w-6 h-6 text-amber-500" />
           <h2 className="text-2xl font-black tracking-tight dark:text-slate-100">Salient Features</h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {features.map((f, i) => (
-            <Card key={i} className="border-none shadow-sm hover:shadow-xl transition-all hover:-translate-y-1 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl overflow-hidden group">
+            <Card key={i} className="rounded-[26px] hover:shadow-xl transition-all hover:-translate-y-1 overflow-hidden group">
               <CardContent className="p-8 space-y-4">
                 <div className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-transform group-hover:scale-110 group-hover:rotate-3 ${f.color}`}>
                   {f.icon}
@@ -225,7 +225,7 @@ export default function Help() {
       {/* FAQ Accordion */}
       <div className="grid lg:grid-cols-3 gap-12 pt-8 border-t border-slate-100 dark:border-slate-800">
         <div className="space-y-4">
-          <div className="p-3 bg-blue-600 text-white rounded-2xl w-fit shadow-lg shadow-blue-200 dark:shadow-none">
+          <div className="p-3 bg-primary text-primary-foreground rounded-2xl w-fit shadow-[0_6px_18px_-5px_hsl(var(--primary)/0.45)]">
             <HelpCircle className="w-6 h-6" />
           </div>
           <h2 className="text-3xl font-black tracking-tight dark:text-slate-100">Common Questions</h2>
@@ -234,7 +234,7 @@ export default function Help() {
           </p>
 
           <div className="pt-6 space-y-4">
-            <div className="p-5 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm space-y-2">
+            <div className="p-5 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl rounded-[24px] border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] space-y-2">
               <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest mb-1">Official Support Email</p>
               <a
                 href="mailto:contact.zevox@gmail.com"
@@ -253,7 +253,7 @@ export default function Help() {
               <AccordionItem
                 key={idx}
                 value={`section-${idx}`}
-                className="border-none rounded-2xl bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm overflow-hidden px-6"
+                className="rounded-[24px] border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] overflow-hidden px-6"
               >
                 <AccordionTrigger className="hover:no-underline py-5 group">
                   <div className="flex items-center gap-4 text-left">

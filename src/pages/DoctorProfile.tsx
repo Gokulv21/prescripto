@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { motion } from 'framer-motion';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
@@ -207,6 +208,8 @@ export default function DoctorProfile() {
         todayPatients: 0,
         weeklyData: [] as any[],
         demographics: [] as any[],
+        peakHours: [] as { hour: string; count: number }[],
+        topConditions: [] as { name: string; count: number }[],
         recentActivity: [] as any[]
     });
 
@@ -554,19 +557,64 @@ export default function DoctorProfile() {
                 recentActivityList = myActivityVisits || [];
             }
 
-            // 6. Protocols List
-            const { data: protocolData } = await supabase
-                .from('medicine_protocols')
-                .select('*')
-                .eq('clinic_id', clinic.id)
-                .order('name');
+            // 6. Protocols List & Personal Rx Insights (lightweight: created_at, diagnosis only, limit 250)
+            const [{ data: protocolData }, { data: myInsightsRx }] = await Promise.all([
+                supabase
+                    .from('medicine_protocols')
+                    .select('*')
+                    .eq('clinic_id', clinic.id)
+                    .order('name'),
+                supabase
+                    .from('prescriptions')
+                    .select('created_at, diagnosis')
+                    .eq('clinic_id', clinic.id)
+                    .eq('doctor_id', user.id)
+                    .order('created_at', { ascending: false })
+                    .limit(250),
+            ]);
             setProtocols(protocolData || []);
+
+            // Compute doctor's Peak Consulting Hours & Top Conditions Treated from real prescriptions
+            const hourCounts: Record<number, number> = {};
+            const condCounts: Record<string, number> = {};
+            (myInsightsRx || []).forEach((rx: any) => {
+                if (rx.created_at) {
+                    const hr = new Date(rx.created_at).getHours();
+                    hourCounts[hr] = (hourCounts[hr] || 0) + 1;
+                }
+                if (typeof rx.diagnosis === 'string' && rx.diagnosis.trim()) {
+                    rx.diagnosis
+                        .split(/[/,;]+/)
+                        .map((d: string) => d.trim().toUpperCase())
+                        .filter((d: string) => d.length > 1)
+                        .forEach((d: string) => {
+                            condCounts[d] = (condCounts[d] || 0) + 1;
+                        });
+                }
+            });
+
+            const peakHoursData = Object.entries(hourCounts)
+                .map(([hrStr, count]) => {
+                    const hr = Number(hrStr);
+                    const suffix = hr >= 12 ? 'pm' : 'am';
+                    const h12 = hr % 12 === 0 ? 12 : hr % 12;
+                    return { hr, hour: `${h12}${suffix}`, count };
+                })
+                .sort((a, b) => a.hr - b.hr)
+                .map(({ hour, count }) => ({ hour, count }));
+
+            const topConditionsData = Object.entries(condCounts)
+                .map(([name, count]) => ({ name, count }))
+                .sort((a, b) => b.count - a.count)
+                .slice(0, 6);
 
             setStats({
                 totalPatients: allDocPatients.length > 0 ? allDocPatients.length : myUniquePatients.size,
                 todayPatients: myTodayCount,
                 weeklyData: last7Days,
                 demographics: demoData,
+                peakHours: peakHoursData,
+                topConditions: topConditionsData,
                 recentActivity: recentActivityList
             });
 
@@ -1241,7 +1289,7 @@ export default function DoctorProfile() {
                     <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 sm:gap-6 text-center sm:text-left w-full sm:w-auto">
                         {/* Profile Photo Card */}
                         <div className="relative group perspective-1000 shrink-0">
-                            <div className="w-28 h-36 sm:w-36 sm:h-44 rounded-2xl sm:rounded-[2rem] bg-slate-100 dark:bg-slate-800 shadow-lg overflow-hidden flex items-center justify-center transform transition-all duration-500 group-hover:scale-105 border-4 border-white dark:border-slate-800 relative">
+                            <div className="w-28 h-36 sm:w-36 sm:h-44 rounded-2xl sm:rounded-[2rem] bg-slate-100 dark:bg-slate-800 shadow-lg overflow-hidden flex items-center justify-center transform transition-all duration-500 group-hover:scale-105 border-4 border-slate-900/[0.06] dark:border-slate-800 relative">
                                 <img
                                     src={getAvatarUrl(profile?.avatar_url)}
                                     className="w-full h-full object-cover"
@@ -1304,7 +1352,7 @@ export default function DoctorProfile() {
                                 className="hidden"
                                 accept="image/*"
                             />
-                            <div className="absolute -bottom-2 -right-2 bg-emerald-500 text-white p-1.5 sm:p-2 rounded-2xl border-4 border-white dark:border-slate-800 shadow-xl z-20">
+                            <div className="absolute -bottom-2 -right-2 bg-emerald-500 text-white p-1.5 sm:p-2 rounded-2xl border-4 border-slate-900/[0.06] dark:border-slate-800 shadow-xl z-20">
                                 <CheckCircle2 className="w-4 h-4" />
                             </div>
                         </div>
@@ -1342,21 +1390,17 @@ export default function DoctorProfile() {
                         <Button
                             variant="outline"
                             size="sm"
-                            className="rounded-2xl border-slate-200 dark:border-slate-800 gap-2 font-bold h-11 px-5 shadow-xs hover:bg-slate-50 dark:hover:bg-slate-800"
-                            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                            className="rounded-full border-slate-900/[0.06] dark:border-white/[0.04] bg-white/75 dark:bg-slate-900/65 backdrop-blur-xl gap-2 font-bold h-10 px-5 shadow-xs hover:bg-white dark:hover:bg-slate-800"
+                            onClick={() => handleTabChange('settings')}
                         >
-                            {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-                            Theme
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit Profile
                         </Button>
                         <Button
-                            onClick={(e) => {
-                                e.currentTarget.blur();
-                                fetchData();
-                                toast.success('Medical records synchronized');
-                            }}
-                            className="rounded-2xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 gap-2 font-bold h-11 px-5 shadow-lg shadow-blue-500/20 text-white border-none active:scale-95 transition-all"
+                            onClick={() => navigate(slug ? `/${slug}/consultation` : '/consultation')}
+                            className="rounded-full bg-primary hover:bg-primary/90 gap-2 font-bold h-10 px-5 shadow-[0_8px_22px_-6px_hsl(var(--primary)/0.45)] text-primary-foreground border-0 active:scale-95 transition-all"
                         >
-                            <RefreshCw className="w-4 h-4" /> Sync Records
+                            <Stethoscope className="w-4 h-4" /> Open Queue
                         </Button>
                     </div>
                 </div>
@@ -1372,38 +1416,57 @@ export default function DoctorProfile() {
             </div>
 
             <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full space-y-6 sm:space-y-8">
-                <TabsList className="bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-1.5 rounded-2xl sm:rounded-full border border-slate-200/80 dark:border-slate-800/80 w-full sm:w-auto h-auto grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2 shadow-xs">
-                    <TabsTrigger value="overview" className="rounded-xl sm:rounded-full px-3 sm:px-6 py-2 sm:py-2.5 data-[state=active]:bg-slate-900 data-[state=active]:text-white dark:data-[state=active]:bg-slate-100 dark:data-[state=active]:text-slate-900 font-extrabold text-[11px] sm:text-xs uppercase tracking-wider gap-1.5 shadow-2xs">
-                        <LayoutDashboard className="w-3.5 h-3.5" /> Overview
-                    </TabsTrigger>
-                    <TabsTrigger value="analytics" className="rounded-xl sm:rounded-full px-3 sm:px-6 py-2 sm:py-2.5 data-[state=active]:bg-slate-900 data-[state=active]:text-white dark:data-[state=active]:bg-slate-100 dark:data-[state=active]:text-slate-900 font-extrabold text-[11px] sm:text-xs uppercase tracking-wider gap-1.5 shadow-2xs">
-                        <BarChart3 className="w-3.5 h-3.5" /> Analytics
-                    </TabsTrigger>
-                    <TabsTrigger value="protocols" className="rounded-xl sm:rounded-full px-3 sm:px-6 py-2 sm:py-2.5 data-[state=active]:bg-slate-900 data-[state=active]:text-white dark:data-[state=active]:bg-slate-100 dark:data-[state=active]:text-slate-900 font-extrabold text-[11px] sm:text-xs uppercase tracking-wider gap-1.5 shadow-2xs">
-                        <Stethoscope className="w-3.5 h-3.5" /> Protocols
-                    </TabsTrigger>
-                    <TabsTrigger value="settings" className="rounded-xl sm:rounded-full px-3 sm:px-6 py-2 sm:py-2.5 data-[state=active]:bg-slate-900 data-[state=active]:text-white dark:data-[state=active]:bg-slate-100 dark:data-[state=active]:text-slate-900 font-extrabold text-[11px] sm:text-xs uppercase tracking-wider gap-1.5 shadow-2xs">
-                        <User className="w-3.5 h-3.5" /> Doctor Settings
-                    </TabsTrigger>
-                </TabsList>
+                <div className="bg-slate-900/[0.06] dark:bg-white/[0.08] backdrop-blur-xl p-1.5 rounded-2xl sm:rounded-full border border-slate-900/[0.05] dark:border-white/[0.08] w-full sm:w-fit grid grid-cols-2 sm:flex sm:items-center gap-1 shadow-inner">
+                    {[
+                        { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+                        { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+                        { id: 'protocols', label: 'Protocols', icon: Stethoscope },
+                        { id: 'settings', label: 'Doctor Settings', icon: User },
+                    ].map((t) => {
+                        const Icon = t.icon;
+                        const isActive = activeTab === t.id;
+                        return (
+                            <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => handleTabChange(t.id)}
+                                className={cn(
+                                    "relative z-10 flex items-center justify-center gap-1.5 rounded-xl sm:rounded-full px-3 sm:px-5 py-2 font-extrabold text-[11px] sm:text-xs uppercase tracking-wider transition-colors whitespace-nowrap",
+                                    isActive
+                                        ? "text-slate-900 dark:text-white"
+                                        : "text-muted-foreground hover:text-foreground"
+                                )}
+                            >
+                                {isActive && (
+                                    <motion.span
+                                        layoutId="profile-tab-pill"
+                                        transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                                        className="absolute inset-0 rounded-xl sm:rounded-full bg-white dark:bg-slate-800 shadow-[0_2px_10px_rgba(15,23,42,0.12)] -z-10"
+                                    />
+                                )}
+                                <Icon className="w-3.5 h-3.5 shrink-0" />
+                                <span>{t.label}</span>
+                            </button>
+                        );
+                    })}
+                </div>
 
                 <TabsContent value="overview" className="space-y-6 focus-visible:outline-none">
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        {/* Card 1: Total Patients Treated - Modern Emerald Accent Card */}
-                        <Card className="rounded-[2rem] border border-slate-200/80 dark:border-slate-800 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-blur-md shadow-xs hover:shadow-md transition-all relative overflow-hidden group">
-                            <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500" />
+                        {/* Card 1: Total Patients Treated — Clean Apple Glass (no harsh top color bar) */}
+                        <Card className="rounded-[26px] hover:shadow-lg transition-all relative overflow-hidden group">
                             <CardContent className="p-7 space-y-4">
                                 <div className="flex items-center justify-between">
-                                    <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/50">
+                                    <div className="p-3 rounded-2xl bg-primary/10 text-primary">
                                         <Users className="w-5 h-5" />
                                     </div>
-                                    <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/50 dark:border-emerald-800/40">
-                                        Lifetime Active
+                                    <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-900/[0.05] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300">
+                                        Lifetime
                                     </span>
                                 </div>
                                 <div>
                                     <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Total Patients Treated</p>
-                                    <h3 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white mt-1">
+                                    <h3 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white mt-1 tabular-nums">
                                         {stats.totalPatients.toLocaleString()}
                                     </h3>
                                 </div>
@@ -1414,64 +1477,64 @@ export default function DoctorProfile() {
                             </CardContent>
                         </Card>
 
-                        {/* Card 2: Saved Protocols - Modern Amber Accent Card */}
-                        <Card className="rounded-[2rem] border border-slate-200/80 dark:border-slate-800 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-blur-md shadow-xs hover:shadow-md transition-all relative overflow-hidden group">
-                            <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-500 via-orange-500 to-rose-400" />
+                        {/* Card 2: Saved Protocols — Clean Apple Glass (no harsh top color bar) */}
+                        <Card className="rounded-[26px] hover:shadow-lg transition-all relative overflow-hidden group">
                             <CardContent className="p-7 space-y-4">
                                 <div className="flex items-center justify-between">
-                                    <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-100 dark:border-amber-900/50">
+                                    <div className="p-3 rounded-2xl bg-primary/10 text-primary">
                                         <FileSignature className="w-5 h-5" />
                                     </div>
-                                    <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/50 dark:border-amber-800/40">
+                                    <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-900/[0.05] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300">
                                         Rx Templates
                                     </span>
                                 </div>
                                 <div>
                                     <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Saved Protocols</p>
-                                    <h3 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white mt-1">
+                                    <h3 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white mt-1 tabular-nums">
                                         {protocols.length}
                                     </h3>
                                 </div>
                                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium pt-1">
-                                    <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                                    <FileText className="w-3.5 h-3.5 text-primary shrink-0" />
                                     <span>Fast 1-Click Prescription Bundles</span>
                                 </div>
                             </CardContent>
                         </Card>
 
-                        {/* Card 3: Quick Actions */}
-                        <Card className="rounded-[2rem] border border-slate-200/80 dark:border-slate-800 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-blur-md shadow-xs hover:shadow-md transition-all p-7 flex flex-col justify-between gap-4">
+                        {/* Card 3: Practice Snapshot & Readiness (replaces redundant Quick Actions) */}
+                        <Card className="rounded-[26px] hover:shadow-lg transition-all p-7 flex flex-col justify-between gap-4">
                             <div className="flex items-center justify-between">
-                                <h4 className="text-[11px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">Quick Actions</h4>
-                                <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                                    Shortcuts
+                                <h4 className="text-[11px] font-black uppercase tracking-widest text-muted-foreground">Practice Readiness</h4>
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
+                                    {stats.todayPatients} today
                                 </span>
                             </div>
-                            <div className="grid grid-cols-3 gap-2">
-                                {[
-                                    { icon: <Plus className="w-5 h-5" />, label: "Entry", color: "bg-teal-50 dark:bg-teal-900/40 text-teal-600 dark:text-teal-400", path: slug ? `/${slug}/nurse` : "/nurse" },
-                                    { icon: <Stethoscope className="w-5 h-5" />, label: "Queue", color: "bg-sky-50 dark:bg-sky-900/40 text-sky-600 dark:text-sky-400", path: slug ? `/${slug}/consultation` : "/consultation" },
-                                    { icon: <Printer className="w-5 h-5" />, label: "Print", color: "bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400", path: slug ? `/${slug}/print` : "/print" }
-                                ].map(a => (
-                                    <button
-                                        key={a.label}
-                                        onClick={() => navigate(a.path)}
-                                        className="flex flex-col items-center gap-1.5 hover:scale-105 transition-transform"
-                                    >
-                                        <div className={cn("w-12 h-12 rounded-2xl flex items-center justify-center transition-all", a.color)}>
-                                            {a.icon}
-                                        </div>
-                                        <span className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase">{a.label}</span>
-                                    </button>
-                                ))}
+                            <div className="space-y-2.5 text-xs">
+                                <div className="flex items-center justify-between p-2.5 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.06]">
+                                    <span className="font-semibold text-muted-foreground">Registration ID</span>
+                                    <span className={cn("font-black", (profile as any)?.registration_id ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600")}>
+                                        {(profile as any)?.registration_id ? 'Added' : 'Missing'}
+                                    </span>
+                                </div>
+                                <div className="flex items-center justify-between p-2.5 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.06]">
+                                    <span className="font-semibold text-muted-foreground">Digital Signature</span>
+                                    <span className={cn("font-black", digitalSignatureEnabled ? "text-emerald-600 dark:text-emerald-400" : "text-slate-500")}>
+                                        {digitalSignatureEnabled ? 'Enabled' : 'Off'}
+                                    </span>
+                                </div>
+                                <div className="flex items-center justify-between p-2.5 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.06]">
+                                    <span className="font-semibold text-muted-foreground">Top Condition</span>
+                                    <span className="font-black text-foreground truncate max-w-[140px]">
+                                        {stats.topConditions[0]?.name || '—'}
+                                    </span>
+                                </div>
                             </div>
-                            <p className="text-[10px] text-muted-foreground text-center font-medium">Instant navigation across your clinical flow</p>
                         </Card>
                     </div>
 
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 pt-4">
                         {/* Activity Timeline */}
-                        <Card className="border-slate-100 dark:border-slate-800 rounded-[2rem] shadow-sm bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl overflow-hidden">
+                        <Card className="border-slate-900/[0.06] dark:border-white/[0.04] bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] overflow-hidden">
                             <CardHeader className="border-b border-slate-50 dark:border-slate-800 px-8 py-6">
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
@@ -1545,7 +1608,7 @@ export default function DoctorProfile() {
                         </Card>
 
                         {/* Mini Analytics */}
-                        <Card className="border-border dark:border-slate-800 rounded-[2rem] shadow-sm bg-card overflow-hidden p-8 flex flex-col">
+                        <Card className="rounded-[26px] overflow-hidden p-8 flex flex-col">
                             <div className="flex items-center justify-between mb-8">
                                 <div>
                                     <h3 className="text-sm font-black uppercase tracking-widest text-muted-foreground">Weekly Performance</h3>
@@ -1582,7 +1645,7 @@ export default function DoctorProfile() {
 
                 <TabsContent value="analytics" className="space-y-8 focus-visible:outline-none">
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                        <Card className="border-slate-100 dark:border-slate-800 rounded-[2rem] p-4 md:p-8 space-y-8 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm transition-all duration-300">
+                        <Card className="rounded-[26px] p-5 md:p-8 space-y-6 transition-all duration-300">
                             <div className="flex items-center justify-between">
                                 <div>
                                     <CardTitle className="text-2xl font-black tracking-tight mb-1 dark:text-slate-100">Patient Volume Trend</CardTitle>
@@ -1617,7 +1680,7 @@ export default function DoctorProfile() {
                             </div>
                         </Card>
 
-                        <Card className="border-slate-100 dark:border-slate-800 rounded-[2rem] p-4 md:p-8 space-y-8 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm flex flex-col transition-all duration-300">
+                        <Card className="rounded-[26px] p-5 md:p-8 space-y-6 flex flex-col transition-all duration-300">
                             <div>
                                 <CardTitle className="text-2xl font-black tracking-tight mb-1 dark:text-slate-100">Demographics</CardTitle>
                                 <CardDescription className="dark:text-slate-400">Your patients' age and gender distribution.</CardDescription>
@@ -1684,11 +1747,95 @@ export default function DoctorProfile() {
                             )}
                         </Card>
                     </div>
+
+                    {/* Doctor-Specific Insights Row: Peak Consulting Hours & Top Conditions Treated */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        <Card className="rounded-[26px] p-5 md:p-8 space-y-6">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <CardTitle className="text-2xl font-black tracking-tight mb-1 dark:text-slate-100">Peak Consulting Hours</CardTitle>
+                                    <CardDescription className="dark:text-slate-400">Your busiest clinic hours across your recent prescriptions.</CardDescription>
+                                </div>
+                                <div className="p-3 rounded-2xl bg-primary/10 text-primary">
+                                    <Clock className="w-5 h-5" />
+                                </div>
+                            </div>
+                            {stats.peakHours.length === 0 ? (
+                                <div className="h-[240px] flex items-center justify-center text-xs font-bold text-muted-foreground">
+                                    No prescription timing data yet.
+                                </div>
+                            ) : (
+                                <div className="h-[260px] w-full">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <AreaChart data={stats.peakHours} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                                            <defs>
+                                                <linearGradient id="docPeakGrad" x1="0" y1="0" x2="0" y2="1">
+                                                    <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.35} />
+                                                    <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0.02} />
+                                                </linearGradient>
+                                            </defs>
+                                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                                            <XAxis
+                                                dataKey="hour"
+                                                axisLine={false}
+                                                tickLine={false}
+                                                tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11, fontWeight: 700 }}
+                                            />
+                                            <YAxis
+                                                axisLine={false}
+                                                tickLine={false}
+                                                tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 10 }}
+                                            />
+                                            <Tooltip content={<CustomTooltip />} />
+                                            <Area type="monotone" dataKey="count" name="Patients" stroke="hsl(var(--primary))" strokeWidth={3} fill="url(#docPeakGrad)" />
+                                        </AreaChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            )}
+                        </Card>
+
+                        <Card className="rounded-[26px] p-5 md:p-8 space-y-6">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <CardTitle className="text-2xl font-black tracking-tight mb-1 dark:text-slate-100">Top Conditions Treated</CardTitle>
+                                    <CardDescription className="dark:text-slate-400">Most frequent diagnoses in your prescriptions.</CardDescription>
+                                </div>
+                                <div className="p-3 rounded-2xl bg-primary/10 text-primary">
+                                    <Stethoscope className="w-5 h-5" />
+                                </div>
+                            </div>
+                            {stats.topConditions.length === 0 ? (
+                                <div className="h-[240px] flex items-center justify-center text-xs font-bold text-muted-foreground">
+                                    No diagnosis records yet.
+                                </div>
+                            ) : (
+                                <div className="space-y-3 pt-1">
+                                    {(() => {
+                                        const maxCount = Math.max(...stats.topConditions.map((c) => c.count), 1);
+                                        return stats.topConditions.map((cond) => (
+                                            <div key={cond.name} className="space-y-1.5">
+                                                <div className="flex items-center justify-between text-xs">
+                                                    <span className="font-extrabold text-slate-800 dark:text-slate-100 truncate pr-2">{cond.name}</span>
+                                                    <span className="font-black text-primary tabular-nums shrink-0">{cond.count}</span>
+                                                </div>
+                                                <div className="h-2.5 w-full rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] overflow-hidden">
+                                                    <div
+                                                        className="h-full rounded-full bg-primary transition-all duration-500"
+                                                        style={{ width: `${Math.max(8, Math.round((cond.count / maxCount) * 100))}%` }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        ));
+                                    })()}
+                                </div>
+                            )}
+                        </Card>
+                    </div>
                 </TabsContent>
 
 
                 <TabsContent value="protocols" className="space-y-6 focus-visible:outline-none">
-                    <Card className="border-slate-100 dark:border-slate-800 rounded-[2rem] p-8 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-sm">
+                    <Card className="rounded-[26px] p-6 sm:p-8">
                         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
                             <div>
                                 <CardTitle className="text-3xl font-black tracking-tighter mb-1 dark:text-slate-100">Medicine Protocols</CardTitle>
@@ -1704,7 +1851,7 @@ export default function DoctorProfile() {
 
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                             {protocols.map((p, i) => (
-                                <Card key={p.id} className="group relative border-slate-100 dark:border-slate-800 rounded-3xl hover:border-blue-200 dark:hover:border-blue-700 transition-all hover:shadow-xl hover:-translate-y-1 bg-white dark:bg-slate-800/50 overflow-hidden">
+                                <Card key={p.id} className="group relative rounded-[24px] hover:border-primary/40 transition-all hover:shadow-xl hover:-translate-y-0.5 overflow-hidden">
                                     <div className="absolute top-0 left-0 w-full h-1 bg-blue-500 opacity-0 group-hover:opacity-100 transition-opacity" />
                                     <CardContent className="p-6 space-y-4">
                                         <div className="flex items-center justify-between">
@@ -1773,8 +1920,8 @@ export default function DoctorProfile() {
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8 items-start">
                             {/* Left Column: Doctor Professional Credentials */}
                             <div className="space-y-6">
-                                <Card className="border-slate-200/80 dark:border-slate-800/80 rounded-[2rem] p-6 sm:p-8 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-xs backdrop-blur-sm">
-                                    <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                                <Card className="rounded-[26px] p-6 sm:p-8 space-y-6">
+                                    <div className="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-white/10">
                                         <div className="flex items-center gap-3">
                                             <div className="p-2.5 bg-blue-50 dark:bg-blue-950/40 text-blue-600 rounded-xl">
                                                 <User className="w-5 h-5" />
@@ -1866,8 +2013,8 @@ export default function DoctorProfile() {
 
                             {/* Right Column: Digital Signature & Clinic Settings Guidance */}
                             <div className="space-y-6">
-                                <Card className="border-slate-200/80 dark:border-slate-800/80 rounded-[2rem] p-6 sm:p-8 space-y-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl shadow-xs backdrop-blur-sm">
-                                    <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                                <Card className="rounded-[26px] p-6 sm:p-8 space-y-6">
+                                    <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200/60 dark:border-white/10">
                                         <div className="flex items-center gap-3 min-w-0">
                                             <div className="p-2.5 bg-amber-50 dark:bg-amber-900/40 rounded-xl shrink-0">
                                                 <FileSignature className="w-5 h-5 text-amber-600 dark:text-amber-400" />
@@ -1984,7 +2131,7 @@ export default function DoctorProfile() {
                             <Button
                                 type="submit"
                                 disabled={saving}
-                                className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs uppercase tracking-wider px-8 sm:px-12 h-12 sm:h-14 rounded-2xl shadow-xl shadow-blue-500/20 transition-all active:scale-95 gap-2"
+                                className="w-full sm:w-auto font-extrabold text-xs uppercase tracking-wider px-8 sm:px-12 h-12 sm:h-14 rounded-2xl transition-all active:scale-95 gap-2"
                             >
                                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                                 Save Doctor Identity
@@ -1995,11 +2142,11 @@ export default function DoctorProfile() {
 
             {/* Add Protocol Dialog */}
             <Dialog open={showAddProtocolDialog} onOpenChange={setShowAddProtocolDialog}>
-                <DialogContent className="max-w-4xl w-[95vw] p-0 overflow-hidden border-none bg-slate-50 dark:bg-slate-900 rounded-[2.5rem] shadow-2xl">
-                    <DialogHeader className="p-8 bg-white dark:bg-slate-800 border-b dark:border-slate-700">
+                <DialogContent className="max-w-4xl w-[95vw] p-0 overflow-hidden border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-[28px] shadow-[0_24px_60px_-14px_rgba(15,23,42,0.28)]">
+                    <DialogHeader className="p-6 sm:p-8 bg-white/65 dark:bg-slate-900/60 backdrop-blur-xl border-b border-slate-900/[0.06] dark:border-white/[0.08]">
                         <div className="flex items-center gap-4">
-                            <div className="p-3 bg-blue-50 dark:bg-blue-900/40 rounded-2xl">
-                                <Plus className="w-6 h-6 text-blue-600 dark:text-blue-400" />
+                            <div className="p-3 bg-primary/12 text-primary rounded-2xl">
+                                <Plus className="w-6 h-6" />
                             </div>
                             <div>
                                 <DialogTitle className="text-2xl font-black tracking-tight text-slate-900 dark:text-slate-100">
@@ -2010,14 +2157,14 @@ export default function DoctorProfile() {
                         </div>
                     </DialogHeader>
 
-                    <div className="p-8 space-y-8 max-h-[60vh] overflow-y-auto">
-                        <div className="space-y-3">
+                    <div className="p-6 sm:p-8 space-y-6 max-h-[60vh] overflow-y-auto">
+                        <div className="space-y-2.5">
                             <Label className="text-xs font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 ml-1">Protocol Name</Label>
                             <Input
                                 placeholder="e.g. Standard Viral Fever, Post-Op Care"
                                 value={newProtocolName}
                                 onChange={e => setNewProtocolName(e.target.value)}
-                                className="h-14 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-2xl font-black text-lg shadow-sm focus:ring-blue-500"
+                                className="h-13 bg-white/90 dark:bg-slate-800/80 border-slate-900/[0.06] dark:border-white/10 rounded-2xl font-black text-base shadow-sm"
                             />
                         </div>
 
@@ -2028,7 +2175,7 @@ export default function DoctorProfile() {
 
                             <div className="space-y-4">
                                 {newProtocolMedicines.map((m, idx) => (
-                                    <div key={idx} className="p-5 bg-white dark:bg-slate-800 rounded-[2rem] border border-slate-100 dark:border-slate-700 space-y-4 animate-in fade-in slide-in-from-top-2 duration-300 relative group/row">
+                                    <div key={idx} className="p-5 bg-white/90 dark:bg-slate-800/75 rounded-[24px] border border-slate-900/[0.06] dark:border-white/10 shadow-[0_6px_20px_-6px_rgba(15,23,42,0.08)] space-y-4 animate-in fade-in slide-in-from-top-2 duration-300 relative group/row">
                                         <div className="space-y-4">
                                             {/* Row 1: Type + Name + Trash */}
                                             <div className="grid grid-cols-12 gap-3 items-end">
@@ -2198,7 +2345,7 @@ export default function DoctorProfile() {
                                             type="button" 
                                             variant="outline" 
                                             onClick={() => setNewProtocolMedicines([...newProtocolMedicines, { type: 'Tab.', name: '', dosage: '', frequency: '', duration: '', route: '', instructions: '' }])}
-                                            className="rounded-full h-11 px-8 text-[11px] font-black uppercase tracking-widest border-2 border-dashed border-blue-200 text-blue-600 hover:bg-blue-50 transition-all hover:scale-105 active:scale-95 group"
+                                            className="rounded-full h-11 px-8 text-[11px] font-black uppercase tracking-widest border-2 border-dashed border-primary/35 text-primary hover:bg-primary/5 transition-all hover:scale-105 active:scale-95 group"
                                         >
                                             <Plus className="w-4 h-4 mr-2 group-hover:rotate-90 transition-transform" /> Add Another Medicine
                                         </Button>
@@ -2208,12 +2355,12 @@ export default function DoctorProfile() {
                         </div>
                     </div>
 
-                    <DialogFooter className="p-8 bg-white dark:bg-slate-800 border-t dark:border-slate-700 flex items-center justify-between">
-                        <Button variant="ghost" onClick={() => setShowAddProtocolDialog(false)} className="rounded-full font-bold h-12 px-8 uppercase text-[10px] tracking-widest dark:text-slate-300">Cancel</Button>
+                    <DialogFooter className="p-6 sm:p-8 bg-white/65 dark:bg-slate-900/60 backdrop-blur-xl border-t border-slate-900/[0.06] dark:border-white/[0.08] flex items-center justify-between">
+                        <Button variant="ghost" onClick={() => setShowAddProtocolDialog(false)} className="rounded-full font-bold h-11 px-7 uppercase text-[10px] tracking-widest dark:text-slate-300">Cancel</Button>
                         <Button 
                             onClick={handleSaveProtocol} 
                             disabled={isSavingProtocol || !newProtocolName || newProtocolMedicines.length === 0}
-                            className="rounded-full bg-blue-600 hover:bg-blue-700 text-white font-black h-12 px-10 uppercase text-[10px] tracking-widest shadow-xl shadow-blue-200"
+                            className="rounded-full font-black h-11 px-9 uppercase text-[10px] tracking-widest"
                         >
                             {isSavingProtocol ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}
                             Save Protocol

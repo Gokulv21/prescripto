@@ -482,7 +482,7 @@ export default function NurseEntry() {
   if (step === 'done') {
     return (
       <div className="p-6 flex items-center justify-center min-h-[80vh]">
-        <Card className="w-full max-w-md text-center animate-fade-in shadow-2xl border-primary/20 bg-card/80 backdrop-blur-sm">
+        <Card className="w-full max-w-md text-center animate-fade-in shadow-2xl border-primary/20">
           <CardContent className="pt-10 pb-10 space-y-6">
             <div className="relative inline-block">
                 <CheckCircle className="w-20 h-20 text-success mx-auto drop-shadow-lg" />
@@ -582,13 +582,12 @@ export default function NurseEntry() {
                             <div className="flex flex-col md:flex-row gap-3 sm:gap-4 items-stretch md:items-center">
                                 <Button
                                     type="button"
-                                    variant="outline"
                                     onClick={() => setQrScannerOpen(true)}
-                                    className="h-12 sm:h-14 px-4 rounded-xl border-primary/30 bg-primary/5 hover:bg-primary/10 text-primary font-bold gap-2 shrink-0"
+                                    className="h-12 sm:h-14 px-5 rounded-2xl bg-primary hover:bg-primary/90 text-primary-foreground font-extrabold gap-2 shrink-0 border border-white/25 shadow-[0_8px_22px_-6px_hsl(var(--primary)/0.45),inset_0_1px_0_rgba(255,255,255,0.35)] active:scale-[0.97] transition-all"
                                     title="Scan Patient QR from Old Prescription"
                                 >
-                                    <QrCode className="w-5 h-5" />
-                                    <span>Scan QR</span>
+                                    <QrCode className="w-5 h-5 text-primary-foreground shrink-0" />
+                                    <span className="tracking-tight">Scan QR</span>
                                 </Button>
                                 <div className="relative flex-1 w-full">
                                     {isSearching ? (
@@ -744,7 +743,7 @@ export default function NurseEntry() {
                                     <div className="grid grid-cols-4 gap-3">
                                         <div className="col-span-1">
                                             <Select value={patient.title} onValueChange={v => setPatient(p => ({ ...p, title: v }))}>
-                                                <SelectTrigger className="h-12 rounded-xl focus:ring-primary/10 border-border bg-card"><SelectValue placeholder="Ti" /></SelectTrigger>
+                                                <SelectTrigger className="h-12 rounded-xl focus:ring-primary/10 border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/60 backdrop-blur-md"><SelectValue placeholder="Ti" /></SelectTrigger>
                                                 <SelectContent>
                                                     <SelectItem value="Mr.">Mr.</SelectItem>
                                                     <SelectItem value="Mast.">Mast.</SelectItem>
@@ -757,7 +756,7 @@ export default function NurseEntry() {
                                         <div className="col-span-3">
                                             <Input 
                                                 ref={nameRef}
-                                                className="h-12 rounded-xl focus:ring-primary/10 border-border bg-card placeholder:text-muted-foreground/30 font-medium" 
+                                                className="h-12 rounded-xl focus:ring-primary/10 border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/60 backdrop-blur-md placeholder:text-muted-foreground/30 font-medium" 
                                                 value={patient.name} 
                                                 onChange={e => setPatient(p => ({ ...p, name: e.target.value }))} 
                                                 onKeyDown={(e) => handleKeyDown(e, ageRef)}
@@ -786,12 +785,12 @@ export default function NurseEntry() {
                                                     }}
                                                     onKeyDown={(e) => handleKeyDown(e, phoneRef)}
                                                     placeholder="Age"
-                                                    className="h-12 rounded-xl focus:ring-primary/10 border-border bg-card font-medium flex-1"
+                                                    className="h-12 rounded-xl focus:ring-primary/10 border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/60 backdrop-blur-md font-medium flex-1"
                                                 />
                                                 <Select value={ageUnit} onValueChange={(v: any) => {
                                                     setAgeUnit(v);
                                                 }}>
-                                                    <SelectTrigger className="h-12 w-[85px] rounded-xl focus:ring-primary/10 border-border bg-card"><SelectValue /></SelectTrigger>
+                                                    <SelectTrigger className="h-12 w-[85px] rounded-xl focus:ring-primary/10 border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/60 backdrop-blur-md"><SelectValue /></SelectTrigger>
                                                     <SelectContent>
                                                         <SelectItem value="years">Yrs</SelectItem>
                                                         <SelectItem value="months">Mo</SelectItem>
@@ -806,7 +805,7 @@ export default function NurseEntry() {
                                                 setPatient(p => ({ ...p, sex: v }));
                                             }}
                                         >
-                                            <SelectTrigger className="h-12 rounded-xl focus:ring-primary/10 border-border bg-card font-medium">
+                                            <SelectTrigger className="h-12 rounded-xl focus:ring-primary/10 border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/60 backdrop-blur-md font-medium">
                                                 <SelectValue placeholder="Gender" />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -828,7 +827,7 @@ export default function NurseEntry() {
                                         ref={phoneRef}
                                         type="tel"
                                         inputMode="tel"
-                                        className="h-12 rounded-xl focus:ring-primary/10 border-border bg-card font-medium placeholder:text-muted-foreground/30"
+                                        className="h-12 rounded-xl focus:ring-primary/10 border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/60 backdrop-blur-md font-medium placeholder:text-muted-foreground/30"
                                         value={patient.phone}
                                         onChange={e => {
                                             const val = e.target.value.replace(/\D/g, '').slice(0, 10);
@@ -845,7 +844,7 @@ export default function NurseEntry() {
                                     </Label>
                                     <Input 
                                         ref={addressRef}
-                                        className="h-12 rounded-xl focus:ring-primary/10 border-border bg-card font-medium placeholder:text-muted-foreground/30" 
+                                        className="h-12 rounded-xl focus:ring-primary/10 border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/60 backdrop-blur-md font-medium placeholder:text-muted-foreground/30" 
                                         value={patient.address} 
                                         onChange={e => setPatient(p => ({ ...p, address: e.target.value }))} 
                                         onKeyDown={(e) => handleKeyDown(e)}
@@ -871,7 +870,7 @@ export default function NurseEntry() {
         )}
 
         {step === 'vitals' && (
-          <Card className="animate-fade-in shadow-2xl border-primary/20 max-w-4xl mx-auto overflow-hidden bg-card">
+          <Card className="animate-fade-in shadow-2xl border-primary/20 max-w-4xl mx-auto overflow-hidden">
             <CardHeader className="bg-primary/5 py-6 sm:py-8 px-4 sm:px-6 border-b border-primary/10">
                 <div className="flex items-center justify-between">
                     <div className="space-y-1">
@@ -884,7 +883,7 @@ export default function NurseEntry() {
               <div className="bg-primary/5 p-4 rounded-xl border border-primary/10">
                  <Label className="text-xs font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-2 mb-3">Route to Specific Doctor (Optional)</Label>
                  <Select value={assignedDoctorId} onValueChange={setAssignedDoctorId}>
-                     <SelectTrigger className="h-14 rounded-2xl border-border bg-card font-bold text-lg focus:ring-primary/10">
+                     <SelectTrigger className="h-14 rounded-2xl border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/60 backdrop-blur-md font-bold text-lg focus:ring-primary/10">
                          <SelectValue placeholder="General Queue" />
                      </SelectTrigger>
                      <SelectContent>
@@ -909,7 +908,7 @@ export default function NurseEntry() {
                   <Label className="text-xs font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-2">Weight <span className="text-muted-foreground/40">(kg)</span></Label>
                   <Input
                     ref={weightRef}
-                    className="h-14 rounded-2xl text-xl font-bold border-border bg-card focus:ring-primary/10"
+                    className="h-14 rounded-2xl text-xl font-bold border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/60 backdrop-blur-md focus:ring-primary/10"
                     type="number"
                     step="0.1"
                     min="0"
@@ -941,7 +940,7 @@ export default function NurseEntry() {
                         }
                       }}
                       onKeyDown={(e) => handleKeyDown(e, dbpRef)}
-                      className="h-14 rounded-2xl text-xl font-bold text-center border-border bg-card focus:ring-primary/10"
+                      className="h-14 rounded-2xl text-xl font-bold text-center border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/60 backdrop-blur-md focus:ring-primary/10"
                     />
                     <span className="text-primary font-black text-2xl">/</span>
                     <Input
@@ -960,7 +959,7 @@ export default function NurseEntry() {
                         }
                       }}
                       onKeyDown={(e) => handleKeyDown(e, pulseRef)}
-                      className="h-14 rounded-2xl text-xl font-bold text-center border-border bg-card focus:ring-primary/10"
+                      className="h-14 rounded-2xl text-xl font-bold text-center border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/60 backdrop-blur-md focus:ring-primary/10"
                     />
                   </div>
                 </div>
@@ -969,7 +968,7 @@ export default function NurseEntry() {
                   <Input
                     ref={pulseRef}
                     id="pulse-input"
-                    className="h-14 rounded-2xl text-xl font-bold border-border bg-card focus:ring-primary/10"
+                    className="h-14 rounded-2xl text-xl font-bold border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/60 backdrop-blur-md focus:ring-primary/10"
                     type="number"
                     min="0"
                     max="250"
@@ -986,7 +985,7 @@ export default function NurseEntry() {
                    <Label className="text-xs font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-2">SpO2 <span className="text-muted-foreground/40">(%)</span></Label>
                    <Input
                      ref={spo2Ref}
-                     className={`h-14 rounded-2xl text-xl font-bold border-border bg-card focus:ring-primary/10 ${vitalsWarnings.spo2 ? 'border-amber-400 focus-visible:ring-amber-400/30' : ''}`}
+                     className={`h-14 rounded-2xl text-xl font-bold border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/60 backdrop-blur-md focus:ring-primary/10 ${vitalsWarnings.spo2 ? 'border-amber-400 focus-visible:ring-amber-400/30' : ''}`}
                      type="number"
                      step="0.1"
                      min="0"
@@ -1007,7 +1006,7 @@ export default function NurseEntry() {
                    <Label className="text-xs font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-2">Temperature <span className="text-muted-foreground/40">(°F)</span></Label>
                    <Input
                      ref={tempRef}
-                     className={`h-14 rounded-2xl text-xl font-bold border-border bg-card focus:ring-primary/10 ${vitalsWarnings.temperature ? 'border-amber-400 focus-visible:ring-amber-400/30' : ''}`}
+                     className={`h-14 rounded-2xl text-xl font-bold border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/60 backdrop-blur-md focus:ring-primary/10 ${vitalsWarnings.temperature ? 'border-amber-400 focus-visible:ring-amber-400/30' : ''}`}
                      type="number"
                      step="0.1"
                      min="90"
@@ -1028,7 +1027,7 @@ export default function NurseEntry() {
                    <Label className="text-xs font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-2">CBG <span className="text-muted-foreground/40">(mg/dL)</span></Label>
                    <Input
                      ref={cbgRef}
-                     className={`h-14 rounded-2xl text-xl font-bold border-border bg-card focus:ring-primary/10 ${vitalsWarnings.cbg ? 'border-amber-400 focus-visible:ring-amber-400/30' : ''}`}
+                     className={`h-14 rounded-2xl text-xl font-bold border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/60 backdrop-blur-md focus:ring-primary/10 ${vitalsWarnings.cbg ? 'border-amber-400 focus-visible:ring-amber-400/30' : ''}`}
                      type="number"
                      min="0"
                      max="600"

@@ -12,7 +12,7 @@ export default function HistoryViewer({ history, onViewRx }: HistoryViewerProps)
   if (history.length === 0) return null;
 
   return (
-    <Card className="border-none shadow-sm bg-card">
+    <Card className="border border-slate-900/[0.06] dark:border-white/12 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_36px_-10px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.06)] rounded-[24px]">
       <CardHeader className="pb-3 px-6">
         <CardTitle className="text-base flex items-center gap-2">
           <History className="w-4 h-4 text-primary" />
@@ -20,9 +20,9 @@ export default function HistoryViewer({ history, onViewRx }: HistoryViewerProps)
         </CardTitle>
       </CardHeader>
       <CardContent className="px-6 pb-6">
-        <div className="space-y-3 max-h-56 overflow-auto">
+        <div className="space-y-2.5 max-h-56 overflow-auto">
           {history.map(h => (
-            <div key={h.id} className="text-sm p-3 rounded-xl bg-muted border border-border flex items-center justify-between group hover:border-slate-300 dark:hover:border-slate-700 transition-all">
+            <div key={h.id} className="text-sm p-3.5 rounded-[18px] bg-white/90 dark:bg-slate-800/75 border border-slate-900/[0.06] dark:border-white/10 shadow-[0_3px_10px_-3px_rgba(15,23,42,0.07)] dark:shadow-[0_4px_12px_-3px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.06)] flex items-center justify-between group hover:border-primary/35 transition-all">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                    <span className="font-bold text-foreground">{new Date(h.created_at).toLocaleDateString()}</span>

@@ -33,6 +33,7 @@ import QueuePanel from '@/components/consultation/QueuePanel';
 import HistoryViewer from '@/components/consultation/HistoryViewer';
 import ConsultationForm from '@/components/consultation/ConsultationForm';
 import { useModalBackHandler } from '@/lib/backNavigation';
+import { SwipeablePrescriptionView } from '@/components/SwipeablePrescriptionView';
 import type { Clinic } from '@/types/clinic';
 
 export default function DoctorConsultation() {
@@ -278,6 +279,30 @@ export default function DoctorConsultation() {
     selectVisit(v, true);
   };
 
+  const historyRxLoadTokenRef = useRef(0);
+  const openHistoryVisit = async (h: any) => {
+    if (!h) return;
+    const token = ++historyRxLoadTokenRef.current;
+    setViewingHistoryRx(h);
+    setLoadingHistoryRx(true);
+    setCurrentHistoryRx(null);
+    try {
+      const rxObj = Array.isArray(h.prescriptions) ? h.prescriptions[0] : h.prescriptions;
+      const hasFullRx =
+        rxObj && typeof rxObj === 'object' && ('medicines' in rxObj || 'advice_image' in rxObj || 'clinical_notes' in rxObj);
+      if (hasFullRx) {
+        if (historyRxLoadTokenRef.current === token) setCurrentHistoryRx(rxObj);
+      } else {
+        const { data } = await supabase.from('prescriptions').select('*').eq('visit_id', h.id).maybeSingle();
+        if (historyRxLoadTokenRef.current === token && data) setCurrentHistoryRx(data);
+      }
+    } catch (err) {
+      console.warn('[DoctorConsultation] Failed loading history Rx:', err);
+    } finally {
+      if (historyRxLoadTokenRef.current === token) setLoadingHistoryRx(false);
+    }
+  };
+
   const handlePrescriptionSave = (data: string | string[] | null, pages: any[][]) => {
     setPrescriptionImage(Array.isArray(data) ? JSON.stringify(data) : data);
     setPrescriptionPaths(pages as any);
@@ -393,11 +418,11 @@ Wishing you a quick recovery!
   };
 
   return (
-    <div className="flex flex-col md:flex-row h-[calc(100vh-64px)] md:h-[calc(100vh-0px)] overflow-hidden bg-slate-50 dark:bg-slate-950">
+    <div className="flex flex-col md:flex-row h-[calc(100vh-64px)] md:h-[calc(100vh-0px)] overflow-hidden bg-transparent">
       
-      {/* ── Token Switcher Rail (Shows when patient is active) ── */}
+      {/* ── Token Switcher Rail (Floating Apple Glass Pill Rail) ── */}
       {selectedVisit && (
-        <div className="hidden md:flex w-20 border-r border-border flex-col items-center py-6 gap-6 bg-muted/20 shrink-0">
+        <div className="hidden md:flex w-[72px] my-4 ml-4 rounded-[26px] border border-slate-900/[0.06] dark:border-white/[0.04] flex-col items-center py-4 gap-5 bg-white/65 dark:bg-slate-900/60 backdrop-blur-2xl shadow-[0_12px_32px_-10px_rgba(15,23,42,0.14)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] shrink-0">
           <div className="w-12 h-12 rounded-2xl bg-blue-600/10 flex items-center justify-center mb-2 shadow-inner border border-blue-600/5">
             <Users className="w-6 h-6 text-blue-600" />
           </div>
@@ -432,7 +457,7 @@ Wishing you a quick recovery!
       )}
 
       {/* ── Queue Panel (Left Sidebar) ── */}
-      <div className={cn("w-full md:w-80 border-r border-border shrink-0 h-full", selectedVisit ? "hidden" : "block")}>
+      <div className={cn("w-full md:w-[340px] lg:w-[360px] shrink-0 h-full", selectedVisit ? "hidden" : "block")}>
         <QueuePanel
           queue={queue}
           isLoadingQueue={isLoadingQueue}
@@ -559,7 +584,7 @@ Wishing you a quick recovery!
           <div className="max-w-6xl mx-auto p-4 md:p-6 space-y-6 animate-in fade-in slide-in-from-bottom-6 duration-300 pb-40">
             
             {/* Patient Header Card */}
-            <Card className="border-none shadow-sm bg-card rounded-2xl">
+            <Card className="border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] rounded-[24px]">
               <CardHeader className="pb-3 px-4 sm:px-6">
                 <CardTitle className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                   <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 flex-wrap sm:flex-nowrap md:flex-wrap lg:flex-nowrap">
@@ -644,7 +669,7 @@ Wishing you a quick recovery!
                       { label: 'Temp', value: selectedVisit.temperature, unit: '°F', icon: Thermometer, color: 'text-amber-500', bg: 'bg-amber-50 dark:bg-amber-500/10', dbKey: 'temperature' },
                       { label: 'CBG', value: selectedVisit.cbg, unit: 'mg/dL', icon: Droplet, color: 'text-rose-500', bg: 'bg-rose-50 dark:bg-rose-500/10', dbKey: 'cbg' },
                     ].map(v => (
-                      <div key={v.label} className="text-center p-2.5 sm:p-3 rounded-2xl bg-card border border-border shadow-sm flex flex-col items-center gap-1 sm:gap-1.5 hover:border-blue-500/30 transition-all min-w-0 overflow-hidden">
+                      <div key={v.label} className="text-center p-2.5 sm:p-3 rounded-[18px] bg-white/90 dark:bg-slate-800/75 border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] dark:shadow-[0_4px_12px_-4px_rgba(0,0,0,0.45)] flex flex-col items-center gap-1 sm:gap-1.5 hover:border-blue-400/40 transition-all min-w-0 overflow-hidden">
                         <div className={cn("p-1.5 sm:p-2 rounded-xl", v.bg)}>
                           <v.icon className={cn("w-3.5 h-3.5 sm:w-4 sm:h-4", v.color)} />
                         </div>
@@ -664,22 +689,7 @@ Wishing you a quick recovery!
             <HistoryViewer
               history={history}
               onViewRx={async (h) => {
-                setViewingHistoryRx(h);
-                setLoadingHistoryRx(true);
-                setCurrentHistoryRx(null);
-                try {
-                  const rxObj = Array.isArray(h.prescriptions) ? h.prescriptions[0] : h.prescriptions;
-                  if (rxObj && typeof rxObj === 'object') {
-                    setCurrentHistoryRx(rxObj);
-                  } else {
-                    const { data } = await supabase.from('prescriptions').select('*').eq('visit_id', h.id).maybeSingle();
-                    if (data) setCurrentHistoryRx(data);
-                  }
-                } catch (err) {
-                  console.warn('[DoctorConsultation] Failed loading history Rx:', err);
-                } finally {
-                  setLoadingHistoryRx(false);
-                }
+                await openHistoryVisit(h);
               }}
             />
 
@@ -827,44 +837,63 @@ Wishing you a quick recovery!
               </Button>
             </div>
           </DialogHeader>
-          <div id="history-rx-preview" className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-6 md:p-8 bg-slate-100 dark:bg-slate-950/80 flex justify-center items-start">
-            {loadingHistoryRx ? (
-              <div className="flex items-center justify-center py-16">
-                <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-              </div>
-            ) : currentHistoryRx ? (
-                <div className="w-full max-w-[850px] bg-white shadow-xl rounded-lg">
-                  <PrescriptionTemplate
-                    patient={patient}
-                    visit={viewingHistoryRx}
-                    handwrittenImage={currentHistoryRx.advice_image}
-                    clinicalNotes={currentHistoryRx.clinical_notes}
-                    diagnosis={typeof currentHistoryRx.diagnosis === 'string' ? currentHistoryRx.diagnosis : (typeof viewingHistoryRx?.diagnosis === 'string' ? viewingHistoryRx.diagnosis : '')}
-                    medicines={currentHistoryRx.medicines || []}
-                    advice={currentHistoryRx.advice_image && !String(currentHistoryRx.advice_image).startsWith('data:image') && !String(currentHistoryRx.advice_image).startsWith('[') ? currentHistoryRx.advice_image : ''}
-                    isWritingMode={currentHistoryRx.is_writing_mode ?? (!!currentHistoryRx.advice_image && (String(currentHistoryRx.advice_image).startsWith('data:image') || String(currentHistoryRx.advice_image).startsWith('[')))}
-                    isPrint={false}
-                    hideShare={true}
-                    doctorId={currentHistoryRx.doctor_id || viewingHistoryRx?.assigned_doctor_id}
-                    prescriptionCreatedAt={viewingHistoryRx?.created_at || currentHistoryRx.created_at}
-                    doctorName={currentHistoryRx.doctor_id === user?.id ? activeDocName : undefined}
-                    doctorQualifications={currentHistoryRx.doctor_id === user?.id ? activeDocQual : undefined}
-                    doctorRegId={currentHistoryRx.doctor_id === user?.id ? activeDocReg : undefined}
-                    doctorSignature={currentHistoryRx.doctor_id === user?.id && isDigitalSignatureEnabled((myProfile || profile) as any) ? ((myProfile as any)?.signature_data || (profile as any)?.signature_data) : undefined}
-                    clinicName={activeClinicName}
-                    clinicAddress={activeClinicAddress}
-                    clinicPhone={activeClinicPhone}
-                    hideBranding={printOnStationery}
-                  />
-                </div>
-            ) : (
-              <div className="w-full max-w-md my-12 p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-2 shadow-sm">
-                <p className="text-sm font-bold text-slate-800 dark:text-slate-100">No prescription saved for this visit</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {viewingHistoryRx?.diagnosis ? `Diagnosis: ${viewingHistoryRx.diagnosis}` : 'Only visit/vitals details were recorded.'}
-                </p>
-              </div>
-            )}
+          <div id="history-rx-preview" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-6 md:p-8 bg-slate-100 dark:bg-slate-950/80 flex justify-center items-start">
+            {viewingHistoryRx && (() => {
+              const historyIdx = history.findIndex((item: any) => item.id === viewingHistoryRx.id);
+              const safeIdx = historyIdx >= 0 ? historyIdx : 0;
+              const canPrev = safeIdx < history.length - 1;
+              const canNext = safeIdx > 0;
+              return (
+                <SwipeablePrescriptionView
+                  itemKey={viewingHistoryRx.id}
+                  currentIndex={safeIdx}
+                  total={history.length}
+                  canPrev={canPrev}
+                  canNext={canNext}
+                  onPrev={() => canPrev && void openHistoryVisit(history[safeIdx + 1])}
+                  onNext={() => canNext && void openHistoryVisit(history[safeIdx - 1])}
+                  dateLabel={new Date(viewingHistoryRx.created_at).toLocaleDateString()}
+                >
+                  {loadingHistoryRx ? (
+                    <div className="flex items-center justify-center py-16 bg-white dark:bg-slate-900 rounded-lg shadow-xl">
+                      <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+                    </div>
+                  ) : currentHistoryRx ? (
+                    <div className="w-full max-w-[850px] bg-white shadow-xl rounded-lg">
+                      <PrescriptionTemplate
+                        patient={patient}
+                        visit={viewingHistoryRx}
+                        handwrittenImage={currentHistoryRx.advice_image}
+                        clinicalNotes={currentHistoryRx.clinical_notes}
+                        diagnosis={typeof currentHistoryRx.diagnosis === 'string' ? currentHistoryRx.diagnosis : (typeof viewingHistoryRx?.diagnosis === 'string' ? viewingHistoryRx.diagnosis : '')}
+                        medicines={currentHistoryRx.medicines || []}
+                        advice={currentHistoryRx.advice_image && !String(currentHistoryRx.advice_image).startsWith('data:image') && !String(currentHistoryRx.advice_image).startsWith('[') ? currentHistoryRx.advice_image : ''}
+                        isWritingMode={currentHistoryRx.is_writing_mode ?? (!!currentHistoryRx.advice_image && (String(currentHistoryRx.advice_image).startsWith('data:image') || String(currentHistoryRx.advice_image).startsWith('[')))}
+                        isPrint={false}
+                        hideShare={true}
+                        doctorId={currentHistoryRx.doctor_id || viewingHistoryRx?.assigned_doctor_id}
+                        prescriptionCreatedAt={viewingHistoryRx?.created_at || currentHistoryRx.created_at}
+                        doctorName={currentHistoryRx.doctor_id === user?.id ? activeDocName : undefined}
+                        doctorQualifications={currentHistoryRx.doctor_id === user?.id ? activeDocQual : undefined}
+                        doctorRegId={currentHistoryRx.doctor_id === user?.id ? activeDocReg : undefined}
+                        doctorSignature={currentHistoryRx.doctor_id === user?.id && isDigitalSignatureEnabled((myProfile || profile) as any) ? ((myProfile as any)?.signature_data || (profile as any)?.signature_data) : undefined}
+                        clinicName={activeClinicName}
+                        clinicAddress={activeClinicAddress}
+                        clinicPhone={activeClinicPhone}
+                        hideBranding={printOnStationery}
+                      />
+                    </div>
+                  ) : (
+                    <div className="w-full max-w-md mx-auto my-12 p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-2 shadow-sm">
+                      <p className="text-sm font-bold text-slate-800 dark:text-slate-100">No prescription saved for this visit</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {viewingHistoryRx?.diagnosis ? `Diagnosis: ${viewingHistoryRx.diagnosis}` : 'Only visit/vitals details were recorded.'}
+                      </p>
+                    </div>
+                  )}
+                </SwipeablePrescriptionView>
+              );
+            })()}
           </div>
         </DialogContent>
       </Dialog>

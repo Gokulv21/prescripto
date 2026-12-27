@@ -367,7 +367,7 @@ export default function PrintQueue() {
     const isRxPrinted = Boolean(rx.is_printed);
 
     return (
-      <Card key={rx.id} className="animate-fade-in border-border bg-card hover:bg-muted/20 transition-colors shadow-sm overflow-hidden">
+      <Card key={rx.id} className="animate-fade-in hover:shadow-md transition-all overflow-hidden">
         <CardContent className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mb-1">
@@ -578,7 +578,7 @@ export default function PrintQueue() {
       )}
 
       {/* Single-Line Compact Status & Billing Strip (Prioritizes Patient List Below) */}
-      <div className="mb-3 rounded-full border border-white/75 dark:border-white/15 bg-white/65 dark:bg-slate-900/60 backdrop-blur-xl px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] shadow-2xs overflow-x-auto scrollbar-none">
+      <div className="mb-3 rounded-full border border-slate-900/[0.06] dark:border-white/15 bg-white/65 dark:bg-slate-900/60 backdrop-blur-xl px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] shadow-2xs overflow-x-auto scrollbar-none">
         <div className="flex items-center gap-2 shrink-0">
           <span className={cn(
             "inline-flex items-center gap-1.5 font-bold",
@@ -671,19 +671,39 @@ export default function PrintQueue() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <TabsList className="h-9">
-              <TabsTrigger value="queue" className="text-xs font-bold gap-1.5">
-                Ready
-                {readyPrescriptions.length > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-primary/15 text-primary text-[10px] font-black">
-                    {readyPrescriptions.length}
-                  </span>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="printed" className="text-xs font-bold gap-1.5">
-                Completed &amp; Revise
-              </TabsTrigger>
-            </TabsList>
+            <div className="flex items-center p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08] backdrop-blur-md">
+              {[
+                { id: 'queue', label: 'Ready', count: readyPrescriptions.length },
+                { id: 'printed', label: 'Completed & Revise', count: 0 },
+              ].map((t) => {
+                const isActive = activeTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setActiveTab(t.id as 'queue' | 'printed')}
+                    className={cn(
+                      "relative px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors z-10 flex items-center gap-1.5",
+                      isActive ? "text-slate-900 dark:text-white" : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="checkout-tab-pill"
+                        transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                        className="absolute inset-0 rounded-full bg-white dark:bg-slate-800 shadow-[0_2px_10px_rgba(15,23,42,0.12)] -z-10"
+                      />
+                    )}
+                    <span>{t.label}</span>
+                    {t.count > 0 && (
+                      <span className="px-1.5 py-0.2 rounded-full bg-primary/15 text-primary text-[10px] font-black">
+                        {t.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
             <select
               value={sortOrder}
               onChange={(e) => handleSortOrderChange(e.target.value as 'newest' | 'oldest')}

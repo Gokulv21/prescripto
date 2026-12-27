@@ -258,7 +258,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const loginPromise = supabase.auth.signInWithPassword({ email: resolvedEmail, password });
       // 25s timeout to allow Supabase free tier cold starts to wake up cleanly
       const loginTimeout = new Promise<{ data: any, error: any }>((_, reject) => 
-        setTimeout(() => reject(new Error('Supabase server is taking longer to respond (Cold Start). Please try again in 5 seconds.')), 25000)
+        setTimeout(() => reject(new Error('Server is taking longer than expected to respond. Please check your connection and try again.')), 25000)
       );
 
       const result = await Promise.race([loginPromise, loginTimeout]);

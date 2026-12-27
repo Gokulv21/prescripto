@@ -422,16 +422,16 @@ export default function About() {
             <span className="text-[10px] font-bold text-slate-400 shrink-0">Tap to expand</span>
           </div>
 
-          <Accordion type="multiple" defaultValue={[]} className="w-full space-y-3">
+          <Accordion type="single" collapsible className="w-full space-y-3">
             {problemSolutionFeatures.map((feat) => {
               const Icon = feat.icon;
               return (
                 <AccordionItem
                   key={feat.id}
                   value={feat.id}
-                  className="w-full rounded-[1.5rem] border border-border bg-card/85 backdrop-blur-sm overflow-hidden shadow-sm transition-all"
+                  className="w-full rounded-[24px] border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl overflow-hidden shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] transition-all"
                 >
-                  <AccordionTrigger className="w-full min-w-0 px-4 sm:px-5 py-3.5 sm:py-4 gap-3 hover:no-underline hover:bg-muted/30 transition-colors [&>svg]:shrink-0">
+                  <AccordionTrigger className="w-full min-w-0 px-4 sm:px-5 py-3.5 sm:py-4 gap-3 hover:no-underline transition-colors [&>svg]:shrink-0">
                     <div className="flex flex-1 items-center gap-3 sm:gap-3.5 text-left min-w-0">
                       <div className={cn('w-10 h-10 rounded-2xl flex items-center justify-center shrink-0', feat.iconBg)}>
                         {feat.id === 'piko-ai' ? (
@@ -527,7 +527,7 @@ export default function About() {
             <span className="text-[10px] font-bold text-slate-400">Tap version to expand</span>
           </div>
 
-          <Accordion type="multiple" defaultValue={[]} className="w-full space-y-3.5">
+          <Accordion type="single" collapsible className="w-full space-y-3.5">
             {versionHistory.map((release) => {
               const isCurrent = release.version === CURRENT_VERSION;
               return (
@@ -535,27 +535,24 @@ export default function About() {
                   key={release.version}
                   value={`version-${release.version}`}
                   className={cn(
-                    'rounded-[1.5rem] border bg-card/80 backdrop-blur-sm overflow-hidden shadow-sm transition-all',
+                    'rounded-[24px] border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl overflow-hidden shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] transition-all',
                     isCurrent
                       ? 'border-blue-200 dark:border-blue-800/60 shadow-blue-500/10 shadow-lg'
                       : 'border-border'
                   )}
                 >
-                  <AccordionTrigger className={cn(
-                    'px-6 py-4 flex items-center justify-between hover:no-underline transition-colors group',
-                    isCurrent ? `bg-gradient-to-r ${release.accent} text-white` : 'bg-muted/30 hover:bg-muted/50'
-                  )}>
+                  <AccordionTrigger className="px-6 py-4 flex items-center justify-between hover:no-underline transition-colors group">
                     <div className="flex items-center gap-3 text-left">
-                      <span className={cn('text-2xl font-black tracking-tight', isCurrent ? 'text-white' : release.textAccent)}>
+                      <span className={cn('text-2xl font-black tracking-tight', release.textAccent)}>
                         v{release.version}
                       </span>
                       {isCurrent && (
-                        <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-400 text-slate-900 shadow-xs">
+                        <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                           Active
                         </span>
                       )}
                     </div>
-                    <span className={cn('text-xs font-bold mr-2 shrink-0', isCurrent ? 'text-white/80' : 'text-muted-foreground')}>
+                    <span className="text-xs font-bold mr-2 shrink-0 text-muted-foreground">
                       {release.date}
                     </span>
                   </AccordionTrigger>

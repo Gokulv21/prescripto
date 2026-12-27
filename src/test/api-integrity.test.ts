@@ -39,4 +39,15 @@ describe('API & Database Integrity', () => {
       expect(['PGRST116', '42501']).toContain(error.code);
     }
   });
+
+  it('should verify consultation history query columns exist on visits & prescriptions', async () => {
+    const { error } = await supabase
+      .from('visits')
+      .select('id, token_number, created_at, status, weight, blood_pressure, pulse_rate, spo2, temperature, cbg, diagnosis, assigned_doctor_id, prescriptions(id, visit_id, diagnosis, created_at, is_writing_mode)')
+      .limit(1);
+    if (error) {
+      expect(error.code, `Bad column in consultation history select: ${error.message}`).not.toBe('42703');
+      expect(['PGRST116', '42501']).toContain(error.code);
+    }
+  });
 });

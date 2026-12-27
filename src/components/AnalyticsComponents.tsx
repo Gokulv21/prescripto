@@ -17,7 +17,7 @@ interface ChartContainerProps {
 }
 
 export const ChartContainer = ({ title, description, children, className, icon, extra, height = 300, footer, topSlot }: ChartContainerProps) => (
-  <Card className={cn("border border-white/70 dark:border-white/10 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl saturate-150 shadow-[0_8px_32px_-8px_rgba(15,23,42,0.08),inset_0_1px_0_0_rgba(255,255,255,0.75)] overflow-hidden group hover:shadow-lg transition-all duration-300 rounded-[2rem]", className)}>
+  <Card className={cn("border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl saturate-150 shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] overflow-hidden group hover:shadow-xl transition-all duration-300 rounded-[26px]", className)}>
     <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between space-y-0 pb-4 border-b border-border/50 gap-3">
       <div className="flex items-center gap-3 min-w-0">
         {icon && (
@@ -54,7 +54,7 @@ export const CustomTooltip = ({ active, payload, label }: TooltipProps<number, s
     }, []);
 
     return (
-      <div className="bg-card dark:bg-slate-900 border border-border/80 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl shadow-2xl animate-in zoom-in-95 duration-200 pointer-events-none select-none max-w-[220px]">
+      <div className="bg-white/92 dark:bg-slate-900/90 backdrop-blur-xl border border-slate-900/[0.06] dark:border-white/[0.04] p-2.5 sm:p-3 rounded-2xl shadow-2xl animate-in zoom-in-95 duration-200 pointer-events-none select-none max-w-[220px]">
         <p className="text-[11px] font-black uppercase tracking-wider text-muted-foreground mb-1.5 border-b border-border/50 pb-1 truncate">{label}</p>
         <div className="space-y-1">
           {uniquePayload.map((item, index) => {
@@ -86,7 +86,7 @@ export const MetricCard = ({ label, value, trend, icon, color, delay = 0 }: { la
     animate={{ opacity: 1, y: 0 }}
     transition={{ duration: 0.5, delay }}
   >
-    <Card className="border-none shadow-sm hover:shadow-lg transition-all duration-300 bg-card overflow-hidden group rounded-[2rem]">
+    <Card className="hover:shadow-xl transition-all duration-300 overflow-hidden group rounded-[26px]">
       <CardContent className="pt-6">
         <div className="flex items-center justify-between mb-4">
           <div className={cn("w-12 h-12 rounded-2xl flex items-center justify-center transition-transform group-hover:scale-110 group-hover:rotate-3 shadow-inner", color)}>

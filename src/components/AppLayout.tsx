@@ -12,7 +12,6 @@ import logo from '@/assets/logo.png';
 import { motion, AnimatePresence } from 'framer-motion';
 import NotificationCenter from './NotificationCenter';
 import { PrescriptoPiko } from './piko/PrescriptoPiko';
-import ReleaseVideoModal, { RELEASE_VIDEO_STORAGE_KEY } from './ReleaseVideoModal';
 import { useModalBackHandler, wasHandledByModalBack } from '@/lib/backNavigation';
 import { isProFeatureUnlocked } from '@/lib/subscriptionService';
 import { RubberBandContainer } from './RubberBandScroll';
@@ -44,10 +43,6 @@ const navItems: NavItem[] = [
 
 export default function AppLayout({ children, clinic }: { children: ReactNode; clinic?: any }) {
   const { user, profile, roles, signOut } = useAuth();
-  const [showReleaseVideo, setShowReleaseVideo] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return localStorage.getItem(RELEASE_VIDEO_STORAGE_KEY) !== 'true';
-  });
   const isSuperAdminDoctor = Boolean(
     user?.email?.toLowerCase() === 'doctor@clinic.com' || profile?.email?.toLowerCase() === 'doctor@clinic.com'
   );
@@ -136,18 +131,14 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
     const fullPath = getFullPath(targetPath);
     const isTargetDashboard = targetPath === '/' || fullPath === dashboardPath || fullPath.endsWith('/dashboard');
 
+    // Always navigate explicitly to the requested destination — NEVER rely on window.history.back(),
+    // which could jump to an unrelated previous page (e.g., Checkout Desk instead of Dashboard).
     if (isTargetDashboard) {
-      if (!isCurrentlyDashboard && !isSittingOnModalEntry && window.history.length > 1) {
-        window.history.back();
-      } else {
-        navigate(dashboardPath, { replace: true });
-      }
+      navigate(dashboardPath, { replace: true });
+    } else if (!isCurrentlyDashboard || isSittingOnModalEntry) {
+      navigate(fullPath, { replace: true });
     } else {
-      if (!isCurrentlyDashboard || isSittingOnModalEntry) {
-        navigate(fullPath, { replace: true });
-      } else {
-        navigate(fullPath);
-      }
+      navigate(fullPath);
     }
   };
 
@@ -235,7 +226,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
         transition={{ type: "spring", stiffness: 320, damping: 30 }}
         onMouseEnter={() => setIsSidebarExpanded(true)}
         onMouseLeave={() => setIsSidebarExpanded(false)}
-        className="hidden md:flex flex-col bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 sticky top-3 h-[calc(100vh-1.5rem)] my-3 ml-3 rounded-[28px] z-50 border border-white/75 dark:border-white/15 shadow-[0_12px_40px_-10px_rgba(15,23,42,0.14),inset_0_1px_0_0_rgba(255,255,255,0.9)] dark:shadow-[0_12px_40px_-10px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.12)] select-none overflow-hidden will-change-[width]"
+        className="hidden md:flex flex-col bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 sticky top-3 h-[calc(100vh-1.5rem)] my-3 ml-3 rounded-[28px] z-50 border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_12px_40px_-10px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_40px_-10px_rgba(0,0,0,0.65)] select-none overflow-hidden will-change-[width]"
       >
         <div
           className={cn(
@@ -404,7 +395,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
       {/* ── Main Viewport (Pinned Header + Independent Rubber-Band Scroll Area) ── */}
       <main className="flex-1 flex flex-col h-screen overflow-hidden relative">
         {/* ── Floating Liquid Glass Header (Always Pinned) ── */}
-        <header className="flex items-center justify-between gap-2 px-4 sm:px-6 py-2.5 mx-3 sm:mx-5 mt-3 rounded-2xl bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 border border-white/75 dark:border-white/15 shadow-[0_8px_30px_-8px_rgba(15,23,42,0.1),inset_0_1px_0_0_rgba(255,255,255,0.85)] dark:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.55),inset_0_1px_0_0_rgba(255,255,255,0.1)] shrink-0 z-40">
+        <header className="flex items-center justify-between gap-2 px-4 sm:px-6 py-2.5 mx-3 sm:mx-5 mt-3 rounded-2xl bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_8px_30px_-8px_rgba(15,23,42,0.1)] dark:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.55),inset_0_1px_0_0_rgba(255,255,255,0.1)] shrink-0 z-40">
           <div className="flex items-center gap-2 min-w-0">
             <div className="md:hidden w-8 h-8 rounded-xl bg-white dark:bg-slate-900 shadow-xs border border-slate-200/60 dark:border-slate-800 flex items-center justify-center overflow-hidden shrink-0">
               <img src={logo} className="w-6 h-6 object-contain" alt="Logo" />
@@ -475,7 +466,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                     e.currentTarget.src = '/prescripto/avatars/doctor_male_2.png';
                   }}
                 />
-                <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-slate-900 shadow-xs z-20" />
+                <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-slate-900/[0.06] dark:border-slate-900 shadow-xs z-20" />
               </div>
 
               <div className="hidden sm:flex flex-col text-left leading-none pr-0.5">
@@ -576,7 +567,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
           } catch (e) {}
         }}
         className={cn(
-          "md:!hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-0 right-0 mx-auto z-[60] grid grid-cols-5 items-center w-[94vw] max-w-[400px] min-h-[62px] h-auto py-1.5 px-1.5 rounded-[2.25rem] bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 border border-white/75 dark:border-white/15 shadow-[0_14px_40px_-8px_rgba(15,23,42,0.22),inset_0_1.5px_1px_rgba(255,255,255,0.9),inset_0_-1px_1px_rgba(15,23,42,0.06)] dark:shadow-[0_14px_44px_-8px_rgba(0,0,0,0.65),inset_0_1px_1px_rgba(255,255,255,0.16)] select-none touch-none cursor-grab transition-opacity duration-150",
+          "md:!hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-0 right-0 mx-auto z-[60] grid grid-cols-5 items-center w-[94vw] max-w-[400px] min-h-[62px] h-auto py-1.5 px-1.5 rounded-[2.25rem] bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_14px_40px_-8px_rgba(15,23,42,0.22),inset_0_1.5px_1px_rgba(255,255,255,0.9),inset_0_-1px_1px_rgba(15,23,42,0.06)] dark:shadow-[0_14px_44px_-8px_rgba(0,0,0,0.65),inset_0_1px_1px_rgba(255,255,255,0.16)] select-none touch-none cursor-grab transition-opacity duration-150",
           isMobileMenuOpen && "opacity-0 pointer-events-none"
         )}
       >
@@ -672,7 +663,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: "100%", opacity: 0, scale: 0.97 }}
             transition={{ type: "spring", damping: 28, stiffness: 350 }}
-            className="mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] max-h-[85dvh] overflow-y-auto rounded-[2rem] border border-white/75 dark:border-white/15 shadow-[0_-15px_45px_rgba(15,23,42,0.22),inset_0_1.5px_1px_rgba(255,255,255,0.85)] dark:shadow-[0_-15px_45px_rgba(0,0,0,0.65),inset_0_1px_1px_rgba(255,255,255,0.14)] bg-white/75 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200"
+            className="mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] max-h-[85dvh] overflow-y-auto rounded-[2rem] border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_-15px_45px_rgba(15,23,42,0.22),inset_0_1.5px_1px_rgba(255,255,255,0.85)] dark:shadow-[0_-15px_45px_rgba(0,0,0,0.65)] bg-white/75 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200"
           >
             {/* Grab Handle */}
             <div className="flex justify-center pt-2.5 pb-0.5">
@@ -802,9 +793,6 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
         clinic={clinic}
         isUnlocked={isProFeatureUnlocked(clinic, roles)}
       />
-
-      {/* First-Time v1.6.0 Release Tour Video */}
-      <ReleaseVideoModal open={showReleaseVideo} onOpenChange={setShowReleaseVideo} />
     </div>
   );
 }

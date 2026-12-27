@@ -163,7 +163,7 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
       )}
 
       {/* 1. Core Owner Billing Rules */}
-      <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 space-y-6 bg-white dark:bg-slate-900 shadow-sm">
+      <Card className="rounded-[26px] p-6 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600">
@@ -334,7 +334,7 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
       </Card>
 
       {/* 2. Owner Master Service / Procedure / Medicine Catalog */}
-      <Card className="rounded-[2rem] border-slate-200/80 dark:border-slate-800 p-6 space-y-5 bg-white dark:bg-slate-900 shadow-sm">
+      <Card className="rounded-[26px] p-6 space-y-5">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600">

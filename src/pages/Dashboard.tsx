@@ -2,6 +2,7 @@ import { useAuth } from '@/lib/auth';
 import { useNavigate, useParams, useOutletContext, Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import pikoLogo from '@/assets/piko-logo.png';
+import logo from '@/assets/logo.png';
 import {
   ClipboardPlus, Stethoscope, Printer, Users, Activity,
   ArrowUpRight, UserPlus, CheckCircle2, Tv, Sparkles, Clock, CalendarX,
@@ -234,27 +235,34 @@ export default function Dashboard() {
       const todayStart = startOfDay(new Date()).toISOString();
       const todayEnd = endOfDay(new Date()).toISOString();
 
-      const [totalPatients, totalVisitsToday, completedToday, waitingToday, inCabinToday, completedListData] = await Promise.all([
-        supabase.from('patients').select('*', { count: 'exact', head: true }).eq('clinic_id', clinic.id),
-        supabase.from('visits').select('*', { count: 'exact', head: true }).eq('clinic_id', clinic.id).gte('created_at', todayStart).lte('created_at', todayEnd),
-        supabase.from('visits').select('*', { count: 'exact', head: true }).eq('clinic_id', clinic.id).gte('created_at', todayStart).lte('created_at', todayEnd).eq('status', 'completed'),
-        supabase.from('visits').select('*', { count: 'exact', head: true }).eq('clinic_id', clinic.id).gte('created_at', todayStart).lte('created_at', todayEnd).eq('status', 'waiting'),
-        supabase.from('visits').select('*', { count: 'exact', head: true }).eq('clinic_id', clinic.id).gte('created_at', todayStart).lte('created_at', todayEnd).eq('status', 'in_consultation'),
+      const [totalPatients, todayVisitsRes, completedListData] = await Promise.all([
+        supabase.from('patients').select('id', { count: 'exact', head: true }).eq('clinic_id', clinic.id),
+        supabase.from('visits').select('status').eq('clinic_id', clinic.id).gte('created_at', todayStart).lte('created_at', todayEnd),
         supabase.from('visits').select('id, token_number, patient_id, patients(id, title, name, age, dob, sex, phone, address, created_at, registration_id)').eq('clinic_id', clinic.id).gte('created_at', todayStart).lte('created_at', todayEnd).eq('status', 'completed').order('updated_at', { ascending: false }).limit(4)
       ]);
+
+      const todayRows = todayVisitsRes.data || [];
+      let completed = 0;
+      let waiting = 0;
+      let inCabin = 0;
+      for (const row of todayRows) {
+        if (row.status === 'completed') completed++;
+        else if (row.status === 'waiting') waiting++;
+        else if (row.status === 'in_consultation') inCabin++;
+      }
 
       return {
         stats: {
           total: totalPatients.count || 0,
-          today: totalVisitsToday.count || 0,
-          completed: completedToday.count || 0,
-          waiting: waitingToday.count || 0,
-          inCabin: inCabinToday.count || 0
+          today: todayRows.length,
+          completed,
+          waiting,
+          inCabin
         },
         completedList: completedListData.data || []
       };
     },
-    staleTime: 5000,
+    staleTime: 30000,
   });
 
   const handleOpenPatient = async (p: any) => {
@@ -432,51 +440,7 @@ export default function Dashboard() {
   const completedList = dashboardData.completedList;
 
   // ── 24-Hour Ephemeral ぴこ AI Audit (Platform SuperAdmin / You ONLY - Hidden from Clinic Owners) ──
-  // Auto-purges queries older than 24h so zero long-term storage is consumed!
-  const isPlatformSuperAdmin = Boolean(
-    profile?.is_superadmin ||
-    roles.includes('superadmin') ||
-    user?.email?.toLowerCase() === 'doctor@clinic.com' ||
-    profile?.email?.toLowerCase() === 'doctor@clinic.com'
-  );
-
-  const { data: piko24hQueries, isLoading: isPiko24hLoading, isFetching: isPiko24hFetching, refetch: refetchPiko24h } = useQuery({
-    queryKey: ['piko_24h_queries', clinic?.id],
-    enabled: isPlatformSuperAdmin && Boolean(clinic?.id),
-    refetchInterval: 120000,
-    queryFn: async () => {
-      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      
-      // Auto-purge records older than 24 hours at most once every 10 minutes to minimize write I/O
-      try {
-        const lastPurge = Number(sessionStorage.getItem('piko_last_purge_ts') || '0');
-        if (!lastPurge || Date.now() - lastPurge > 600000) {
-          sessionStorage.setItem('piko_last_purge_ts', String(Date.now()));
-          await supabase
-            .from('piko_queries')
-            .delete()
-            .lt('created_at', twentyFourHoursAgo);
-        }
-      } catch (err) {}
-
-      // Fetch queries from last 24 hours only
-      const { data, error } = await supabase
-        .from('piko_queries')
-        .select('*')
-        .eq('clinic_id', clinic.id)
-        .gte('created_at', twentyFourHoursAgo)
-        .order('created_at', { ascending: false })
-        .limit(20);
-
-      if (error) {
-        console.warn('piko_queries notice:', error.message);
-        return [];
-      }
-      return data || [];
-    }
-  });
-
-  // Realtime updates
+  // Realtime updates (strictly scoped to this clinic_id to prevent cross-clinic fan-out load)
   useEffect(() => {
     if (!clinic?.id) return;
 
@@ -486,22 +450,24 @@ export default function Dashboard() {
       .on('postgres_changes', {
         event: '*',
         schema: 'public',
-        table: 'visits'
+        table: 'visits',
+        filter: `clinic_id=eq.${clinic.id}`
       }, () => {
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => {
           queryClient.invalidateQueries({ queryKey: ['dashboardData', clinic.id] });
-        }, 500);
+        }, 800);
       })
       .on('postgres_changes', {
         event: '*',
         schema: 'public',
-        table: 'patients'
+        table: 'patients',
+        filter: `clinic_id=eq.${clinic.id}`
       }, () => {
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => {
           queryClient.invalidateQueries({ queryKey: ['dashboardData', clinic.id] });
-        }, 500);
+        }, 800);
       })
       .subscribe();
 
@@ -607,7 +573,7 @@ export default function Dashboard() {
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
-        className="relative rounded-[2rem] p-5 sm:p-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-blur-xl border border-white/80 dark:border-slate-800/80 shadow-xl shadow-primary/5 space-y-5"
+        className="relative rounded-[2rem] p-5 sm:p-6 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-blur-xl border border-slate-900/[0.06] dark:border-slate-800/80 shadow-xl shadow-primary/5 space-y-5"
       >
         {/* Card Header Row */}
         <div className="flex items-center justify-between">
@@ -780,7 +746,7 @@ export default function Dashboard() {
             <Link
               key={op.id}
               to={op.path}
-              className="flex flex-col p-4 rounded-2xl bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border border-white/80 dark:border-slate-800/60 hover:border-primary/40 shadow-xs hover:shadow-md transition-all active:scale-95 group"
+              className="flex flex-col p-4 rounded-2xl bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border border-slate-900/[0.06] dark:border-slate-800/60 hover:border-primary/40 shadow-xs hover:shadow-md transition-all active:scale-95 group"
             >
               <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center mb-3 transition-transform group-hover:scale-110", op.color)}>
                 <op.icon className="w-5 h-5" />
@@ -806,8 +772,8 @@ export default function Dashboard() {
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600">
-              <Sparkles className="w-4 h-4" />
+            <div className="w-9 h-9 rounded-xl bg-white/85 dark:bg-slate-900/80 border border-slate-900/[0.06] dark:border-white/15 shadow-xs flex items-center justify-center p-1.5 shrink-0">
+              <img src={logo} alt="PreScripto" className="w-full h-full object-contain" />
             </div>
             <div>
               <h3 className="font-black text-sm text-slate-900 dark:text-white">PreScripto Clinical Workflow</h3>
@@ -843,7 +809,7 @@ export default function Dashboard() {
                 tabIndex={0}
                 onClick={() => handleOpenPatient(visit.patients || { id: visit.patient_id })}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleOpenPatient(visit.patients || { id: visit.patient_id }); }}
-                className="flex items-center justify-between p-3 rounded-2xl bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border border-white/80 dark:border-slate-800/60 shadow-xs cursor-pointer hover:border-primary/40 hover:shadow-md hover:scale-[1.01] active:scale-[0.99] transition-all group"
+                className="flex items-center justify-between p-3 rounded-2xl bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border border-slate-900/[0.06] dark:border-slate-800/60 shadow-xs cursor-pointer hover:border-primary/40 hover:shadow-md hover:scale-[1.01] active:scale-[0.99] transition-all group"
               >
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary font-black text-xs flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-colors">
@@ -907,7 +873,7 @@ export default function Dashboard() {
                   <div className="col-span-1">
                     <Label className="text-xs font-semibold">Title</Label>
                     <Select value={editForm.title} onValueChange={v => setEditForm(f => ({ ...f, title: v }))}>
-                      <SelectTrigger className="border-border bg-card focus:ring-primary/10"><SelectValue placeholder="Title" /></SelectTrigger>
+                      <SelectTrigger className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10"><SelectValue placeholder="Title" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="Mr.">Mr.</SelectItem>
                         <SelectItem value="Mast.">Mast.</SelectItem>
@@ -921,7 +887,7 @@ export default function Dashboard() {
                     <Label className="text-xs font-semibold text-muted-foreground">Name</Label>
                     <Input 
                       ref={editNameRef}
-                      className="border-border bg-card focus:ring-primary/10" 
+                      className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10" 
                       value={editForm.name} 
                       onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))} 
                       onKeyDown={e => handleEditKeyDown(e, editAgeRef)}
@@ -958,7 +924,7 @@ export default function Dashboard() {
                   <div>
                     <Label className="text-xs font-semibold">Gender</Label>
                     <Select value={editForm.sex} onValueChange={v => setEditForm(f => ({ ...f, sex: v }))}>
-                      <SelectTrigger className="border-border bg-card"><SelectValue placeholder="Gender" /></SelectTrigger>
+                      <SelectTrigger className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60"><SelectValue placeholder="Gender" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="Male">Male</SelectItem>
                         <SelectItem value="Female">Female</SelectItem>
@@ -970,7 +936,7 @@ export default function Dashboard() {
                     <Label className="text-xs font-semibold text-muted-foreground">Phone</Label>
                     <Input 
                       ref={editPhoneRef}
-                      className="border-border bg-card focus:ring-primary/10"
+                      className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10"
                       value={editForm.phone} 
                       onChange={e => {
                         const val = e.target.value.replace(/\D/g, '').slice(0, 10);
@@ -984,7 +950,7 @@ export default function Dashboard() {
                   <Label className="text-xs font-semibold text-muted-foreground">Address</Label>
                   <Input 
                     ref={editAddressRef}
-                    className="border-border bg-card focus:ring-primary/10" 
+                    className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10" 
                     value={editForm.address} 
                     onChange={e => setEditForm(f => ({ ...f, address: e.target.value }))} 
                     onKeyDown={e => handleEditKeyDown(e)}
