@@ -2119,7 +2119,7 @@ export default function DigitalPrescription({
                     <GripVertical className="w-3.5 h-3.5" />
                 </div>
 
-                <div className="flex items-center gap-1 min-w-0 flex-nowrap">
+                <div className="flex items-center gap-1 flex-nowrap shrink-0">
                     <Button variant="ghost" size="icon" onClick={safeClose} className="shrink-0 h-7 w-7 text-foreground hover:bg-muted rounded-full" title="Close (draft auto-saved)"><X className="w-3.5 h-3.5" /></Button>
 
                     <div className="flex items-center gap-0.5 bg-muted/60 dark:bg-slate-800/60 p-0.5 rounded-full shrink-0">
