@@ -461,6 +461,28 @@ export function useConsultation(clinic: any) {
       restoredDraft = localDraft;
     }
 
+    // Always update active status & timestamp in DB so TV Display immediately reflects this patient as "last active"
+    const markVisitAsActive = async () => {
+      const nowIso = new Date().toISOString();
+      const previousQueue = queryClient.getQueryData<any[]>(['visitQueue', clinic?.id, user?.id, profile?.id || myProfile?.id]);
+      queryClient.setQueryData(['visitQueue', clinic?.id, user?.id, profile?.id || myProfile?.id], (oldQueue: any[]) =>
+        (oldQueue || []).map(v => v.id === visit.id ? { ...v, status: 'in_consultation', updated_at: nowIso } : v)
+      );
+      try {
+        const { error } = await supabase
+          .from('visits')
+          .update({ status: 'in_consultation', updated_at: nowIso })
+          .eq('id', visit.id);
+        if (error) throw error;
+      } catch {
+        if (visit.status === 'waiting') {
+          queryClient.setQueryData(['visitQueue', clinic?.id, user?.id, profile?.id || myProfile?.id], previousQueue);
+          toast.error("Network issue. Status sync failed.");
+        }
+      }
+    };
+    void markVisitAsActive();
+
     if (checkForDrafts && restoredDraft) {
       setDiagnosis('');
       setDiagnoses(
@@ -533,23 +555,6 @@ export function useConsultation(clinic: any) {
         hydratedVisitIdRef.current = visit.id;
       }
     }, 0);
-
-    // Optimistic status update Waiting -> Consultation
-    if (visit.status === 'waiting') {
-      const previousQueue = queryClient.getQueryData<any[]>(['visitQueue', clinic?.id, user?.id, profile?.id || myProfile?.id]);
-      
-      queryClient.setQueryData(['visitQueue', clinic?.id, user?.id, profile?.id || myProfile?.id], (oldQueue: any[]) => {
-        return (oldQueue || []).map(v => v.id === visit.id ? { ...v, status: 'in_consultation' } : v);
-      });
-
-      try {
-        const { error } = await supabase.from('visits').update({ status: 'in_consultation' }).eq('id', visit.id);
-        if (error) throw error;
-      } catch (err) {
-        queryClient.setQueryData(['visitQueue', clinic?.id, user?.id, profile?.id || myProfile?.id], previousQueue);
-        toast.error("Network issue. Status sync failed.");
-      }
-    }
   };
 
   // Exit consultation cleanly back to queue list (saves/clears draft, stops auto-reopen on tab switch)
@@ -645,10 +650,36 @@ export function useConsultation(clinic: any) {
     toast.success(`Applied ${protocol.name} protocol`);
   };
 
-  // Call patient notify staff
+  // Call patient notify staff + broadcast live voice call to TV Display
   const handleCallPatient = async (visit: any) => {
     try {
       const patientName = (visit.patients?.title ? visit.patients.title + ' ' : '') + (visit.patients?.name || 'Patient');
+
+      // Broadcast instant call event to Waiting Room TV Display (plays chime + Tamil/English voice)
+      if (clinic?.id) {
+        try {
+          const tvChannel = supabase.channel(`tv_display_${clinic.id}`);
+          tvChannel.subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+              void tvChannel
+                .send({
+                  type: 'broadcast',
+                  event: 'call_patient',
+                  payload: {
+                    visitId: visit.id,
+                    tokenNumber: visit.token_number,
+                    patientName,
+                    calledAt: Date.now(),
+                  },
+                })
+                .finally(() => {
+                  window.setTimeout(() => supabase.removeChannel(tvChannel), 1200);
+                });
+            }
+          });
+        } catch {}
+      }
+
       if (visit.created_by) {
         const { error } = await supabase.from('notifications').insert({
           user_id: visit.created_by,

@@ -27,7 +27,8 @@ import {
   isSoundEnabledForUser,
   setSoundEnabledForUser,
 } from '@/lib/pwaNotifications';
-import { BellRing } from 'lucide-react';
+import { BellRing, Tv } from 'lucide-react';
+import { speakTvPatientCall, type TvVoiceMode } from '@/lib/voiceRecognition';
 import {
   sendClinicWelcomeEmail,
   isEmailJsConfigured,
@@ -218,6 +219,85 @@ export default function ClinicSettings() {
   const [watermarkUploading, setWatermarkUploading] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [logoTargets, setLogoTargetsState] = useState<ClinicLogoTargets>(() => getClinicLogoTargets(clinic?.id));
+  const [tvVoiceMode, setTvVoiceMode] = useState<TvVoiceMode>(() => {
+    if (!clinic?.id || typeof window === 'undefined') return 'both';
+    const saved = localStorage.getItem(`prescripto_tv_voice_mode_${clinic.id}`);
+    return saved === 'tamil' || saved === 'english' || saved === 'both' || saved === 'chime_only' ? saved : 'both';
+  });
+
+  useEffect(() => {
+    if (!clinic?.id) return;
+    const saved = localStorage.getItem(`prescripto_tv_voice_mode_${clinic.id}`);
+    if (saved === 'tamil' || saved === 'english' || saved === 'both' || saved === 'chime_only') {
+      setTvVoiceMode(saved);
+    }
+    if (clinic.owner_id) {
+      supabase
+        .from('profiles')
+        .select('bio')
+        .eq('user_id', clinic.owner_id)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data?.bio) {
+            try {
+              const parsed = JSON.parse(data.bio);
+              if (['tamil', 'english', 'both', 'chime_only'].includes(parsed?.tv_voice_mode)) {
+                setTvVoiceMode(parsed.tv_voice_mode);
+                localStorage.setItem(`prescripto_tv_voice_mode_${clinic.id}`, parsed.tv_voice_mode);
+              }
+            } catch {}
+          }
+        });
+    }
+  }, [clinic?.id, clinic?.owner_id]);
+
+  const handleSaveTvVoiceMode = async (nextMode: TvVoiceMode) => {
+    if (!clinic?.id || !isClinicOwner) {
+      toast.error('Only the Clinic Owner can change TV Display voice settings.');
+      return;
+    }
+    setTvVoiceMode(nextMode);
+    localStorage.setItem(`prescripto_tv_voice_mode_${clinic.id}`, nextMode);
+
+    try {
+      if (clinic.owner_id) {
+        const { data: ownerProf } = await supabase
+          .from('profiles')
+          .select('bio')
+          .eq('user_id', clinic.owner_id)
+          .maybeSingle();
+        let existingBio: Record<string, any> = {};
+        if (ownerProf?.bio) {
+          try { existingBio = JSON.parse(ownerProf.bio); } catch {}
+        }
+        await supabase
+          .from('profiles')
+          .update({ bio: JSON.stringify({ ...existingBio, tv_voice_mode: nextMode }) })
+          .eq('user_id', clinic.owner_id);
+      }
+
+      const tvCh = supabase.channel(`tv_display_${clinic.id}`);
+      tvCh.subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          void tvCh.send({
+            type: 'broadcast',
+            event: 'tv_voice_updated',
+            payload: { tv_voice_mode: nextMode },
+          }).finally(() => window.setTimeout(() => supabase.removeChannel(tvCh), 1200));
+        }
+      });
+
+      const labelMap: Record<TvVoiceMode, string> = {
+        tamil: 'Tamil (Polite)',
+        english: 'English (Polite)',
+        both: 'Tamil + English',
+        chime_only: 'Chime Sound Only',
+      };
+      toast.success(`TV Voice updated to ${labelMap[nextMode]}`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not sync TV Voice mode');
+    }
+  };
 
   useEffect(() => {
     if (clinic?.id) {
@@ -1895,6 +1975,79 @@ export default function ClinicSettings() {
                     className="rounded-xl font-bold text-xs"
                   >
                     {isSoundEnabledForUser(user?.id) ? 'In-App Sound: ON' : 'In-App Sound: Muted'}
+                  </Button>
+                </div>
+              </Card>
+
+              {/* TV Waiting Room Voice Announcement Settings (Clinic Owner Only) */}
+              <Card className="rounded-[2rem] border-slate-900/[0.06] dark:border-white/[0.04] p-6 sm:p-7 space-y-5 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)]">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2.5 rounded-xl bg-cyan-500/15 text-cyan-600">
+                      <Tv className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-black text-base text-slate-900 dark:text-white">Waiting Room TV Voice Call</h3>
+                      <p className="text-xs text-slate-400 font-medium">
+                        Announce active &amp; bell-called patient token and name on TV Display
+                      </p>
+                    </div>
+                  </div>
+                  <Badge className={cn(
+                    "border-none text-[10px] font-black uppercase",
+                    isClinicOwner ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-700"
+                  )}>
+                    {isClinicOwner ? 'Owner Control' : 'Owner Only'}
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {([
+                    { id: 'tamil', label: 'Tamil (Polite)', sub: 'டோக்கன் + பெயர்' },
+                    { id: 'english', label: 'English (Polite)', sub: 'Token + Name' },
+                    { id: 'both', label: 'Tamil + English', sub: 'Bilingual call' },
+                    { id: 'chime_only', label: 'Chime Only', sub: 'No voice' },
+                  ] as const).map((opt) => {
+                    const active = tvVoiceMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={!isClinicOwner}
+                        onClick={() => handleSaveTvVoiceMode(opt.id)}
+                        className={cn(
+                          "p-3 rounded-2xl border text-left transition-all",
+                          active
+                            ? "bg-primary/10 border-primary text-primary ring-1 ring-primary/30"
+                            : "bg-white/60 dark:bg-slate-800/60 border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:border-primary/40",
+                          !isClinicOwner && "opacity-60 cursor-not-allowed"
+                        )}
+                      >
+                        <p className="text-xs font-extrabold">{opt.label}</p>
+                        <p className="text-[10px] text-muted-foreground font-semibold mt-0.5">{opt.sub}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <p className="text-[11px] text-muted-foreground font-medium">
+                    Plays automatically when a patient enters consultation or doctor taps the Bell icon.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      speakTvPatientCall({
+                        tokenNumber: 12,
+                        patientName: 'Mr. Karthik',
+                        mode: tvVoiceMode === 'chime_only' ? 'both' : tvVoiceMode,
+                      });
+                    }}
+                    className="rounded-xl font-bold text-xs shrink-0"
+                  >
+                    Test Voice
                   </Button>
                 </div>
               </Card>

@@ -786,6 +786,37 @@ Wishing you a quick recovery!
               onOpenDigitalRx={() => setShowDigitalRx(true)}
               onOpenPreview={() => setShowPreview(true)}
               syncStatus={syncStatus}
+              history={history}
+              onOpenHistoryVisit={(h) => { void openHistoryVisit(h); }}
+              onOpenVitalsEdit={() => setShowVitalsEdit(true)}
+              onSaveVitals={async (v) => {
+                if (!selectedVisit?.id) return;
+                const patch = {
+                  weight: v.weight !== undefined ? (v.weight ? parseFloat(v.weight) : null) : selectedVisit.weight,
+                  blood_pressure: v.blood_pressure !== undefined ? (v.blood_pressure || null) : selectedVisit.blood_pressure,
+                  pulse_rate: v.pulse_rate !== undefined ? (v.pulse_rate ? parseInt(v.pulse_rate, 10) : null) : selectedVisit.pulse_rate,
+                  spo2: v.spo2 !== undefined ? (v.spo2 ? parseFloat(v.spo2) : null) : selectedVisit.spo2,
+                  temperature: v.temperature !== undefined ? (v.temperature ? parseFloat(v.temperature) : null) : selectedVisit.temperature,
+                  cbg: v.cbg !== undefined ? (v.cbg ? parseInt(v.cbg, 10) : null) : selectedVisit.cbg,
+                };
+                setSelectedVisit((prev: any) => (prev ? { ...prev, ...patch } : prev));
+                queryClient.setQueryData(['visitQueue', clinic?.id, user?.id, profile?.id || myProfile?.id], (oldQueue: any[]) =>
+                  (oldQueue || []).map((row) => (row.id === selectedVisit.id ? { ...row, ...patch } : row))
+                );
+                const { error } = await supabase.from('visits').update(patch).eq('id', selectedVisit.id);
+                if (error) {
+                  toast.error(error.message || 'Failed to save vitals');
+                }
+              }}
+              onOpenPatientEdit={() => setShowPatientEdit(true)}
+              onCallPatient={() => selectedVisit && handleCallPatient(selectedVisit)}
+              doctorName={activeDocName}
+              doctorQualifications={activeDocQual}
+              doctorRegId={activeDocReg}
+              doctorSignature={isDigitalSignatureEnabled((myProfile || profile) as any) ? ((myProfile as any)?.signature_data || (profile as any)?.signature_data) : undefined}
+              clinicName={activeClinicName}
+              clinicAddress={activeClinicAddress}
+              clinicPhone={activeClinicPhone}
             />
 
           </div>
@@ -855,7 +886,11 @@ Wishing you a quick recovery!
                  visit={selectedVisit}
                  handwrittenImage={prescriptionImage}
                  clinicalNotes={clinicalNotes}
-                 diagnosis={diagnoses.length > 0 ? diagnoses.join(' / ') : diagnosis}
+                 diagnosis={(() => {
+                   const pending = diagnosis.trim().toUpperCase();
+                   const merged = pending && !diagnoses.includes(pending) ? [...diagnoses, pending] : diagnoses;
+                   return merged.join(' / ');
+                 })()}
                  medicines={medicines.filter(m => m.name.trim())}
                  advice={advice}
                  isWritingMode={lastInputWay === 'writing'}

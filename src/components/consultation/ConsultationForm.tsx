@@ -1,17 +1,19 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { 
   ClipboardList, PenTool, Eye, Loader2, RefreshCw, Save, 
   Search, X, Trash2, HeartPulse, Plus, ChevronDown, UserX, CloudLightning, Check, Cloud,
-  AlertTriangle, Sparkles, History
+  AlertTriangle, Sparkles, History, Mic
 } from 'lucide-react';
+import ConsultationVoiceModal from './ConsultationVoiceModal';
 import { Medicine } from '@/types/consultation';
 import { evaluateMedicineSafety, SafetyWarning } from '@/lib/medicalSafety';
 
@@ -58,6 +60,26 @@ interface ConsultationFormProps {
   onOpenDigitalRx: () => void;
   onOpenPreview: () => void;
   syncStatus: string;
+  history?: any[];
+  onOpenHistoryVisit?: (visit: any) => void;
+  onOpenVitalsEdit?: () => void;
+  onSaveVitals?: (vitals: {
+    weight?: string;
+    blood_pressure?: string;
+    pulse_rate?: string;
+    spo2?: string;
+    temperature?: string;
+    cbg?: string;
+  }) => Promise<void> | void;
+  onOpenPatientEdit?: () => void;
+  onCallPatient?: () => void;
+  doctorName?: string;
+  doctorQualifications?: string;
+  doctorRegId?: string;
+  doctorSignature?: string;
+  clinicName?: string;
+  clinicAddress?: string;
+  clinicPhone?: string;
 }
 
 export default function ConsultationForm({
@@ -98,11 +120,59 @@ export default function ConsultationForm({
   onOpenDigitalRx,
   onOpenPreview,
   syncStatus,
+  history = [],
+  onOpenHistoryVisit,
+  onOpenVitalsEdit,
+  onSaveVitals,
+  onOpenPatientEdit,
+  onCallPatient,
+  doctorName,
+  doctorQualifications,
+  doctorRegId,
+  doctorSignature,
+  clinicName,
+  clinicAddress,
+  clinicPhone,
 }: ConsultationFormProps) {
   const [showProtocolDialog, setShowProtocolDialog] = useState(false);
   const [showDiagnosisSuggestions, setShowDiagnosisSuggestions] = useState(false);
   const [suggestionIndex, setSuggestionIndex] = useState(-1);
   const [openFreqPopoverIndex, setOpenFreqPopoverIndex] = useState<number | null>(null);
+  const [showVoiceBetaNotice, setShowVoiceBetaNotice] = useState(false);
+  const voiceOpenKey = selectedVisit?.id ? `prescripto_voice_open_${selectedVisit.id}` : null;
+  const [showVoiceModal, setShowVoiceModal] = useState<boolean>(() => {
+    if (!voiceOpenKey) return false;
+    try {
+      return sessionStorage.getItem(voiceOpenKey) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  // Restore / persist Voice Mode across in-app tab switches for the active visit
+  useEffect(() => {
+    if (!voiceOpenKey) {
+      setShowVoiceModal(false);
+      return;
+    }
+    try {
+      setShowVoiceModal(sessionStorage.getItem(voiceOpenKey) === '1');
+    } catch {}
+  }, [voiceOpenKey]);
+
+  const openVoiceModal = () => {
+    if (voiceOpenKey) {
+      try { sessionStorage.setItem(voiceOpenKey, '1'); } catch {}
+    }
+    setShowVoiceModal(true);
+  };
+
+  const closeVoiceModal = () => {
+    if (voiceOpenKey) {
+      try { sessionStorage.removeItem(voiceOpenKey); } catch {}
+    }
+    setShowVoiceModal(false);
+  };
 
   const getPillState = (frequency: string) => {
     const parts = (frequency || '').trim().split('-');
@@ -146,6 +216,7 @@ export default function ConsultationForm({
   };
 
   return (
+    <>
     <Card className="border border-slate-900/[0.06] dark:border-white/12 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] rounded-[24px] overflow-hidden">
       <CardHeader className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4 pb-4 px-4 sm:px-6 bg-muted/50">
         <div className="flex flex-wrap items-center justify-between gap-2 w-full xl:w-auto">
@@ -166,17 +237,17 @@ export default function ConsultationForm({
         
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
           <div className="hidden xl:block">{getSyncBadge()}</div>
-          <div className="flex items-center gap-1 bg-muted p-1 rounded-lg shrink-0 border border-border">
+          <div className="flex items-center gap-1 bg-muted p-1 rounded-xl shrink-0 border border-border">
             <Button
-              variant={!isWritingMode ? "secondary" : "ghost"}
+              variant={!isWritingMode && !showVoiceModal ? "secondary" : "ghost"}
               size="sm"
               onClick={() => {
                 setIsWritingMode(false);
                 setLastInputWay('typing');
               }}
-              className={cn("h-8 px-2.5 sm:px-3 text-[11px] font-bold", !isWritingMode && "bg-background shadow-sm")}
+              className={cn("h-8 px-2.5 sm:px-3 text-[11px] font-bold rounded-lg", !isWritingMode && !showVoiceModal && "bg-background shadow-sm")}
             >
-              Typing Mode
+              Typing
             </Button>
             <Button
               variant={isWritingMode ? "secondary" : "ghost"}
@@ -185,9 +256,27 @@ export default function ConsultationForm({
                 setIsWritingMode(true);
                 setLastInputWay('writing');
               }}
-              className={cn("h-8 px-2.5 sm:px-3 text-[11px] font-bold", isWritingMode && "bg-background shadow-sm")}
+              className={cn("h-8 px-2.5 sm:px-3 text-[11px] font-bold rounded-lg", isWritingMode && "bg-background shadow-sm")}
             >
-              Writing Mode
+              Writing
+            </Button>
+            <Button
+              variant={showVoiceModal ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => {
+                setShowVoiceBetaNotice(true);
+              }}
+              className={cn(
+                "h-8 px-2.5 sm:px-3 text-[11px] font-bold rounded-lg gap-1.5 text-primary hover:bg-primary/10",
+                showVoiceModal && "bg-background shadow-sm"
+              )}
+              title="Voice Rx Live (Beta)"
+            >
+              <Mic className="w-3.5 h-3.5" />
+              <span>Voice</span>
+              <span className="text-[8px] font-black px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 uppercase tracking-wider leading-none">
+                Beta
+              </span>
             </Button>
           </div>
 
@@ -312,9 +401,27 @@ export default function ConsultationForm({
                 setShowDiagnosisSuggestions(true);
                 setSuggestionIndex(-1);
               }}
+              onBlur={() => {
+                window.setTimeout(() => {
+                  setShowDiagnosisSuggestions(false);
+                }, 150);
+              }}
               placeholder={diagnoses.length === 0 ? "Type diagnosis & press Enter..." : ""} 
               className="flex-1 border-none shadow-none bg-transparent h-9 focus-visible:ring-0 text-base font-bold min-w-[120px]"
             />
+            {diagnosis.trim() && (
+              <Button
+                type="button"
+                size="sm"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  addDiagnosisTag(diagnosis);
+                }}
+                className="h-8 px-3 rounded-lg text-xs font-bold shrink-0"
+              >
+                + Add
+              </Button>
+            )}
           </div>
 
           {showDiagnosisSuggestions && diagnosis.trim() && (
@@ -326,7 +433,11 @@ export default function ConsultationForm({
                     .map((h, i) => (
                       <button 
                         key={i}
-                        onClick={() => addDiagnosisTag(h)}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          addDiagnosisTag(h);
+                        }}
                         onMouseEnter={() => setSuggestionIndex(i)}
                         className={cn(
                           "w-full text-left px-4 py-2.5 text-sm font-bold rounded-lg transition-colors flex items-center gap-2",
@@ -632,7 +743,10 @@ export default function ConsultationForm({
             type="button"
             variant="outline"
             className="min-h-[2.75rem] h-auto py-2.5 rounded-xl font-bold text-xs sm:text-sm"
-            onClick={onOpenPreview}
+            onClick={() => {
+              if (diagnosis.trim()) addDiagnosisTag(diagnosis);
+              onOpenPreview();
+            }}
           >
             <Eye className="w-4 h-4 mr-2 shrink-0" />
             <span>Preview</span>
@@ -697,5 +811,132 @@ export default function ConsultationForm({
         </PopoverContent>
       </Popover>
     </Card>
+
+    {/* Voice Beta Notice Dialog */}
+    <Dialog open={showVoiceBetaNotice} onOpenChange={setShowVoiceBetaNotice}>
+      <DialogContent className="max-w-md w-[94vw] rounded-3xl border border-border bg-card/95 backdrop-blur-2xl shadow-2xl p-6">
+        <DialogHeader className="space-y-2.5 text-left">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5 text-amber-500" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <DialogTitle className="text-base font-black text-foreground">
+                  Voice Rx Live
+                </DialogTitle>
+                <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 uppercase tracking-wider">
+                  Beta
+                </span>
+              </div>
+              <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                Experimental Feature · Under Active Development
+              </p>
+            </div>
+          </div>
+          <DialogDescription className="text-xs sm:text-sm text-muted-foreground leading-relaxed pt-1">
+            Voice Mode is currently released as a <strong className="text-foreground">Beta</strong> version and is still under active development. You may occasionally notice instability or speech recognition inaccuracies. Please verify all details in the preview before submitting the prescription.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter className="flex flex-row gap-2 sm:justify-end pt-3">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setShowVoiceBetaNotice(false)}
+            className="rounded-xl font-bold text-xs flex-1 sm:flex-none"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              setShowVoiceBetaNotice(false);
+              setIsWritingMode(false);
+              setLastInputWay('typing');
+              openVoiceModal();
+            }}
+            className="rounded-xl font-bold text-xs gap-1.5 flex-1 sm:flex-none"
+          >
+            <Mic className="w-3.5 h-3.5" />
+            Continue to Voice Mode
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <ConsultationVoiceModal
+      open={showVoiceModal}
+      onClose={closeVoiceModal}
+      patient={patient}
+      visit={selectedVisit}
+      patientName={patient?.name ? `${patient?.title ? `${patient.title} ` : ''}${patient.name}` : undefined}
+      initialDiagnoses={
+        diagnosis.trim()
+          ? Array.from(new Set([...diagnoses, diagnosis.trim().toUpperCase()]))
+          : diagnoses
+      }
+      initialClinicalNotes={clinicalNotes}
+      initialMedicines={medicines}
+      initialAdvice={advice}
+      history={history}
+      onOpenHistoryVisit={onOpenHistoryVisit}
+      onOpenVitalsEdit={onOpenVitalsEdit}
+      onSaveVitals={onSaveVitals}
+      onOpenPatientEdit={onOpenPatientEdit}
+      onCallPatient={onCallPatient}
+      onNoShow={markAsNoShow}
+      protocols={protocols}
+      onApplyProtocol={(p) => applyProtocol(p)}
+      diagnosisHistory={diagnosisHistory}
+      doctorName={doctorName}
+      doctorQualifications={doctorQualifications}
+      doctorRegId={doctorRegId}
+      doctorSignature={doctorSignature}
+      clinicName={clinicName}
+      clinicAddress={clinicAddress}
+      clinicPhone={clinicPhone}
+      onSwitchToWriting={({ diagnoses: nextDx, clinicalNotes: nextNotes, medicines: nextMeds, advice: nextAdvice }) => {
+        setDiagnoses(nextDx);
+        setDiagnosis('');
+        setClinicalNotes(nextNotes);
+        setMedicines(nextMeds);
+        setAdvice(nextAdvice);
+        closeVoiceModal();
+        setIsWritingMode(true);
+        setLastInputWay('writing');
+        onOpenDigitalRx();
+      }}
+      onSyncFields={({ diagnoses: nextDx, clinicalNotes: nextNotes, medicines: nextMeds, advice: nextAdvice }) => {
+        setDiagnoses(nextDx);
+        setClinicalNotes(nextNotes);
+        setMedicines(nextMeds);
+        setAdvice(nextAdvice);
+      }}
+      onApply={({ diagnoses: nextDx, clinicalNotes: nextNotes, medicines: nextMeds, advice: nextAdvice }) => {
+        setDiagnoses(nextDx);
+        setDiagnosis('');
+        setClinicalNotes(nextNotes);
+        setMedicines(nextMeds);
+        setAdvice(nextAdvice);
+        setIsWritingMode(false);
+        setLastInputWay('typing');
+        closeVoiceModal();
+      }}
+      onSubmitPrescription={async ({ diagnoses: nextDx, clinicalNotes: nextNotes, medicines: nextMeds, advice: nextAdvice }) => {
+        setDiagnoses(nextDx);
+        setDiagnosis('');
+        setClinicalNotes(nextNotes);
+        setMedicines(nextMeds);
+        setAdvice(nextAdvice);
+        setIsWritingMode(false);
+        setLastInputWay('typing');
+        closeVoiceModal();
+        // Yield 1 tick so state updates flush into useConsultation before savePrescription runs
+        window.setTimeout(() => {
+          savePrescription();
+        }, 60);
+      }}
+    />
+    </>
   );
 }

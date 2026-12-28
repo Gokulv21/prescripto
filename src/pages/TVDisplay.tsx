@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getClinicLogoTargets } from '@/lib/clinicLogo';
+import { speakTvPatientCall, type TvVoiceMode } from '@/lib/voiceRecognition';
 
 // Shared AudioContext singleton to prevent browser 6-instance Web Audio exhaustion over long clinic shifts
 let sharedAudioCtx: AudioContext | null = null;
@@ -99,8 +100,14 @@ export default function TVDisplay() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [channelStatus, setChannelStatus] = useState<'connected' | 'connecting' | 'error'>('connecting');
-  const prevActiveTokenRef = useRef<number | null>(null);
+  const [tvVoiceMode, setTvVoiceMode] = useState<TvVoiceMode>('both');
+  const [calledBanner, setCalledBanner] = useState<{ tokenNumber: number | string; patientName: string; ts: number } | null>(null);
+  const prevActiveKeyRef = useRef<string | null>(null);
   const startupPingPlayedRef = useRef(false);
+  const tvVoiceModeRef = useRef<TvVoiceMode>('both');
+  tvVoiceModeRef.current = tvVoiceMode;
+  const isAudioEnabledRef = useRef(isAudioEnabled);
+  isAudioEnabledRef.current = isAudioEnabled;
 
   // Dynamic page title
   useEffect(() => {
@@ -186,19 +193,46 @@ export default function TVDisplay() {
     fetchClinicPhoto();
   }, [fetchClinicPhoto]);
 
-  // Fetch Active & Waiting Queue
+  // Load clinic owner's TV Voice Language preference ('tamil' | 'english' | 'both' | 'chime_only')
+  useEffect(() => {
+    if (!clinic?.id) return;
+    const localSaved = localStorage.getItem(`prescripto_tv_voice_mode_${clinic.id}`);
+    if (localSaved === 'tamil' || localSaved === 'english' || localSaved === 'both' || localSaved === 'chime_only') {
+      setTvVoiceMode(localSaved);
+    }
+    if (clinic.owner_id) {
+      supabase
+        .from('profiles')
+        .select('bio')
+        .eq('user_id', clinic.owner_id)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data?.bio) {
+            try {
+              const parsed = JSON.parse(data.bio);
+              if (['tamil', 'english', 'both', 'chime_only'].includes(parsed?.tv_voice_mode)) {
+                setTvVoiceMode(parsed.tv_voice_mode);
+                localStorage.setItem(`prescripto_tv_voice_mode_${clinic.id}`, parsed.tv_voice_mode);
+              }
+            } catch {}
+          }
+        });
+    }
+  }, [clinic?.id, clinic?.owner_id]);
+
+  // Fetch Active & Waiting Queue (all active waiting/in_consultation visits, no midnight cutoff; auto-sync across devices)
   const { data: queue = [], refetch: refetchQueue } = useQuery({
     queryKey: ['tvQueue', clinic?.id],
     enabled: !!clinic?.id,
+    staleTime: 3000,
+    refetchInterval: 8000,
+    refetchOnWindowFocus: true,
     queryFn: async () => {
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
       const { data, error } = await supabase
         .from('visits')
         .select('*, patients(*)')
         .eq('clinic_id', clinic?.id)
         .in('status', ['waiting', 'in_consultation'])
-        .gte('created_at', todayStart.toISOString())
         .order('token_number', { ascending: true });
 
       if (error) throw error;
@@ -206,9 +240,10 @@ export default function TVDisplay() {
     }
   });
 
-  // Realtime subscription for visits and clinic branding
+  // Realtime subscription for visits, clinic branding, Bell Call broadcasts & Owner TV voice settings
   useEffect(() => {
     if (!clinic?.id) return;
+    let rtTimer: ReturnType<typeof setTimeout> | null = null;
 
     const channel = supabase
       .channel(`tv_display_${clinic.id}`)
@@ -221,7 +256,10 @@ export default function TVDisplay() {
           filter: `clinic_id=eq.${clinic.id}`
         },
         () => {
-          refetchQueue();
+          if (rtTimer) clearTimeout(rtTimer);
+          rtTimer = setTimeout(() => {
+            refetchQueue();
+          }, 250);
         }
       )
       .on(
@@ -237,6 +275,31 @@ export default function TVDisplay() {
           fetchClinicPhoto();
         }
       )
+      .on('broadcast', { event: 'call_patient' }, ({ payload }: any) => {
+        if (!payload?.tokenNumber && !payload?.patientName) return;
+        setCalledBanner({
+          tokenNumber: payload.tokenNumber,
+          patientName: payload.patientName || 'Patient',
+          ts: Date.now(),
+        });
+        if (isAudioEnabledRef.current) {
+          playChimeSound();
+          window.setTimeout(() => {
+            speakTvPatientCall({
+              tokenNumber: payload.tokenNumber,
+              patientName: payload.patientName || 'Patient',
+              mode: tvVoiceModeRef.current,
+            });
+          }, 650);
+        }
+      })
+      .on('broadcast', { event: 'tv_voice_updated' }, ({ payload }: any) => {
+        const next = payload?.tv_voice_mode;
+        if (next === 'tamil' || next === 'english' || next === 'both' || next === 'chime_only') {
+          setTvVoiceMode(next);
+          localStorage.setItem(`prescripto_tv_voice_mode_${clinic.id}`, next);
+        }
+      })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') setChannelStatus('connected');
         else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setChannelStatus('error');
@@ -244,22 +307,35 @@ export default function TVDisplay() {
       });
 
     return () => {
+      if (rtTimer) clearTimeout(rtTimer);
       supabase.removeChannel(channel);
     };
-  }, [clinic?.id, refetchQueue, refetchClinic]);
+  }, [clinic?.id, refetchQueue, refetchClinic, fetchClinicPhoto]);
 
-  const activeVisit = queue.find((v: any) => v.status === 'in_consultation');
+  // Auto-hide Bell Called banner after 9 seconds
+  useEffect(() => {
+    if (!calledBanner) return;
+    const t = window.setTimeout(() => setCalledBanner(null), 9000);
+    return () => window.clearTimeout(t);
+  }, [calledBanner]);
+
+  // Pick the LAST active patient (most recently updated among in_consultation)
+  const inConsultationVisits = queue
+    .filter((v: any) => v.status === 'in_consultation')
+    .slice()
+    .sort((a: any, b: any) => {
+      const ta = new Date(a.updated_at || a.created_at || 0).getTime();
+      const tb = new Date(b.updated_at || b.created_at || 0).getTime();
+      return tb - ta;
+    });
+  const activeVisit = inConsultationVisits[0];
   const waitingVisits = queue.filter((v: any) => v.status === 'waiting');
 
-  // Trigger chime sound when new patient is actively called
-  useEffect(() => {
-    if (activeVisit?.token_number && activeVisit.token_number !== prevActiveTokenRef.current) {
-      if (isAudioEnabled) {
-        playChimeSound();
-      }
-      prevActiveTokenRef.current = activeVisit.token_number;
-    }
-  }, [activeVisit?.token_number, isAudioEnabled]);
+  const getPatientDisplayName = (p: any) => {
+    if (!p) return 'Patient';
+    const title = p.title ? `${p.title} ` : '';
+    return `${title}${p.name || 'Patient'}`;
+  };
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -269,35 +345,69 @@ export default function TVDisplay() {
     }
   };
 
-  const getPatientDisplayName = (p: any) => {
-    if (!p) return 'Patient';
-    const title = p.title ? `${p.title} ` : '';
-    return `${title}${p.name || 'Patient'}`;
-  };
+  // Trigger chime + polite Tamil/English voice on initial TV load AND whenever last-active patient changes
+  useEffect(() => {
+    if (!activeVisit?.id) return;
+    const activeKey = `${activeVisit.id}:${activeVisit.token_number}:${activeVisit.updated_at || ''}`;
+    if (activeKey === prevActiveKeyRef.current) return;
+    prevActiveKeyRef.current = activeKey;
+
+    if (!isAudioEnabled) return;
+
+    const announceNow = () => {
+      playChimeSound();
+      const name = getPatientDisplayName(activeVisit.patients);
+      window.setTimeout(() => {
+        speakTvPatientCall({
+          tokenNumber: activeVisit.token_number,
+          patientName: name,
+          mode: tvVoiceModeRef.current,
+        });
+      }, 650);
+    };
+
+    announceNow();
+
+    // If browser blocked initial autoplay before first click/tap on a cold tab, speak cleanly on first interaction
+    const userActivation = (navigator as any).userActivation;
+    if (userActivation && !userActivation.hasBeenActive) {
+      const onUnlock = () => {
+        announceNow();
+      };
+      window.addEventListener('click', onUnlock, { once: true });
+      window.addEventListener('touchstart', onUnlock, { once: true });
+      window.addEventListener('keydown', onUnlock, { once: true });
+      return () => {
+        window.removeEventListener('click', onUnlock);
+        window.removeEventListener('touchstart', onUnlock);
+        window.removeEventListener('keydown', onUnlock);
+      };
+    }
+  }, [activeVisit?.id, activeVisit?.token_number, activeVisit?.updated_at, isAudioEnabled]);
 
   if (isLoadingClinic) {
     return (
-      <div className="h-screen w-screen bg-slate-950 flex flex-col items-center justify-center text-white space-y-4 font-sans">
-        <Activity className="w-12 h-12 text-blue-500 animate-spin" />
-        <h2 className="text-xl font-bold tracking-wider uppercase text-slate-400">Loading Clinic Display...</h2>
+      <div className="dark h-screen w-screen bg-[#111215] flex flex-col items-center justify-center text-white space-y-4 font-sans">
+        <Activity className="w-12 h-12 text-primary animate-spin" />
+        <h2 className="text-xl font-bold tracking-wider uppercase text-zinc-400">Loading Clinic Display...</h2>
       </div>
     );
   }
 
   if (!clinic) {
     return (
-      <div className="h-screen w-screen bg-slate-950 flex flex-col items-center justify-center text-white space-y-4 font-sans p-6 text-center">
+      <div className="dark h-screen w-screen bg-[#111215] flex flex-col items-center justify-center text-white space-y-4 font-sans p-6 text-center">
         <Building2 className="w-16 h-16 text-red-500" />
         <h1 className="text-3xl font-black">Clinic Not Found</h1>
-        <p className="text-slate-400 text-sm">Please verify the clinic address: /{slug}/display</p>
+        <p className="text-zinc-400 text-sm">Please verify the clinic address: /{slug}/display</p>
       </div>
     );
   }
 
   return (
-    <div className="h-screen w-screen bg-slate-950 text-white font-sans flex flex-col overflow-hidden select-none">
-      {/* 1. Responsive Header Bar */}
-      <header className="h-14 sm:h-16 md:h-20 border-b border-slate-800/80 px-3 sm:px-5 md:px-8 flex items-center justify-between bg-slate-900/80 backdrop-blur-2xl shrink-0 gap-2 overflow-hidden">
+    <div className="dark h-screen w-screen bg-[#111215] text-white font-sans flex flex-col overflow-hidden select-none">
+      {/* 1. Responsive Header Bar (Always Dark Obsidian Theme) */}
+      <header className="h-14 sm:h-16 md:h-20 border-b border-white/10 px-3 sm:px-5 md:px-8 flex items-center justify-between bg-[#17191d]/90 backdrop-blur-2xl shrink-0 gap-2 overflow-hidden">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 overflow-hidden">
           {/* Connection status indicator */}
           {channelStatus !== 'connected' && (
@@ -383,7 +493,19 @@ export default function TVDisplay() {
       {/* 2. Responsive Main Display Area */}
       <main className="flex-1 p-3 sm:p-4 md:p-6 lg:p-8 grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4 md:gap-6 lg:gap-8 min-h-0 overflow-hidden">
         {/* Left Column: Now Calling / Active Consultation */}
-        <section className="md:col-span-8 flex flex-col justify-center overflow-hidden">
+        <section className="md:col-span-8 flex flex-col justify-center overflow-hidden gap-3">
+          {calledBanner && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="rounded-2xl bg-emerald-500/20 border border-emerald-400/50 px-4 py-2.5 flex items-center justify-center gap-3 text-emerald-200 shadow-lg"
+            >
+              <Volume2 className="w-5 h-5 text-emerald-300 animate-pulse shrink-0" />
+              <span className="text-sm sm:text-base font-black tracking-wide">
+                Calling Token #{calledBanner.tokenNumber} · {calledBanner.patientName}
+              </span>
+            </motion.div>
+          )}
           <AnimatePresence mode="wait">
             {activeVisit ? (
               <motion.div
@@ -392,19 +514,19 @@ export default function TVDisplay() {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.96 }}
                 transition={{ duration: 0.4 }}
-                className="relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-blue-900/40 via-slate-900/80 to-slate-900 border-2 border-cyan-500/30 p-4 sm:p-6 md:p-8 lg:p-12 flex flex-col items-center justify-center text-center shadow-2xl shadow-cyan-500/10 overflow-hidden"
+                className="relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-[#1e2128] via-[#181a1f] to-[#131518] border border-white/15 p-4 sm:p-6 md:p-8 lg:p-12 flex flex-col items-center justify-center text-center shadow-2xl overflow-hidden"
               >
                 {/* Visual Glow Effect */}
-                <div className="absolute -top-24 -left-24 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
-                <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
+                <div className="absolute -top-24 -left-24 w-96 h-96 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
+                <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-white/[0.03] rounded-full blur-3xl pointer-events-none" />
 
-                <Badge className="bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 px-3 sm:px-5 py-1 sm:py-1.5 text-[10px] sm:text-xs font-black uppercase tracking-widest mb-3 sm:mb-5 rounded-full animate-pulse">
+                <Badge className="bg-primary/20 text-primary border border-primary/35 px-3 sm:px-5 py-1 sm:py-1.5 text-[10px] sm:text-xs font-black uppercase tracking-widest mb-3 sm:mb-5 rounded-full animate-pulse">
                   <Sparkles className="w-3 h-3 sm:w-4 sm:h-4 mr-1 sm:mr-1.5 inline" /> Now Consulting
                 </Badge>
 
                 <div className="my-1 sm:my-3 md:my-4">
-                  <span className="text-slate-400 text-xs sm:text-base md:text-xl font-bold uppercase tracking-widest block mb-1 sm:mb-2">Token Number</span>
-                  <h2 className="text-5xl sm:text-6xl md:text-7xl lg:text-[8rem] xl:text-[9rem] leading-none font-black font-mono tracking-tighter bg-gradient-to-r from-cyan-300 via-blue-400 to-indigo-300 bg-clip-text text-transparent drop-shadow-2xl">
+                  <span className="text-zinc-400 text-xs sm:text-base md:text-xl font-bold uppercase tracking-widest block mb-1 sm:mb-2">Token Number</span>
+                  <h2 className="text-5xl sm:text-6xl md:text-7xl lg:text-[8rem] xl:text-[9rem] leading-none font-black font-mono tracking-tighter text-white drop-shadow-2xl">
                     #{activeVisit.token_number}
                   </h2>
                 </div>
@@ -419,7 +541,7 @@ export default function TVDisplay() {
                 </div>
               </motion.div>
             ) : (
-              <div className="rounded-2xl sm:rounded-3xl bg-slate-900/50 border border-slate-800/80 p-5 sm:p-8 md:p-10 lg:p-16 flex flex-col items-center justify-center text-center relative overflow-hidden">
+              <div className="rounded-2xl sm:rounded-3xl bg-[#17191d] border border-white/10 p-5 sm:p-8 md:p-10 lg:p-16 flex flex-col items-center justify-center text-center relative overflow-hidden">
                 {clinic.photo_url ? (
                   <div className="relative mb-6 group">
                     <div className="absolute -inset-4 bg-gradient-to-r from-cyan-500/20 to-blue-500/20 rounded-[2.5rem] blur-xl opacity-75" />
@@ -451,13 +573,13 @@ export default function TVDisplay() {
         </section>
 
         {/* Right Column: Upcoming Queue (Responsive for Mobile & Tablets) */}
-        <section className="md:col-span-4 flex flex-col bg-slate-900/40 border border-slate-800/80 rounded-2xl sm:rounded-3xl p-3 sm:p-4 md:p-5 overflow-hidden">
-          <div className="flex items-center justify-between pb-2.5 sm:pb-3 mb-2.5 sm:mb-3 border-b border-slate-800">
-            <h3 className="text-sm sm:text-base md:text-lg font-black tracking-wide text-slate-200 flex items-center gap-2">
-              <Users className="w-4 h-4 text-cyan-400" />
+        <section className="md:col-span-4 flex flex-col bg-[#17191d] border border-white/10 rounded-2xl sm:rounded-3xl p-3 sm:p-4 md:p-5 overflow-hidden">
+          <div className="flex items-center justify-between pb-2.5 sm:pb-3 mb-2.5 sm:mb-3 border-b border-white/10">
+            <h3 className="text-sm sm:text-base md:text-lg font-black tracking-wide text-zinc-100 flex items-center gap-2">
+              <Users className="w-4 h-4 text-primary" />
               Upcoming Queue
             </h3>
-            <Badge variant="outline" className="text-[10px] sm:text-xs font-mono font-bold bg-slate-800 text-slate-300 border-slate-700">
+            <Badge variant="outline" className="text-[10px] sm:text-xs font-mono font-bold bg-white/5 text-zinc-300 border-white/15">
               {waitingVisits.length} Waiting
             </Badge>
           </div>
@@ -467,28 +589,28 @@ export default function TVDisplay() {
               waitingVisits.slice(0, 10).map((visit: any, index: number) => (
                 <div
                   key={visit.id}
-                  className="flex items-center justify-between p-2.5 sm:p-3 md:p-4 rounded-xl bg-slate-900/80 border border-slate-800/60 transition-all hover:border-cyan-500/30"
+                  className="flex items-center justify-between p-2.5 sm:p-3 md:p-4 rounded-xl bg-[#1d2026] border border-white/10 transition-all hover:border-primary/40"
                 >
                   <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                    <div className="w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 rounded-lg bg-slate-800 border border-slate-700/70 flex items-center justify-center font-mono font-black text-sm sm:text-base md:text-lg text-cyan-300 shrink-0">
+                    <div className="w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center font-mono font-black text-sm sm:text-base md:text-lg text-primary shrink-0">
                       #{visit.token_number}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-extrabold text-xs sm:text-sm md:text-base text-slate-200 truncate">
+                      <p className="font-extrabold text-xs sm:text-sm md:text-base text-zinc-100 truncate">
                         {getPatientDisplayName(visit.patients)}
                       </p>
-                      <p className="text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                      <p className="text-[9px] sm:text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
                         #{index + 1} in line
                       </p>
                     </div>
                   </div>
-                  <Badge variant="secondary" className="bg-slate-800 text-slate-400 border-none font-bold text-[9px] sm:text-[10px] shrink-0 ml-2">
+                  <Badge variant="secondary" className="bg-white/10 text-zinc-300 border-none font-bold text-[9px] sm:text-[10px] shrink-0 ml-2">
                     Next
                   </Badge>
                 </div>
               ))
             ) : (
-              <div className="h-full py-6 flex flex-col items-center justify-center text-center p-4 text-slate-500">
+              <div className="h-full py-6 flex flex-col items-center justify-center text-center p-4 text-zinc-500">
                 <Users className="w-7 h-7 sm:w-9 sm:h-9 mb-2 opacity-40" />
                 <p className="text-[10px] sm:text-xs font-bold">No patients waiting</p>
               </div>
@@ -498,7 +620,7 @@ export default function TVDisplay() {
       </main>
 
       {/* 3. Responsive Footer Announcement Banner */}
-      <footer className="min-h-[2.5rem] bg-slate-900/90 border-t border-slate-800/80 px-4 sm:px-8 py-2 flex flex-wrap items-center justify-between text-[11px] sm:text-xs font-bold text-slate-400 shrink-0 gap-2">
+      <footer className="min-h-[2.5rem] bg-[#17191d] border-t border-white/10 px-4 sm:px-8 py-2 flex flex-wrap items-center justify-between text-[11px] sm:text-xs font-bold text-zinc-400 shrink-0 gap-2">
         <div className="flex items-center gap-2 sm:gap-3">
           <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
           <span>Prescripto Clinical Display System</span>
@@ -506,7 +628,8 @@ export default function TVDisplay() {
         <div>
           {isAudioEnabled ? (
             <span className="text-emerald-400 flex items-center gap-1.5 font-bold">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Audio Chime Active
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              Audio Active ({tvVoiceMode === 'tamil' ? 'Tamil' : tvVoiceMode === 'english' ? 'English' : tvVoiceMode === 'both' ? 'Tamil + EN' : 'Chime'})
             </span>
           ) : (
             <span className="text-amber-400 flex items-center gap-1 cursor-pointer hover:underline" onClick={() => setIsAudioEnabled(true)}>

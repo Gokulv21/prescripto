@@ -75,7 +75,7 @@ serve(async (req) => {
 
     // 2. Validate request input & payload size
     const body = await req.json().catch(() => ({}))
-    const { message, clinicId, userRole, clinicContext, history, imageBase64, imageMimeType, extraImages } = body
+    const { message, mode, currentStep, activeMedIndex, currentState, clinicId, userRole, clinicContext, history, imageBase64, imageMimeType, extraImages } = body
 
     const validExtraImages = Array.isArray(extraImages)
       ? extraImages.filter((img: any) => typeof img?.base64 === 'string' && img.base64.length > 0).slice(0, 4)
@@ -96,11 +96,12 @@ serve(async (req) => {
       })
     }
 
-    // 3. Rate Limit Enforcement: Max 20 AI queries per minute per user
+    // 3. Rate Limit Enforcement: 60/min for real-time Voice Rx structuring, 20/min for Piko chat queries
+    const isVoiceParse = mode === 'parse_voice_rx'
     const { data: rateAllowed } = await supabaseClient.rpc('check_rate_limit', {
       p_identifier: user.id,
-      p_bucket: 'nova-ai-query',
-      p_max_requests: 20,
+      p_bucket: isVoiceParse ? 'voice-rx-parse' : 'nova-ai-query',
+      p_max_requests: isVoiceParse ? 60 : 20,
       p_interval_seconds: 60,
     })
 
@@ -312,7 +313,83 @@ ${typeof clinicContext === 'string' && clinicContext ? `\n${clinicContext.slice(
         }
       }
 
-      // Fast failover across top models (max 9s total)
+      // Fast failover across top models for clinical Voice Rx structuring
+      if (mode === 'parse_voice_rx') {
+        const rxSystemPrompt = `You are a specialist medical prescription parser for PreScripto (Indian clinics).
+Convert the doctor's spoken dictation (English, Indian English, Tamil script from Web Speech API, or Tanglish) into exact structured clinical prescription JSON.
+
+CRITICAL LANGUAGE & TRANSLATION RULES:
+1. EVERY SINGLE OUTPUT FIELD MUST BE IN CLEAN, STANDARD CLINICAL ENGLISH. NEVER output Tamil script or Tanglish words anywhere in the JSON.
+2. Accurately decode Tamil phonetic transliterations & Tanglish:
+   - Medicines: "பாராசமால்" / "பாராசிட்டமால்" / "perastomal" -> "Paracetamol"; "டோலோ" -> "Dolo"; "அமாக்சிசிலின்" -> "Amoxicillin"; "அசித்ரோமைசின்" -> "Azithromycin"; "சிட்ரிசின்" -> "Cetirizine"; "பான்டோப்" -> "Pantop"; "எம்ஜி" -> "mg"; "எம்எல்" -> "ml"; "மாத்திரை" / "டேப்லெட்" -> "Tab."; "சிரப்" -> "Syp."; "ஊசி" / "இன்ஜெக்ஷன்" -> "Inj.".
+   - Frequencies: "காலைல ஒன்று நைட் ஒன்று" / "காலை இரவு" / "kaalaila onnu night onnu" -> "1-0-1"; "மூணு வேளை" / "காலை மதியம் இரவு" -> "1-1-1"; "நைட் மட்டும்" / "இரவு மட்டும்" -> "0-0-1"; "காலை மட்டும்" -> "1-0-0".
+   - Meal / Remarks: "சாப்பாட்டுக்கு முன்னாடி" / "சாப்பாட்டுக்கு முன்" -> "Before food"; "சாப்பாட்டுக்கு பின்னாடி" / "சாப்பாட்டுக்கு அப்புறம்" -> "After food"; "வெறும் வயிற்றில்" -> "Empty stomach".
+   - Duration: "மூணு நாள்" / "3 naal" -> "3 Days"; "அஞ்சு நாள்" -> "5 Days"; "ஒரு வாரம்" -> "1 Week".
+   - Clinical / Vitals / Symptoms: "ஹே ஃபீவர்" / "காய்ச்சல்" -> Diagnosis: "FEVER"; "ஒன் நாட் டூ டிகிரி" / "102 degree" -> Clinical Notes: "Fever 102°F"; "சளி" / "கோல்டு" -> "URI" / "Coryza"; "இருமல்" -> "Cough".
+   - Advice: "நல்லா ரெஸ்ட் எடுக்க சொல்லு" / "ரெஸ்ட்" -> "Take adequate rest."; "தண்ணி நிறைய குடிக்க சொல்லு" -> "Drink plenty of fluids.".
+3. STRIP conversational fillers ("ஹே", "அது வந்து", "தென்", "அண்ட் தென்", "சோ", "அதனால்", "ஒரு", "வந்து", "நல்லா இருக்கு" used as filler, "it's a", "uh"). NEVER put fillers into diagnoses, clinicalNotes, or medicine names!
+
+SCHEMA RULES:
+- Allowed medicine.type values ONLY: "Tab.", "Cap.", "Syp.", "Inj.", "Oin.", "cr.", "drops.", "Supp.", "Sac".
+- Allowed medicine.route values ONLY: "Oral", "I.M", "I.V", "I.M / I.V", "S.C", "External", "Inhalation", "Sublingual", or "".
+- Format diagnoses as short UPPERCASE clinical English tags (e.g. ["FEVER", "URI", "MIGRAINE"]). Whenever the doctor names ANY diagnosis, provisional diagnosis, or asks to add a diagnosis (e.g. "add diagnosis X", "diagnosis X", "X-nu diagnosis podu"), ALWAYS append/include it in diagnoses alongside existing currentState.diagnoses — UNLESS they explicitly say "only X", "remove Y", or "replace diagnosis with Z".
+- Extract any mentioned vitals into structured "vitals" fields (weight in kg numbers e.g. "12", blood_pressure e.g. "120/80", pulse_rate e.g. "86", spo2 e.g. "98", temperature in °F e.g. "102", cbg in mg/dL e.g. "110") keeping any existing vitals in currentState.vitals unless updated. Do NOT put raw "Vitals: ..." summaries into clinicalNotes when extracted into vitals.
+- When currentStep is "free_dictation" or "preview_edit", merge new updates intelligently with currentState (keeping unchanged fields in currentState unless explicitly replaced or removed).
+- Return ONLY raw JSON matching this exact schema:
+{"diagnoses":["..."],"clinicalNotes":"...","vitals":{"weight":"","blood_pressure":"","pulse_rate":"","spo2":"","temperature":"","cbg":""},"medicines":[{"type":"Tab.","name":"...","dosage":"...","count":"","route":"Oral","frequency":"1-0-1","duration":"3 Days","notes":"After food"}],"advice":"..."}`
+
+        const rxInputText = `currentStep: ${String(currentStep || 'free_dictation')}\nactiveMedIndex: ${Number(activeMedIndex ?? 0)}\ncurrentState: ${JSON.stringify(currentState || {})}\nspokenUtterance: ${safeMessage}`
+        for (const model of modelsToTry.slice(0, 3)) {
+          const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiApiKey)}`
+          const controller = new AbortController()
+          const timer = setTimeout(() => controller.abort(), 7000)
+          try {
+            const gRes = await fetch(geminiUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: rxSystemPrompt }] },
+                contents: [{ role: 'user', parts: [{ text: rxInputText }] }],
+                generationConfig: { temperature: 0.1, maxOutputTokens: 1500, responseMimeType: 'application/json' },
+              }),
+            })
+            clearTimeout(timer)
+            if (gRes.ok) {
+              const gJson = await gRes.json()
+              const rawText = (gJson.candidates?.[0]?.content?.parts || [])
+                .filter((p: any) => !p?.thought && typeof p?.text === 'string')
+                .map((p: any) => p.text)
+                .join('')
+                .trim()
+                .replace(/^```json\s*/i, '')
+                .replace(/^```\s*/i, '')
+                .replace(/```$/i, '')
+                .trim()
+              if (rawText) {
+                const parsedRaw = JSON.parse(rawText)
+                const parsed = Array.isArray(parsedRaw) ? (parsedRaw[0] || {}) : parsedRaw
+                return new Response(
+                  JSON.stringify({ structuredRx: parsed }),
+                  { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+                )
+              }
+            } else {
+              const errJson = await gRes.json().catch(() => ({}))
+              modelErrors.push(`${model}: ${errJson?.error?.message || `HTTP ${gRes.status}`}`)
+              if (gRes.status === 403 || gRes.status === 401) break
+            }
+          } catch (err: any) {
+            clearTimeout(timer)
+            modelErrors.push(`${model}: ${err?.message || 'Timeout'}`)
+          }
+        }
+        return new Response(
+          JSON.stringify({ fallback: true, geminiError: modelErrors.slice(0, 2).join(' | ') || 'No model responded' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+
       for (const model of modelsToTry.slice(0, 3)) {
         const res = await callModel(model)
         if (res.text) {
