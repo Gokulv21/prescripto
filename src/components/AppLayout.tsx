@@ -56,6 +56,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
   const enablePullToRefresh = /\/(dashboard|appointments|nurse|consultation|print|billing|patients|analytics)(\/|$)/i.test(
     location.pathname
   );
+  const isConsultationRoute = /\/consultation(\/|$)/i.test(location.pathname);
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
   const [emailBannerDismissed, setEmailBannerDismissed] = useState(false);
 
@@ -487,7 +488,14 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
           ref={scrollRef}
           className="flex-1 overflow-y-auto overflow-x-hidden relative overscroll-y-contain"
         >
-        <div className="w-full max-w-7xl mx-auto px-3.5 sm:px-6 md:px-8 py-4 sm:py-6 pb-36 md:pb-16">
+        <div
+          className={cn(
+            "w-full",
+            isConsultationRoute
+              ? "px-2 sm:px-3 md:pl-0 md:pr-5 py-2 sm:py-3 pb-28 md:pb-4"
+              : "max-w-7xl mx-auto px-3.5 sm:px-6 md:px-8 py-4 sm:py-6 pb-36 md:pb-16"
+          )}
+        >
           {shouldPromptClinicEmail && (
             <div className="mb-4 rounded-2xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50/90 dark:bg-amber-950/40 backdrop-blur-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
               <div className="flex items-center gap-3 min-w-0">

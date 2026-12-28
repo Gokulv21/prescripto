@@ -1283,10 +1283,9 @@ export default function DoctorProfile() {
         <div className="w-full space-y-6 sm:space-y-8 font-jakarta-sans pb-24">
 
             {/* Header Section: Doctor Profile Card + Large Illustration on Right outside white box */}
-            <div className="flex flex-col lg:flex-row items-center justify-between gap-6">
+            <div className="flex flex-col xl:flex-row items-center justify-between gap-6">
                 {/* Left/Main: Doctor Profile Card */}
-                <div className="flex-1 w-full flex flex-col sm:flex-row items-center sm:items-start justify-between gap-6 p-5 sm:p-8 rounded-3xl sm:rounded-[2.5rem] bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-blur-xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
-                    <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 sm:gap-6 text-center sm:text-left w-full sm:w-auto">
+                <div className="flex-1 w-full min-w-0 flex flex-col sm:flex-row items-center sm:items-start gap-5 sm:gap-6 p-5 sm:p-6 rounded-3xl sm:rounded-[2.5rem] bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden text-center sm:text-left">
                         {/* Profile Photo Card */}
                         <div className="relative group perspective-1000 shrink-0">
                             <div className="w-28 h-36 sm:w-36 sm:h-44 rounded-2xl sm:rounded-[2rem] bg-slate-100 dark:bg-slate-800 shadow-lg overflow-hidden flex items-center justify-center transform transition-all duration-500 group-hover:scale-105 border-4 border-slate-900/[0.06] dark:border-slate-800 relative">
@@ -1357,7 +1356,7 @@ export default function DoctorProfile() {
                             </div>
                         </div>
 
-                        <div className="space-y-2 max-w-xl">
+                        <div className="space-y-2 max-w-xl min-w-0 flex-1">
                             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                                 <h1 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-slate-900 dark:text-slate-50">
                                     {profile?.full_name || 'Dr. Doctor'}
@@ -1371,7 +1370,7 @@ export default function DoctorProfile() {
                             <p className="text-primary font-bold text-sm sm:text-base tracking-tight">
                                 {profile?.qualifications || "Update your credentials"}
                             </p>
-                            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-slate-500 dark:text-slate-400 text-xs font-medium pt-1">
+                            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-slate-500 dark:text-slate-400 text-xs font-medium pt-0.5">
                                 <div className="flex items-center gap-1.5 bg-slate-100/80 dark:bg-slate-800/80 px-2.5 py-1 rounded-xl">
                                     <Mail className="w-3.5 h-3.5 text-primary" />
                                     <span className="truncate max-w-[190px]">{user?.email}</span>
@@ -1383,30 +1382,29 @@ export default function DoctorProfile() {
                                     </div>
                                 )}
                             </div>
+                            <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 justify-center sm:justify-start pt-2.5">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="rounded-full border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/65 backdrop-blur-xl gap-1.5 font-bold h-9 px-4 text-xs shadow-xs hover:bg-white dark:hover:bg-slate-800 whitespace-nowrap"
+                                    onClick={() => handleTabChange('settings')}
+                                >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                    Edit Profile
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    onClick={() => navigate(slug ? `/${slug}/consultation` : '/consultation')}
+                                    className="rounded-full bg-primary hover:bg-primary/90 gap-1.5 font-bold h-9 px-4 text-xs shadow-[0_8px_22px_-6px_hsl(var(--primary)/0.45)] text-primary-foreground border-0 active:scale-95 transition-all whitespace-nowrap"
+                                >
+                                    <Stethoscope className="w-3.5 h-3.5" /> Open Queue
+                                </Button>
+                            </div>
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 w-full sm:w-auto justify-center shrink-0 pt-2 sm:pt-0">
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="rounded-full border-slate-900/[0.06] dark:border-white/[0.04] bg-white/75 dark:bg-slate-900/65 backdrop-blur-xl gap-2 font-bold h-10 px-5 shadow-xs hover:bg-white dark:hover:bg-slate-800"
-                            onClick={() => handleTabChange('settings')}
-                        >
-                            <Pencil className="w-3.5 h-3.5" />
-                            Edit Profile
-                        </Button>
-                        <Button
-                            onClick={() => navigate(slug ? `/${slug}/consultation` : '/consultation')}
-                            className="rounded-full bg-primary hover:bg-primary/90 gap-2 font-bold h-10 px-5 shadow-[0_8px_22px_-6px_hsl(var(--primary)/0.45)] text-primary-foreground border-0 active:scale-95 transition-all"
-                        >
-                            <Stethoscope className="w-4 h-4" /> Open Queue
-                        </Button>
-                    </div>
-                </div>
-
                 {/* Right: Transparent Animated/Vector Profile Image OUTSIDE the white card box */}
-                <div className="flex justify-center lg:justify-end shrink-0">
+                <div className="flex justify-center xl:justify-end shrink-0">
                     <img 
                       src={profileImg} 
                       alt="Doctor Profile" 

@@ -6,7 +6,7 @@ import PageBanner from "@/components/PageBanner";
 import { formatAge, calculateDobFromAge, getPatientCurrentAge } from '@/lib/utils';
 import { buildPatientSearchFilter, rankPatientSearchResults } from '@/lib/patientSearch';
 import { supabase } from '@/integrations/supabase/client';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -57,6 +57,7 @@ export default function NurseEntry() {
   const [assignedDoctorId, setAssignedDoctorId] = useState<string>("general");
   const { clinic } = useOutletContext<{ clinic: Clinic }>();
   const { profile, user, roles, hasRole } = useAuth();
+  const queryClient = useQueryClient();
   const [showSearch, setShowSearch] = useState(false);
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
   
@@ -439,6 +440,7 @@ export default function NurseEntry() {
 
       if (visitError) throw visitError;
 
+      queryClient.invalidateQueries({ queryKey: ['visitQueue'] });
       setTokenNumber(token);
       setStep('done');
       toast.dismiss(loadingToast);

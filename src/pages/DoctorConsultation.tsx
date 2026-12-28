@@ -20,7 +20,7 @@ import {
   ShieldCheck, Clock
 } from 'lucide-react';
 import { format } from 'date-fns';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import DigitalPrescription from '@/components/DigitalPrescription';
 import PrescriptionTemplate from '@/components/PrescriptionTemplate';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
@@ -419,55 +419,108 @@ Wishing you a quick recovery!
   };
 
   return (
-    <div className="flex flex-col md:flex-row h-[calc(100vh-64px)] md:h-[calc(100vh-0px)] overflow-hidden bg-transparent">
+    <div className="flex flex-col md:flex-row h-[calc(100vh-64px)] md:h-[calc(100vh-84px)] overflow-hidden bg-transparent">
       
-      {/* ── Token Switcher Rail (Floating Apple Glass Pill Rail) ── */}
-      {selectedVisit && (
-        <div className="hidden md:flex w-[72px] my-4 ml-4 rounded-[26px] border border-slate-900/[0.06] dark:border-white/[0.04] flex-col items-center py-4 gap-5 bg-white/65 dark:bg-slate-900/60 backdrop-blur-2xl shadow-[0_12px_32px_-10px_rgba(15,23,42,0.14)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] shrink-0">
-          <div className="w-12 h-12 rounded-2xl bg-blue-600/10 flex items-center justify-center mb-2 shadow-inner border border-blue-600/5">
-            <Users className="w-6 h-6 text-blue-600" />
-          </div>
-          <div className="flex-1 flex flex-col gap-4 overflow-y-auto no-scrollbar pb-24 px-2">
-            {queue.map(v => (
-              <Button
-                key={v.id}
-                variant={selectedVisit.id === v.id ? "default" : "ghost"}
-                size="icon"
-                onClick={() => handleSelectVisit(v)}
-                className={cn(
-                  "w-12 h-12 rounded-2xl font-black text-sm transition-all",
-                  selectedVisit.id === v.id 
-                    ? "bg-blue-600 text-white shadow-lg scale-110" 
-                    : "text-muted-foreground hover:bg-white hover:text-blue-600 border border-transparent hover:border-blue-200"
-                )}
-              >
-                {v.token_number}
-              </Button>
-            ))}
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={exitConsultation}
-            className="w-12 h-12 rounded-2xl text-muted-foreground hover:text-red-500 hover:bg-red-50"
-            title="Exit Consultation"
+      {/* ── Left Dock: Top-right rounded, full bottom height, internal token scroll with hidden scrollbar ── */}
+      <AnimatePresence mode="popLayout" initial={false}>
+        {selectedVisit ? (
+          <motion.div
+            key="consult-token-rail"
+            initial={{ x: -24, opacity: 0 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: -24, opacity: 0, transition: { duration: 0.15, ease: [0.22, 1, 0.36, 1] } }}
+            transition={{ type: "spring", stiffness: 420, damping: 34 }}
+            style={{ willChange: 'transform, opacity' }}
+            className="hidden md:flex relative h-[calc(100vh-116px)] w-[76px] mt-3 mb-2 ml-0 mr-1 flex-col items-start pt-3.5 pb-3.5 shrink-0 z-30"
           >
-            <X className="w-5 h-5" />
-          </Button>
-        </div>
-      )}
-
-      {/* ── Queue Panel (Left Sidebar) ── */}
-      <div className={cn("w-full md:w-[340px] lg:w-[360px] shrink-0 h-full", selectedVisit ? "hidden" : "block")}>
-        <QueuePanel
-          queue={queue}
-          isLoadingQueue={isLoadingQueue}
-          refetchQueue={refetchQueue}
-          selectedVisit={selectedVisit}
-          selectVisit={handleSelectVisit}
-          onCallPatient={handleCallPatient}
-        />
-      </div>
+            {/* Molded Frosted Glass Rail Surface (56px wide, top-right & bottom-right rounded, aligned to Sign Out) */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 w-[56px] rounded-r-[22px] rounded-l-none border border-l-0 border-white/85 dark:border-white/[0.08] bg-white/75 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200 shadow-[10px_14px_34px_-12px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[10px_16px_38px_-12px_rgba(0,0,0,0.65)]"
+            />
+            <div className="relative z-10 w-[56px] flex flex-col items-center pb-2.5 border-b border-slate-900/[0.06] dark:border-white/[0.06] shrink-0">
+              <div className="w-9 h-9 rounded-[12px] bg-primary/12 flex items-center justify-center border border-primary/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]">
+                <Users className="w-4 h-4 text-primary" />
+              </div>
+              <span className="mt-1 text-[9px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                {queue.length} {queue.length === 1 ? 'Pt' : 'Pts'}
+              </span>
+            </div>
+            <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto overflow-x-hidden no-scrollbar py-3 w-full">
+              {queue.map((v, idx) => {
+                const isActive = selectedVisit.id === v.id;
+                return (
+                  <div key={v.id} className="relative w-full h-10 flex items-center pl-[10px] shrink-0">
+                    {isActive && (
+                      <motion.div
+                        layoutId="consult-active-ear"
+                        initial={false}
+                        transition={{ type: "spring", stiffness: 420, damping: 28 }}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-[54px] -top-[16px] w-[22px] h-[72px] z-0"
+                        style={{ filter: 'drop-shadow(6px 4px 10px rgba(15, 23, 42, 0.12))' }}
+                      >
+                        <svg viewBox="0 0 22 72" className="w-full h-full overflow-visible">
+                          <path
+                            d="M 0,0 C 0,15 20,16 20,36 C 20,56 0,57 0,72 Z"
+                            className="fill-white/80 dark:fill-slate-900/75"
+                          />
+                          <path
+                            d="M 1.5,0 C 1.5,15 20,16 20,36 C 20,56 1.5,57 1.5,72"
+                            fill="none"
+                            strokeWidth="1.2"
+                            className="stroke-white/90 dark:stroke-white/15"
+                          />
+                        </svg>
+                      </motion.div>
+                    )}
+                    <motion.button
+                      type="button"
+                      onClick={() => handleSelectVisit(v)}
+                      initial={{ opacity: 0, x: -10, scale: 0.92 }}
+                      animate={{
+                        opacity: 1,
+                        x: isActive ? 10 : 0,
+                        scale: isActive ? 1.08 : 1,
+                      }}
+                      whileHover={{ x: isActive ? 11 : 3, scale: isActive ? 1.1 : 1.04 }}
+                      whileTap={{ scale: 0.94 }}
+                      transition={{ type: "spring", stiffness: 420, damping: 28, delay: Math.min(idx * 0.02, 0.1) }}
+                      className={cn(
+                        "relative z-10 w-9 h-9 rounded-[12px] font-black text-xs tabular-nums flex items-center justify-center transition-colors shrink-0",
+                        isActive
+                          ? "bg-primary text-primary-foreground shadow-[0_6px_16px_-3px_rgba(0,0,0,0.28)] ring-2 ring-white/90 dark:ring-slate-900/90"
+                          : "bg-slate-900/[0.04] dark:bg-white/[0.05] text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 hover:text-primary border border-slate-900/[0.05] dark:border-white/[0.06] hover:border-primary/25"
+                      )}
+                    >
+                      {v.token_number}
+                    </motion.button>
+                  </div>
+                );
+              })}
+            </div>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="consult-queue-panel"
+            initial={{ x: -20, opacity: 0 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: -28, opacity: 0, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
+            transition={{ type: "spring", stiffness: 380, damping: 32 }}
+            style={{ willChange: 'transform, opacity' }}
+            className="w-full md:w-[320px] lg:w-[340px] md:pl-2 shrink-0 h-full block"
+          >
+            <QueuePanel
+              queue={queue}
+              isLoadingQueue={isLoadingQueue}
+              refetchQueue={refetchQueue}
+              selectedVisit={selectedVisit}
+              selectVisit={handleSelectVisit}
+              onCallPatient={handleCallPatient}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ── Active Consultation Area ── */}
       <div className={cn("flex-1 overflow-auto bg-muted/10 h-full", !selectedVisit ? "hidden md:block" : "block")}>

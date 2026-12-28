@@ -81,9 +81,52 @@ export function useConsultation(clinic: any) {
       return (data || []).filter(v => v.patients);
     },
     enabled: !!clinic?.id,
-    staleTime: 30000,
-    refetchOnWindowFocus: false,
+    staleTime: 10000,
+    refetchInterval: 15000, // Lightweight 15s fallback (auto-pauses when tab is hidden) in case Realtime WebSocket sleeps
+    refetchOnWindowFocus: true,
   });
+
+  // Realtime sync: new/updated patient entries from Nurse Entry / other devices appear automatically
+  useEffect(() => {
+    if (!clinic?.id) return;
+    let rtTimer: ReturnType<typeof setTimeout> | null = null;
+    let missedWhileHidden = false;
+
+    const triggerRefetch = () => {
+      if (rtTimer) clearTimeout(rtTimer);
+      rtTimer = setTimeout(() => {
+        if (!document.hidden) {
+          missedWhileHidden = false;
+          queryClient.invalidateQueries({ queryKey: ['visitQueue', clinic.id] });
+        } else {
+          missedWhileHidden = true;
+        }
+      }, 600);
+    };
+
+    const onVisibility = () => {
+      if (!document.hidden && missedWhileHidden) {
+        missedWhileHidden = false;
+        queryClient.invalidateQueries({ queryKey: ['visitQueue', clinic.id] });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    const channel = supabase
+      .channel(`consult-queue-rt-${clinic.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'visits', filter: `clinic_id=eq.${clinic.id}` },
+        triggerRefetch
+      )
+      .subscribe();
+
+    return () => {
+      if (rtTimer) clearTimeout(rtTimer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      supabase.removeChannel(channel);
+    };
+  }, [clinic?.id, queryClient]);
 
   // Protocols & Diagnosis Suggestion list loading
   const fetchProtocols = useCallback(async () => {

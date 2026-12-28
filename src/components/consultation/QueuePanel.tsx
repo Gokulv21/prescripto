@@ -193,7 +193,8 @@ export default function QueuePanel({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className={cn(
+                    <div
+                      className={cn(
                       "w-10 h-10 rounded-[14px] flex items-center justify-center shrink-0 font-heading font-black text-[13px] tracking-tight tabular-nums border",
                       isSelected
                         ? "bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-600/25"

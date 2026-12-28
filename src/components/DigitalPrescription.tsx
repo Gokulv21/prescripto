@@ -5,7 +5,7 @@ import {
     Maximize2, Minimize2, Trash2, Save, Undo, Redo, X, 
     Eraser, PenTool, Circle, Plus, ChevronLeft, ChevronRight, 
     Tablet, Settings2, AlertTriangle, Scissors, Copy, ClipboardPaste, BookOpen, GripVertical, Check,
-    Highlighter, Minus, Square, Paintbrush, SprayCan, Pencil, Ruler, RotateCw, PenLine
+    Highlighter, Minus, Square, Paintbrush, SprayCan, Pencil, RotateCw, PenLine
 } from 'lucide-react';
 import { computePointMetrics, type PressureCurveMode } from '@/lib/canvas/pressureEngine';
 import { renderStampBrush, buildVectorBrushPath2D, BRUSH_SPECS, type BrushId } from '@/lib/canvas/brushEngine';
@@ -187,14 +187,9 @@ export default function DigitalPrescription({
     const lastSizeValRef = useRef({ val: 4, ts: 0 });
     const sliderTiltTimerRef = useRef<number | null>(null);
     const tempEraserTipRef = useRef(false);
-    const [showRuler, setShowRuler] = useState(false);
-    const [rulerState, setRulerState] = useState({ x: 0, y: 0, angle: 0 });
-    const rulerDragRef = useRef<{ active: boolean; mode: 'move' | 'rotate'; startX: number; startY: number; initX: number; initY: number; initAngle: number }>({
-        active: false, mode: 'move', startX: 0, startY: 0, initX: 0, initY: 0, initAngle: 0
-    });
 
     // Draggable Floating Toolbar State + Velocity Tilt
-    const [toolbarPos, setToolbarPos] = useState({ x: 0, y: 20 });
+    const [toolbarPos, setToolbarPos] = useState({ x: 0, y: 8 });
     const [toolbarTilt, setToolbarTilt] = useState(0);
     const isDraggingToolbarRef = useRef(false);
     const dragStartRef = useRef({ x: 0, y: 0 });
@@ -2102,75 +2097,10 @@ export default function DigitalPrescription({
                     display: 'none',
                 }}
             />
-            {/* ── On-Screen Translucent Ruler Overlay (Apple Notes style) */}
-            {showRuler && (
-                <div
-                    className="fixed left-1/2 top-1/2 z-[60] w-[420px] max-w-[88vw] h-11 rounded-2xl bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 border border-white/80 dark:border-white/20 shadow-[0_12px_32px_rgba(15,23,42,0.18),inset_0_1px_0_rgba(255,255,255,0.9)] flex items-center justify-between px-3 select-none touch-none cursor-grab active:cursor-grabbing"
-                    style={{
-                        transform: `translate(calc(-50% + ${rulerState.x}px), calc(-50% + ${rulerState.y}px)) rotate(${rulerState.angle}deg)`,
-                    }}
-                    onPointerDown={(e) => {
-                        if ((e.target as HTMLElement).closest('button')) return;
-                        rulerDragRef.current = {
-                            active: true,
-                            mode: 'move',
-                            startX: e.clientX,
-                            startY: e.clientY,
-                            initX: rulerState.x,
-                            initY: rulerState.y,
-                            initAngle: rulerState.angle,
-                        };
-                        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-                    }}
-                    onPointerMove={(e) => {
-                        if (!rulerDragRef.current.active) return;
-                        setRulerState((s) => ({
-                            ...s,
-                            x: rulerDragRef.current.initX + (e.clientX - rulerDragRef.current.startX),
-                            y: rulerDragRef.current.initY + (e.clientY - rulerDragRef.current.startY),
-                        }));
-                    }}
-                    onPointerUp={(e) => {
-                        rulerDragRef.current.active = false;
-                        try { (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId); } catch {}
-                    }}
-                >
-                    <button
-                        type="button"
-                        onClick={() => setRulerState((s) => ({ ...s, angle: s.angle - 15 }))}
-                        className="px-2 py-1 rounded-lg text-[10px] font-black bg-slate-900/10 dark:bg-white/10 hover:bg-slate-900/20 text-slate-800 dark:text-white"
-                        title="Rotate -15°"
-                    >
-                        -15°
-                    </button>
-                    <div className="flex items-center gap-2 text-[11px] font-black text-slate-700 dark:text-slate-200 pointer-events-none">
-                        <Ruler className="w-3.5 h-3.5 text-primary" />
-                        <span>{((rulerState.angle % 360) + 360) % 360}°</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                        <button
-                            type="button"
-                            onClick={() => setRulerState((s) => ({ ...s, angle: s.angle + 15 }))}
-                            className="px-2 py-1 rounded-lg text-[10px] font-black bg-slate-900/10 dark:bg-white/10 hover:bg-slate-900/20 text-slate-800 dark:text-white"
-                            title="Rotate +15°"
-                        >
-                            +15°
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setShowRuler(false)}
-                            className="p-1 rounded-lg text-slate-500 hover:text-red-600"
-                            title="Hide Ruler"
-                        >
-                            <X className="w-3.5 h-3.5" />
-                        </button>
-                    </div>
-                </div>
-            )}
-            {/* ── Floating Draggable Canvas Toolbar (GPU-Stable Liquid Glass + Velocity Tilt + Dynamic Tablet Fit) ── */}
+            {/* ── Floating Draggable Canvas Toolbar (Ultra-Slim Single-Row Liquid Glass Capsule) ── */}
             <div 
                 ref={toolbarRef}
-                className="hidden md:flex fixed w-max max-w-[calc(100vw-1rem)] flex-wrap lg:flex-nowrap justify-center bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-white/80 dark:border-white/20 px-2 py-1.5 lg:px-3 lg:py-2 rounded-3xl lg:rounded-full items-center gap-y-1 shadow-[0_14px_40px_-8px_rgba(15,23,42,0.22),inset_0_1.5px_1px_rgba(255,255,255,0.95)] z-50 select-none touch-none"
+                className="hidden md:flex fixed w-fit max-w-[calc(100vw-1rem)] flex-nowrap justify-start bg-white/75 dark:bg-slate-900/75 backdrop-blur-xl border border-white/80 dark:border-white/20 px-1.5 py-1 rounded-full items-center gap-1 shadow-[0_10px_28px_-8px_rgba(15,23,42,0.2),inset_0_1px_1px_rgba(255,255,255,0.9)] z-50 select-none touch-none"
                 style={{
                     transform: `translate3d(calc(-50% + ${toolbarPos.x}px), ${toolbarPos.y}px, 0) rotate(${toolbarTilt.toFixed(2)}deg)`,
                     transition: isDraggingToolbarRef.current ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
@@ -2185,12 +2115,12 @@ export default function DigitalPrescription({
                 onPointerCancel={handleToolbarPointerUp}
             >
                 {/* Drag Handle */}
-                <div className="drag-handle cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 px-1 border-r border-border mr-1.5 py-1">
-                    <GripVertical className="w-4 h-4" />
+                <div className="drag-handle cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 pl-0.5 pr-1 border-r border-border py-0.5 shrink-0">
+                    <GripVertical className="w-3.5 h-3.5" />
                 </div>
 
-                <div className="flex items-center gap-1 md:gap-2 min-w-0">
-                    <Button variant="ghost" size="icon" onClick={safeClose} className="shrink-0 h-8 w-8 text-foreground hover:bg-muted rounded-full" title="Close (draft auto-saved)"><X className="w-4 h-4" /></Button>
+                <div className="flex items-center gap-1 min-w-0 flex-nowrap">
+                    <Button variant="ghost" size="icon" onClick={safeClose} className="shrink-0 h-7 w-7 text-foreground hover:bg-muted rounded-full" title="Close (draft auto-saved)"><X className="w-3.5 h-3.5" /></Button>
 
                     <div className="flex items-center gap-0.5 bg-muted/60 dark:bg-slate-800/60 p-0.5 rounded-full shrink-0">
                         <Button variant="ghost" size="sm" onClick={handleUndo} disabled={historyStep === 0} className="h-7 w-7 p-0 text-foreground disabled:opacity-30 rounded-full">
@@ -2218,16 +2148,13 @@ export default function DigitalPrescription({
                         </Button>
                     </div>
 
-                    <div className="flex items-center gap-1 md:gap-1.5 bg-muted/60 dark:bg-slate-800/60 p-0.5 rounded-full flex-wrap sm:flex-nowrap">
-                        <div className="flex items-center gap-1">
-                            <Button variant={toolMode === 'eraser' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('eraser'); setSelectedPathIndices([]);}} className={`h-8 w-8 p-0 rounded-full ${toolMode==='eraser' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Eraser">
-                                <Eraser className={`w-4 h-4 ${toolMode==='eraser' ? 'text-blue-600' : 'text-muted-foreground'}`} />
+                    <div className="flex items-center gap-0.5 bg-muted/50 dark:bg-slate-800/50 p-0.5 rounded-full flex-nowrap shrink-0">
+                        <div className="flex items-center gap-0.5">
+                            <Button variant={toolMode === 'eraser' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('eraser'); setSelectedPathIndices([]);}} className={`h-7 w-7 p-0 rounded-full ${toolMode==='eraser' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Eraser">
+                                <Eraser className={`w-3.5 h-3.5 ${toolMode==='eraser' ? 'text-blue-600' : 'text-muted-foreground'}`} />
                             </Button>
-                            <Button variant={toolMode === 'lasso' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('lasso'); setSelectedPathIndices([]);}} className={`h-8 w-8 p-0 rounded-full ${toolMode==='lasso' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Lasso Select">
-                                <Scissors className={`w-4 h-4 ${toolMode==='lasso' ? 'text-blue-600' : 'text-muted-foreground'}`} />
-                            </Button>
-                            <Button variant={showRuler ? "secondary" : "ghost"} size="sm" onClick={() => setShowRuler((v) => !v)} className={`h-8 w-8 p-0 rounded-full ${showRuler ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="On-Screen Ruler">
-                                <Ruler className={`w-4 h-4 ${showRuler ? 'text-primary' : 'text-muted-foreground'}`} />
+                            <Button variant={toolMode === 'lasso' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('lasso'); setSelectedPathIndices([]);}} className={`h-7 w-7 p-0 rounded-full ${toolMode==='lasso' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Lasso Select">
+                                <Scissors className={`w-3.5 h-3.5 ${toolMode==='lasso' ? 'text-blue-600' : 'text-muted-foreground'}`} />
                             </Button>
                             <div className="relative">
                                 <Button
@@ -2241,11 +2168,11 @@ export default function DigitalPrescription({
                                             setIsBrushPanelOpen((v) => !v);
                                         }
                                     }}
-                                    className={`h-8 px-2.5 gap-1.5 rounded-full text-[11px] font-bold text-foreground ${(toolMode === 'pen' || toolMode === 'highlighter') ? 'bg-background shadow-sm ring-1 ring-border' : ''}`}
+                                    className={`h-7 px-2 gap-1 rounded-full text-[11px] font-bold text-foreground ${(toolMode === 'pen' || toolMode === 'highlighter') ? 'bg-background shadow-sm ring-1 ring-border' : ''}`}
                                     title="Brushes, Pressure Curve & Stabilisation"
                                 >
                                     {renderBrushIcon(activeBrush, 'w-3.5 h-3.5')}
-                                    <span className="hidden lg:inline">{BRUSH_SPECS[activeBrush].label}</span>
+                                    <span className="hidden xl:inline">{BRUSH_SPECS[activeBrush].label}</span>
                                 </Button>
                                 {isBrushPanelOpen && (
                                     <div className="absolute top-full left-0 mt-2 w-64 rounded-2xl border border-white/80 dark:border-white/15 bg-white/65 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.25),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-3 z-[120] space-y-3 animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
@@ -2464,7 +2391,7 @@ export default function DigitalPrescription({
                             const pct = ((activeSize - 1) / 19) * 100;
                             const activeTint = toolMode === 'eraser' ? '#64748b' : penColor;
                             return (
-                            <div className="flex items-center gap-2.5 px-2.5 border-l border-border/70 h-7">
+                            <div className="flex items-center gap-1.5 px-1.5 border-l border-border/70 h-6 shrink-0">
                                 <span
                                     className="rounded-full shrink-0 transition-all duration-200 ease-out shadow-xs ring-1 ring-black/10"
                                     style={{
@@ -2474,7 +2401,7 @@ export default function DigitalPrescription({
                                         opacity: toolMode === 'highlighter' ? 0.45 : 1,
                                     }}
                                 />
-                                <div className="relative flex items-center w-20 md:w-24 lg:w-40 h-6">
+                                <div className="relative flex items-center w-16 lg:w-24 xl:w-32 h-5">
                                     {/* Thin 2px base line */}
                                     <div
                                         aria-hidden="true"
@@ -2556,23 +2483,23 @@ export default function DigitalPrescription({
                         })()}
                         
                         {/* Saved Protocols Dropdown */}
-                        <div className="border-l border-border pl-2 flex items-center">
+                        <div className="border-l border-border pl-1.5 flex items-center shrink-0">
                            <div className="relative" ref={dropdownRef}>
                                <Button 
                                    variant="ghost" 
                                    size="sm" 
                                    onClick={() => setIsDropdownOpen(!isDropdownOpen)} 
-                                   className="h-8 text-blue-600 bg-blue-50 hover:bg-blue-100 font-bold rounded-md flex items-center gap-1.5"
+                                   className="h-7 px-2 text-[11px] text-blue-600 bg-blue-50/80 hover:bg-blue-100 font-bold rounded-full flex items-center gap-1"
                                >
-                                  <BookOpen className="w-4 h-4" /> Snippets
+                                  <BookOpen className="w-3.5 h-3.5" /> Snippets
                                   {savedProtocols.length > 0 && (
-                                      <span className="text-[10px] bg-blue-600 text-white rounded-full px-1.5 py-0.2 leading-tight">
+                                      <span className="text-[9px] bg-blue-600 text-white rounded-full px-1.5 py-0 leading-tight">
                                           {savedProtocols.length}
                                       </span>
                                   )}
                                 </Button>
                                 {isDropdownOpen && (
-                                    <div className="absolute top-full left-0 mt-1.5 w-64 bg-white/65 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200 border border-white/80 dark:border-white/15 rounded-2xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.25),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-2 z-[100] max-h-80 overflow-y-auto animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
+                                    <div className="absolute top-full right-0 sm:left-0 sm:right-auto mt-1.5 w-64 max-w-[calc(100vw-2rem)] bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl backdrop-saturate-200 border border-slate-200/90 dark:border-white/15 rounded-2xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.32),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-2 z-[100] max-h-80 overflow-y-auto animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
                                         {/* Action to save current page or selection */}
                                         <div className="pb-2 border-b border-border space-y-1">
                                             <Button
@@ -2604,10 +2531,10 @@ export default function DigitalPrescription({
                                                 </p>
                                             ) : (
                                                 savedProtocols.map((p, i) => (
-                                                    <div key={p.id || i} className="flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg pr-1 group">
+                                                    <div key={p.id || i} className="flex items-center justify-between gap-1 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 rounded-lg pr-1 group">
                                                         <button 
                                                             onClick={() => { pasteProtocol(p.paths); setIsDropdownOpen(false); }} 
-                                                            className="flex-1 text-left px-2.5 py-2 text-xs font-bold text-foreground truncate"
+                                                            className="flex-1 min-w-0 text-left px-2.5 py-2 text-xs font-bold text-foreground truncate"
                                                             title={`Insert "${p.name}" (${p.paths?.length || 0} strokes)`}
                                                         >
                                                             <span className="block truncate">{p.name}</span>
@@ -2618,7 +2545,7 @@ export default function DigitalPrescription({
                                                         <Button 
                                                             variant="ghost" 
                                                             size="icon" 
-                                                            className="h-7 w-7 text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 opacity-70 group-hover:opacity-100"
+                                                            className="h-7 w-7 shrink-0 text-red-500/80 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
                                                             title="Delete snippet"
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
@@ -2642,7 +2569,7 @@ export default function DigitalPrescription({
 
                 </div>
 
-                <div className="flex items-center gap-2 ml-auto pl-2">
+                <div className="flex items-center gap-1 shrink-0 pl-1 border-l border-border/60">
                     {draftSavedTick > 0 && (
                         <span
                             className="hidden xl:inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/12 border border-emerald-500/25 px-2 py-0.5 rounded-full shrink-0"
@@ -2651,14 +2578,14 @@ export default function DigitalPrescription({
                             <Check className="w-2.5 h-2.5" /> Saved
                         </span>
                     )}
-                    <div className="hidden sm:flex items-center gap-1 bg-muted px-2 py-1 rounded-md">
+                    <div className="hidden lg:flex items-center gap-0.5 bg-muted/70 px-1.5 py-0.5 rounded-full">
                         <span className="text-[10px] font-bold text-muted-foreground">{Math.round(canvasTransform.scale * 100)}%</span>
-                        <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground" onClick={() => setCanvasTransform({ x: 0, y: 0, scale: 1 })}>
+                        <Button variant="ghost" size="icon" className="h-5 w-5 text-muted-foreground rounded-full" onClick={() => setCanvasTransform({ x: 0, y: 0, scale: 1 })}>
                             <Settings2 className="w-2.5 h-2.5" />
                         </Button>
                     </div>
-                    <Button size="sm" onClick={handleSave} className="h-8 md:h-9 px-3 md:px-4 bg-blue-600 hover:bg-blue-700 text-white shadow-lg shrink-0 font-bold">
-                        <Save className="w-4 h-4 mr-1 md:mr-2" /> <span className="text-xs md:text-sm">Save</span>
+                    <Button size="sm" onClick={handleSave} className="h-7 px-2.5 bg-blue-600 hover:bg-blue-700 text-white shadow-sm rounded-full shrink-0 font-bold">
+                        <Save className="w-3.5 h-3.5 mr-1" /> <span className="text-[11px]">Save</span>
                     </Button>
                 </div>
             </div>
