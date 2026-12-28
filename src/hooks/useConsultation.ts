@@ -66,7 +66,7 @@ export function useConsultation(clinic: any) {
 
       let query = supabase
         .from('visits')
-        .select('*, patients(*), prescriptions(id, visit_id, diagnosis, clinical_notes, medicines, advice, is_printed, created_at)')
+        .select('*, patients(*), prescriptions(id, visit_id, diagnosis, clinical_notes, medicines, is_printed, is_writing_mode, created_at)')
         .eq('clinic_id', clinic?.id)
         .in('status', ['waiting', 'in_consultation']);
       

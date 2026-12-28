@@ -111,7 +111,7 @@ export default function PrintQueue() {
 
       const { data, error } = await supabase
         .from('prescriptions')
-        .select('id, visit_id, patient_id, doctor_id, clinic_id, diagnosis, clinical_notes, medicines, advice, is_printed, created_at, updated_at, patients(id, title, name, age, dob, sex, phone, address, registration_id), visits(id, token_number, assigned_doctor_id, weight, blood_pressure, pulse_rate, spo2, temperature, cbg, created_at)')
+        .select('id, visit_id, patient_id, doctor_id, clinic_id, diagnosis, clinical_notes, medicines, is_printed, is_writing_mode, created_at, updated_at, patients(id, title, name, age, dob, sex, phone, address, registration_id), visits(id, token_number, assigned_doctor_id, weight, blood_pressure, pulse_rate, spo2, temperature, cbg, created_at)')
         .eq('clinic_id', clinic?.id)
         .gte('created_at', today.toISOString())
         .order('created_at', { ascending: true });
@@ -350,32 +350,36 @@ export default function PrintQueue() {
     }
   };
 
-  const rxImageCacheRef = useRef<Map<string, string | null>>(new Map());
+  const rxImageCacheRef = useRef<Map<string, { advice_image: string | null; signature_image: string | null }>>(new Map());
 
   const printPrescription = async (rx: any, isReprint = false) => {
     if (printData?.id === rx.id) return;
     isReprintRef.current = isReprint;
     setIsTemplateReady(false);
 
-    if (rx.prescription_image !== undefined) {
+    if (rx.advice_image !== undefined) {
       setPrintData(rx);
       return;
     }
 
     if (rxImageCacheRef.current.has(rx.id)) {
-      setPrintData({ ...rx, prescription_image: rxImageCacheRef.current.get(rx.id) ?? null });
+      const cached = rxImageCacheRef.current.get(rx.id)!;
+      setPrintData({ ...rx, ...cached });
       return;
     }
 
     try {
       const { data } = await supabase
         .from('prescriptions')
-        .select('prescription_image')
+        .select('advice_image, signature_image')
         .eq('id', rx.id)
         .maybeSingle();
-      const img = data?.prescription_image ?? null;
-      rxImageCacheRef.current.set(rx.id, img);
-      setPrintData({ ...rx, prescription_image: img });
+      const payload = {
+        advice_image: data?.advice_image ?? null,
+        signature_image: data?.signature_image ?? null,
+      };
+      rxImageCacheRef.current.set(rx.id, payload);
+      setPrintData({ ...rx, ...payload });
     } catch {
       setPrintData(rx);
     }
