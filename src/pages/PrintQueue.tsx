@@ -111,7 +111,7 @@ export default function PrintQueue() {
 
       const { data, error } = await supabase
         .from('prescriptions')
-        .select('*, patients(*), visits(*) ')
+        .select('id, visit_id, patient_id, doctor_id, clinic_id, diagnosis, clinical_notes, medicines, advice, is_printed, created_at, updated_at, patients(id, title, name, age, dob, sex, phone, address, registration_id), visits(id, token_number, assigned_doctor_id, weight, blood_pressure, pulse_rate, spo2, temperature, cbg, created_at)')
         .eq('clinic_id', clinic?.id)
         .gte('created_at', today.toISOString())
         .order('created_at', { ascending: true });
@@ -119,7 +119,7 @@ export default function PrintQueue() {
       if (error) throw error;
       return data || [];
     },
-    staleTime: 10000,
+    staleTime: 30000,
   });
 
   // 1c. Fetch Billing Settings, Catalog & Today's Invoices for Checkout Desk
@@ -222,7 +222,7 @@ export default function PrintQueue() {
           } else {
             missedUpdatesRef.current = true;
           }
-        }, 500);
+        }, 1500);
       })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
@@ -350,11 +350,35 @@ export default function PrintQueue() {
     }
   };
 
-  const printPrescription = (rx: any, isReprint = false) => {
+  const rxImageCacheRef = useRef<Map<string, string | null>>(new Map());
+
+  const printPrescription = async (rx: any, isReprint = false) => {
     if (printData?.id === rx.id) return;
     isReprintRef.current = isReprint;
     setIsTemplateReady(false);
-    setPrintData(rx);
+
+    if (rx.prescription_image !== undefined) {
+      setPrintData(rx);
+      return;
+    }
+
+    if (rxImageCacheRef.current.has(rx.id)) {
+      setPrintData({ ...rx, prescription_image: rxImageCacheRef.current.get(rx.id) ?? null });
+      return;
+    }
+
+    try {
+      const { data } = await supabase
+        .from('prescriptions')
+        .select('prescription_image')
+        .eq('id', rx.id)
+        .maybeSingle();
+      const img = data?.prescription_image ?? null;
+      rxImageCacheRef.current.set(rx.id, img);
+      setPrintData({ ...rx, prescription_image: img });
+    } catch {
+      setPrintData(rx);
+    }
   };
 
 

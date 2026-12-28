@@ -154,14 +154,18 @@ export default function NotificationCenter() {
   const fetchSystemNotifications = async () => {
     if (!user) return;
 
-    // Purge stale "CALLING PATIENT" pager alerts older than 24 hours
+    // Purge stale "CALLING PATIENT" pager alerts older than 24 hours at most once per browser session
     try {
-      const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      await supabase
-        .from('notifications')
-        .delete()
-        .eq('title', 'CALLING PATIENT')
-        .lt('created_at', oneDayAgo);
+      const purgeKey = `prescripto_notif_purged_${user.id}`;
+      if (!sessionStorage.getItem(purgeKey)) {
+        sessionStorage.setItem(purgeKey, '1');
+        const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+        await supabase
+          .from('notifications')
+          .delete()
+          .eq('title', 'CALLING PATIENT')
+          .lt('created_at', oneDayAgo);
+      }
     } catch (e) {
       // non-fatal
     }
@@ -198,21 +202,32 @@ export default function NotificationCenter() {
     }
   };
 
-  // Auto-ask Notification permission on installed PWA launch & sync Web Push (VAPID) subscription
+  // Auto-ask Notification permission on installed PWA launch & sync Web Push (VAPID) subscription once per session
   useEffect(() => {
     if (!user?.id) return;
+    const syncKey = `${user.id}:${profile?.clinic_id || ''}`;
+    try {
+      if (sessionStorage.getItem('prescripto_push_synced') === syncKey) return;
+    } catch {}
+    const markSynced = () => {
+      try { sessionStorage.setItem('prescripto_push_synced', syncKey); } catch {}
+    };
     const perm = getNotificationPermissionState();
     if (isRunningAsInstalledPwa() && perm === 'default') {
       requestPwaNotificationPermission().then((nextPerm) => {
         setNotifPerm(nextPerm);
         if (nextPerm === 'granted' && isPushEnabledForUser(user.id)) {
-          void subscribeBrowserToWebPush({ userId: user.id, clinicId: profile?.clinic_id || undefined });
+          void subscribeBrowserToWebPush({ userId: user.id, clinicId: profile?.clinic_id || undefined }).then((res) => {
+            if (res.ok) markSynced();
+          });
         }
       });
     } else if (perm === 'granted' && pushEnabled) {
-      void subscribeBrowserToWebPush({ userId: user.id, clinicId: profile?.clinic_id || undefined });
+      void subscribeBrowserToWebPush({ userId: user.id, clinicId: profile?.clinic_id || undefined }).then((res) => {
+        if (res.ok) markSynced();
+      });
     }
-  }, [user?.id, profile?.clinic_id, pushEnabled, slug]);
+  }, [user?.id, profile?.clinic_id, pushEnabled]);
 
   const fetchPendingRevisions = async () => {
     if ((!isOwner && !isSuper) || !clinicId) return;
@@ -230,110 +245,110 @@ export default function NotificationCenter() {
     fetchSystemNotifications();
     fetchPendingRevisions();
 
-    // Subscribe to password resets (Owner / SuperAdmin only — avoids idle realtime channels for regular staff)
-    const channelResets = (isOwner || isSuper)
-      ? supabase
-          .channel(`password_resets_${user?.id || 'guest'}`)
-          .on('postgres_changes', {
-            event: '*',
-            schema: 'public',
-            table: 'password_reset_requests'
-          }, (payload: any) => {
-            if (payload.eventType === 'INSERT') {
-              if (isSoundEnabledForUser(user?.id)) playChime();
-              const base = import.meta.env.BASE_URL || '/';
-              triggerNativePwaNotification({
-                title: 'Password Reset Request',
-                body: `${payload.new?.email || 'A staff member'} requested a password reset.`,
-                tag: `reset-${payload.new?.id || Date.now()}`,
-                userId: user?.id,
-                url: `${base}${slug ? `${slug}/users` : 'users'}`,
-              });
-            }
-            fetchRequests();
-          })
-          .subscribe()
-      : null;
+    let resetsTimer: ReturnType<typeof setTimeout> | null = null;
+    let revisionsTimer: ReturnType<typeof setTimeout> | null = null;
+    let notifsTimer: ReturnType<typeof setTimeout> | null = null;
 
-    // Subscribe to pending bill edit approvals (Owner / SuperAdmin)
-    const channelRevisions = (isOwner || isSuper) && clinicId
-      ? supabase
-          .channel(`bill_revisions_notif_${clinicId}`)
-          .on('postgres_changes', {
-            event: '*',
-            schema: 'public',
-            table: 'clinic_invoice_revision_requests',
-            filter: `clinic_id=eq.${clinicId}`,
-          }, (payload: any) => {
-            if (payload.eventType === 'INSERT') {
-              if (isSoundEnabledForUser(user?.id)) playChime();
-              const invNo = 'Bill Edit';
-              const amt = Number(payload.new?.proposed_total || 0).toFixed(0);
-              toast.info(`Bill Approval Needed`, {
-                description: `Proposed total ₹${amt}`,
-                action: {
-                  label: 'Review',
-                  onClick: () => navigate(slug ? `/${slug}/billing?tab=approvals` : '/billing?tab=approvals'),
-                },
-              });
-              const base = import.meta.env.BASE_URL || '/';
-              triggerNativePwaNotification({
-                title: `Bill Approval Needed`,
-                body: `Staff submitted a bill revision (₹${amt}). Open Billing Approvals to review.`,
-                tag: `rev-${payload.new?.id || Date.now()}`,
-                userId: user?.id,
-                url: `${base}${slug ? `${slug}/billing?tab=approvals` : 'billing?tab=approvals'}`,
-              });
-            }
-            fetchPendingRevisions();
-          })
-          .subscribe()
-      : null;
-
-    // Subscribe to system notifications (superadmin listens to all, regular users listen to their own user_id)
+    // Multiplex all notification listeners onto 1 Realtime channel per tab to reduce Supabase Realtime overhead
     const filter = isSuper ? undefined : `user_id=eq.${user?.id}`;
-    const channelNotifs = supabase
-      .channel(`system_notifications_${user?.id || 'guest'}`)
-      .on('postgres_changes', {
+    let channel = supabase.channel(`notif_hub_${user?.id || 'guest'}`);
+
+    if (isOwner || isSuper) {
+      channel = channel.on('postgres_changes', {
         event: '*',
         schema: 'public',
-        table: 'notifications',
-        ...(filter ? { filter } : {})
+        table: 'password_reset_requests'
       }, (payload: any) => {
         if (payload.eventType === 'INSERT') {
           if (isSoundEnabledForUser(user?.id)) playChime();
-          const nTitle = payload.new?.title || 'PreScripto Alert';
-          const nMsg = payload.new?.message || 'You have a new notification.';
-          toast.info(nTitle, {
-            description: nMsg,
+          const base = import.meta.env.BASE_URL || '/';
+          triggerNativePwaNotification({
+            title: 'Password Reset Request',
+            body: `${payload.new?.email || 'A staff member'} requested a password reset.`,
+            tag: `reset-${payload.new?.id || Date.now()}`,
+            userId: user?.id,
+            url: `${base}${slug ? `${slug}/users` : 'users'}`,
+          });
+        }
+        if (resetsTimer) clearTimeout(resetsTimer);
+        resetsTimer = setTimeout(() => fetchRequests(), 600);
+      });
+    }
+
+    if ((isOwner || isSuper) && clinicId) {
+      channel = channel.on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'clinic_invoice_revision_requests',
+        filter: `clinic_id=eq.${clinicId}`,
+      }, (payload: any) => {
+        if (payload.eventType === 'INSERT') {
+          if (isSoundEnabledForUser(user?.id)) playChime();
+          const amt = Number(payload.new?.proposed_total || 0).toFixed(0);
+          toast.info(`Bill Approval Needed`, {
+            description: `Proposed total ₹${amt}`,
             action: {
-              label: 'View',
-              onClick: () => setMenuOpen(true),
+              label: 'Review',
+              onClick: () => navigate(slug ? `/${slug}/billing?tab=approvals` : '/billing?tab=approvals'),
             },
           });
           const base = import.meta.env.BASE_URL || '/';
-          const nType = payload.new?.type;
-          const targetRoute = nType === 'billing_approval'
-            ? (slug ? `${slug}/billing?tab=approvals` : 'billing?tab=approvals')
-            : nType === 'shift_approval'
-              ? (slug ? `${slug}/appointments?tab=schedules` : 'appointments?tab=schedules')
-              : (slug ? `${slug}/dashboard` : 'dashboard');
           triggerNativePwaNotification({
-            title: nTitle,
-            body: nMsg,
-            tag: `notif-${payload.new?.id || Date.now()}`,
+            title: `Bill Approval Needed`,
+            body: `Staff submitted a bill revision (₹${amt}). Open Billing Approvals to review.`,
+            tag: `rev-${payload.new?.id || Date.now()}`,
             userId: user?.id,
-            url: `${base}${targetRoute}`,
+            url: `${base}${slug ? `${slug}/billing?tab=approvals` : 'billing?tab=approvals'}`,
           });
         }
-        fetchSystemNotifications();
-      })
-      .subscribe();
+        if (revisionsTimer) clearTimeout(revisionsTimer);
+        revisionsTimer = setTimeout(() => fetchPendingRevisions(), 600);
+      });
+    }
+
+    channel = channel.on('postgres_changes', {
+      event: '*',
+      schema: 'public',
+      table: 'notifications',
+      ...(filter ? { filter } : {})
+    }, (payload: any) => {
+      if (payload.eventType === 'INSERT') {
+        if (isSoundEnabledForUser(user?.id)) playChime();
+        const nTitle = payload.new?.title || 'PreScripto Alert';
+        const nMsg = payload.new?.message || 'You have a new notification.';
+        toast.info(nTitle, {
+          description: nMsg,
+          action: {
+            label: 'View',
+            onClick: () => setMenuOpen(true),
+          },
+        });
+        const base = import.meta.env.BASE_URL || '/';
+        const nType = payload.new?.type;
+        const targetRoute = nType === 'billing_approval'
+          ? (slug ? `${slug}/billing?tab=approvals` : 'billing?tab=approvals')
+          : nType === 'shift_approval'
+            ? (slug ? `${slug}/appointments?tab=schedules` : 'appointments?tab=schedules')
+            : (slug ? `${slug}/dashboard` : 'dashboard');
+        triggerNativePwaNotification({
+          title: nTitle,
+          body: nMsg,
+          tag: `notif-${payload.new?.id || Date.now()}`,
+          userId: user?.id,
+          url: `${base}${targetRoute}`,
+        });
+      }
+      if (notifsTimer) clearTimeout(notifsTimer);
+      notifsTimer = setTimeout(() => fetchSystemNotifications(), 600);
+    });
+
+    channel.subscribe();
 
     return () => {
-      if (channelResets) supabase.removeChannel(channelResets);
-      if (channelRevisions) supabase.removeChannel(channelRevisions);
-      supabase.removeChannel(channelNotifs);
+      if (resetsTimer) clearTimeout(resetsTimer);
+      if (revisionsTimer) clearTimeout(revisionsTimer);
+      if (notifsTimer) clearTimeout(notifsTimer);
+      supabase.removeChannel(channel);
     };
   }, [clinicId, isSuper, isOwner, isDoctor, user?.id]);
 

@@ -229,34 +229,43 @@ export default function Appointments() {
     queryFn: () => fetchShiftChangeRequests(clinic?.id),
   });
 
-  // Realtime listener: public QR bookings, schedule toggles & shift approvals update immediately
+  // Realtime listener: public QR bookings, schedule toggles & shift approvals update immediately (debounced)
   useEffect(() => {
     if (!clinic?.id || schemaMissing) return;
+    let apptsTimer: ReturnType<typeof setTimeout> | null = null;
+    let schedTimer: ReturnType<typeof setTimeout> | null = null;
+    let shiftTimer: ReturnType<typeof setTimeout> | null = null;
     const channel = supabase
       .channel(`clinic-appointments-rt-${clinic.id}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'appointments', filter: `clinic_id=eq.${clinic.id}` },
         () => {
-          refetchAppts();
+          if (apptsTimer) clearTimeout(apptsTimer);
+          apptsTimer = setTimeout(() => refetchAppts(), 600);
         }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'clinic_staff_schedules', filter: `clinic_id=eq.${clinic.id}` },
         () => {
-          refetchSchedules();
+          if (schedTimer) clearTimeout(schedTimer);
+          schedTimer = setTimeout(() => refetchSchedules(), 600);
         }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'clinic_shift_change_requests', filter: `clinic_id=eq.${clinic.id}` },
         () => {
-          refetchShiftRequests();
+          if (shiftTimer) clearTimeout(shiftTimer);
+          shiftTimer = setTimeout(() => refetchShiftRequests(), 600);
         }
       )
       .subscribe();
     return () => {
+      if (apptsTimer) clearTimeout(apptsTimer);
+      if (schedTimer) clearTimeout(schedTimer);
+      if (shiftTimer) clearTimeout(shiftTimer);
       supabase.removeChannel(channel);
     };
   }, [clinic?.id, schemaMissing, refetchAppts, refetchSchedules, refetchShiftRequests]);

@@ -162,10 +162,11 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
         return;
       }
 
-      // Note: Do NOT force-navigate to Dashboard on arbitrary popstate events
-      // (closing nested dialogs, keyboard dismissals, or edge-swipes during Consultation).
-      // Because Dashboard is placed as the root entry behind the current tab, real Back presses
-      // pop cleanly to Dashboard without kicking users out mid-consultation.
+      // 3. Flat Hub-and-Spoke Back Navigation:
+      // From any secondary tab, Back / Back-swipe always goes directly to Dashboard (no history tree).
+      if (!isCurrentlyDashboardRef.current) {
+        navigate(dashboardPath, { replace: true });
+      }
     };
 
     window.addEventListener('popstate', handlePopState);

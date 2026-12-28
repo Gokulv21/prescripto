@@ -66,7 +66,7 @@ export function useConsultation(clinic: any) {
 
       let query = supabase
         .from('visits')
-        .select('*, patients(*), prescriptions(*)')
+        .select('*, patients(*), prescriptions(id, visit_id, diagnosis, clinical_notes, medicines, advice, is_printed, created_at)')
         .eq('clinic_id', clinic?.id)
         .in('status', ['waiting', 'in_consultation']);
       
@@ -81,8 +81,8 @@ export function useConsultation(clinic: any) {
       return (data || []).filter(v => v.patients);
     },
     enabled: !!clinic?.id,
-    staleTime: 15000,
-    refetchOnWindowFocus: true,
+    staleTime: 30000,
+    refetchOnWindowFocus: false,
   });
 
   // Protocols & Diagnosis Suggestion list loading

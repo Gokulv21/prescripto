@@ -4,6 +4,7 @@ import { useOutletContext } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import PageBanner from "@/components/PageBanner";
+import { PULL_REFRESH_EVENT } from '@/components/RubberBandScroll';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -242,14 +243,31 @@ export default function PatientList() {
     return () => { document.title = 'Prescripto'; };
   }, [clinic?.name]);
 
-  useEffect(() => { 
-    setPage(1); // Reset page on search or clinic change
-    fetchPatients(); 
-  }, [search, clinic?.id]);
+  const prevSearchRef = useRef(search);
 
   useEffect(() => {
+    const searchChanged = prevSearchRef.current !== search;
+    prevSearchRef.current = search;
+
+    if (searchChanged) {
+      setPage(1);
+      const timer = setTimeout(() => {
+        fetchPatients();
+      }, 280);
+      return () => clearTimeout(timer);
+    }
+
     fetchPatients();
-  }, [page, clinic?.id]);
+  }, [search, page, clinic?.id]);
+
+  // Wire pull-to-refresh gesture to reload patient directory
+  useEffect(() => {
+    const onPullRefresh = () => {
+      fetchPatients();
+    };
+    window.addEventListener(PULL_REFRESH_EVENT, onPullRefresh);
+    return () => window.removeEventListener(PULL_REFRESH_EVENT, onPullRefresh);
+  }, [page, search, clinic?.id]);
 
   // Realtime subscription — auto-refresh when patients are added/updated
   useEffect(() => {

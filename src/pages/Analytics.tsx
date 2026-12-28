@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useOutletContext, useParams } from 'react-router-dom';
+import { PULL_REFRESH_EVENT } from '@/components/RubberBandScroll';
 import { 
   startOfDay, endOfDay, isWithinInterval, startOfHour, endOfHour, 
   setHours, format, subDays, subMonths, startOfMonth, endOfMonth,
@@ -208,6 +209,17 @@ export default function Analytics() {
     }
   }, [clinic?.id]);
 
+  // Wire pull-to-refresh gesture to reload analytics
+  useEffect(() => {
+    const onPullRefresh = () => {
+      if (clinic?.id) {
+        fetchAllData();
+      }
+    };
+    window.addEventListener(PULL_REFRESH_EVENT, onPullRefresh);
+    return () => window.removeEventListener(PULL_REFRESH_EVENT, onPullRefresh);
+  }, [clinic?.id, flowTimeRange, flowScale, appointmentLoadRange]);
+
   useEffect(() => {
     if (!isMountedRef.current) return;
     if (clinic?.id) {
@@ -330,7 +342,9 @@ export default function Analytics() {
     let hasMore = true;
     let offset = 0;
     
-    while(hasMore) {
+    let batches = 0;
+    while (hasMore && batches < 5) {
+      batches++;
       const { data } = await supabase.from('patients').select('age, dob, created_at, sex').eq('clinic_id', clinic?.id).range(offset, offset + 999);
       if (data && data.length > 0) {
         allPatients.push(...data);

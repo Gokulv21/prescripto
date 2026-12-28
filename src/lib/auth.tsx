@@ -101,12 +101,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setRoles(newRoles);
       setProfile(profileData);
 
-      // Security: Update last activity non-blockingly
-      supabase.from('profiles')
-        .update({ last_login_at: new Date().toISOString() })
-        .eq('user_id', userId)
-        .then()
-        .catch(() => {});
+      // Security: Update last activity non-blockingly (throttled to once per 30 mins to reduce DB writes)
+      try {
+        const lastPingKey = `prescripto_last_login_ping_${userId}`;
+        const lastPing = Number(sessionStorage.getItem(lastPingKey) || '0');
+        if (!lastPing || Date.now() - lastPing > 30 * 60 * 1000) {
+          sessionStorage.setItem(lastPingKey, String(Date.now()));
+          supabase.from('profiles')
+            .update({ last_login_at: new Date().toISOString() })
+            .eq('user_id', userId)
+            .then()
+            .catch(() => {});
+        }
+      } catch {}
 
       try {
         sessionStorage.setItem('app_roles', JSON.stringify(newRoles));

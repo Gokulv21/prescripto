@@ -34,24 +34,45 @@ export function setClinicLogoTargets(clinicId: string, targets: ClinicLogoTarget
   localStorage.setItem(`prescripto_clinic_logo_targets_${clinicId}`, JSON.stringify(targets));
 }
 
+const clinicLogoCache = new Map<string, { url: string | null; ts: number }>();
+const clinicLogoInFlight = new Map<string, Promise<string | null>>();
+const CLINIC_LOGO_CACHE_TTL_MS = 5 * 60 * 1000;
+
 export async function resolveClinicLogoUrl(clinic?: Partial<Clinic> | null): Promise<string | null> {
   if (!clinic?.id) return null;
   const direct = (clinic as any).photo_url || (clinic as any).clinic_photo;
   if (direct) return direct;
 
-  try {
-    const { data: list } = await supabase.storage.from('avatars').list(clinic.id);
-    const brandingFile = list?.find((f) => f.name.startsWith('clinic-branding'));
-    if (brandingFile) {
-      const { data: { publicUrl } } = supabase.storage
-        .from('avatars')
-        .getPublicUrl(`${clinic.id}/${brandingFile.name}`);
-      return publicUrl;
-    }
-  } catch {
-    // ignore storage errors
+  const cached = clinicLogoCache.get(clinic.id);
+  if (cached && Date.now() - cached.ts < CLINIC_LOGO_CACHE_TTL_MS) {
+    return cached.url;
   }
-  return null;
+
+  const existing = clinicLogoInFlight.get(clinic.id);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    try {
+      const { data: list } = await supabase.storage.from('avatars').list(clinic.id);
+      const brandingFile = list?.find((f) => f.name.startsWith('clinic-branding'));
+      if (brandingFile) {
+        const { data: { publicUrl } } = supabase.storage
+          .from('avatars')
+          .getPublicUrl(`${clinic.id}/${brandingFile.name}`);
+        clinicLogoCache.set(clinic.id!, { url: publicUrl, ts: Date.now() });
+        return publicUrl;
+      }
+      clinicLogoCache.set(clinic.id!, { url: null, ts: Date.now() });
+    } catch {
+      // ignore storage errors
+    }
+    return null;
+  })().finally(() => {
+    clinicLogoInFlight.delete(clinic.id!);
+  });
+
+  clinicLogoInFlight.set(clinic.id, promise);
+  return promise;
 }
 
 export interface LogoValidationResult {

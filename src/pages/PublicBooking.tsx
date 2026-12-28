@@ -97,16 +97,22 @@ export default function PublicBooking() {
     };
   }, [clinic?.id]);
 
-  // Realtime sync: reflect shift toggles, approved leave/permission, and new bookings immediately
+  // Realtime sync: reflect shift toggles, approved leave/permission, and new bookings immediately (debounced)
   useEffect(() => {
     if (!clinic?.id) return;
+    let rtTimer: ReturnType<typeof setTimeout> | null = null;
+    const debouncedRefetch = () => {
+      if (rtTimer) clearTimeout(rtTimer);
+      rtTimer = setTimeout(() => refetch(), 600);
+    };
     const ch = supabase
       .channel(`public-booking-rt-${clinic.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments', filter: `clinic_id=eq.${clinic.id}` }, () => refetch())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'clinic_staff_schedules', filter: `clinic_id=eq.${clinic.id}` }, () => refetch())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'clinic_shift_change_requests', filter: `clinic_id=eq.${clinic.id}` }, () => refetch())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments', filter: `clinic_id=eq.${clinic.id}` }, debouncedRefetch)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'clinic_staff_schedules', filter: `clinic_id=eq.${clinic.id}` }, debouncedRefetch)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'clinic_shift_change_requests', filter: `clinic_id=eq.${clinic.id}` }, debouncedRefetch)
       .subscribe();
     return () => {
+      if (rtTimer) clearTimeout(rtTimer);
       supabase.removeChannel(ch);
     };
   }, [clinic?.id, refetch]);

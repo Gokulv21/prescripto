@@ -133,7 +133,8 @@ export default function DoctorConsultation() {
   const [currentHistoryRx, setCurrentHistoryRx] = useState<any>(null);
   const [printOnStationery, setPrintOnStationery] = useState(false);
 
-  // Mobile Back Button: close open overlay/canvas/preview before leaving Consultation
+  // Mobile Back Button: close open overlay/canvas/preview/patient before leaving Consultation
+  useModalBackHandler(Boolean(selectedVisit), () => exitConsultation());
   useModalBackHandler(showDigitalRx, () => setShowDigitalRx(false));
   useModalBackHandler(showPreview, () => setShowPreview(false));
   useModalBackHandler(!!viewingHistoryRx, () => setViewingHistoryRx(null));

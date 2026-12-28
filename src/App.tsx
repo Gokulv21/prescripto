@@ -174,8 +174,8 @@ function ClinicWrapper() {
   const { user, roles, signOut } = useAuth();
   const { data: clinic, isLoading, error, refetch } = useQuery({
     queryKey: ['clinic', slug],
-    staleTime: 1000 * 30, // Keep fresh so SuperAdmin block/plan changes take effect promptly
-    refetchOnWindowFocus: true,
+    staleTime: 1000 * 60 * 5, // Realtime channel clinic_status_${slug} handles instant updates
+    refetchOnWindowFocus: false,
     queryFn: async () => {
       if (!slug) return null;
       const { data, error } = await supabase.from('clinics').select('*').eq('slug', slug).single();
