@@ -14,6 +14,7 @@ import {
   AlertTriangle, Sparkles, History, Mic
 } from 'lucide-react';
 import ConsultationVoiceModal from './ConsultationVoiceModal';
+import { learnMedicineNames } from '@/lib/voiceRecognition';
 import { Medicine } from '@/types/consultation';
 import { evaluateMedicineSafety, SafetyWarning } from '@/lib/medicalSafety';
 
@@ -47,6 +48,7 @@ interface ConsultationFormProps {
   saveError: any;
   protocols: any[];
   diagnosisHistory: string[];
+  recentDiagnoses?: string[];
   isDraftRestored: boolean;
   savePrescription: () => void;
   markAsNoShow: () => void;
@@ -107,6 +109,7 @@ export default function ConsultationForm({
   saveError,
   protocols,
   diagnosisHistory,
+  recentDiagnoses = [],
   isDraftRestored,
   savePrescription,
   markAsNoShow,
@@ -172,6 +175,23 @@ export default function ConsultationForm({
       try { sessionStorage.removeItem(voiceOpenKey); } catch {}
     }
     setShowVoiceModal(false);
+  };
+
+  // Build autocomplete list in strict Most Recently Used order (prefix matches first, then contains matches)
+  const getDiagnosisSuggestions = (rawQuery: string) => {
+    const q = rawQuery.trim().toLowerCase();
+    if (!q) return [];
+    const pool = Array.from(new Set([...recentDiagnoses, ...diagnosisHistory])).filter(
+      (h) => !diagnoses.includes(h)
+    );
+    const prefixMatches: string[] = [];
+    const substringMatches: string[] = [];
+    for (const item of pool) {
+      const lower = item.toLowerCase();
+      if (lower.startsWith(q)) prefixMatches.push(item);
+      else if (lower.includes(q)) substringMatches.push(item);
+    }
+    return [...prefixMatches, ...substringMatches].slice(0, 12);
   };
 
   const getPillState = (frequency: string) => {
@@ -341,7 +361,7 @@ export default function ConsultationForm({
             </div>
         )}
 
-        <div className="space-y-3 relative">
+        <div className="space-y-3">
           <div className="flex items-center justify-between ml-1">
             <Label className="text-[12px] font-extrabold text-muted-foreground uppercase tracking-widest">Diagnosis</Label>
             {isWritingMode && (
@@ -351,112 +371,138 @@ export default function ConsultationForm({
             )}
           </div>
           
-          <div className="min-h-[56px] p-2 bg-muted/50 border border-border rounded-xl focus-within:ring-2 focus-within:ring-blue-500 transition-all flex flex-wrap gap-2 items-center">
-            {diagnoses.map((tag, idx) => (
-              <Badge key={idx} variant="secondary" className="pl-3 pr-1 py-1 h-8 rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold flex items-center gap-1 border border-slate-200 dark:border-slate-700 shadow-sm animate-in zoom-in-50">
-                {tag}
-                <button 
-                  onClick={() => removeDiagnosisTag(idx)}
-                  className="w-5 h-5 rounded-md hover:bg-red-50 hover:text-red-500 transition-colors flex items-center justify-center"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </Badge>
-            ))}
-            <Input 
-              value={diagnosis} 
-              onChange={e => {
-                const val = e.target.value.toUpperCase();
-                setDiagnosis(val);
-                setShowDiagnosisSuggestions(true);
-                setSuggestionIndex(-1);
-                if (!isWritingMode) setLastInputWay('typing');
-              }} 
-              onKeyDown={e => {
-                const filteredSuggestions = diagnosisHistory
-                  .filter(h => h.toLowerCase().includes(diagnosis.toLowerCase()) && !diagnoses.includes(h))
-                  .slice(0, 10);
-
-                if (e.key === 'ArrowDown') {
-                  e.preventDefault();
-                  setSuggestionIndex(prev => (prev < filteredSuggestions.length - 1 ? prev + 1 : prev));
-                } else if (e.key === 'ArrowUp') {
-                  e.preventDefault();
-                  setSuggestionIndex(prev => (prev > 0 ? prev - 1 : -1));
-                } else if (e.key === 'Enter') {
-                  e.preventDefault();
-                  if (suggestionIndex >= 0 && suggestionIndex < filteredSuggestions.length) {
-                    addDiagnosisTag(filteredSuggestions[suggestionIndex]);
-                  } else if (diagnosis.trim()) {
-                    addDiagnosisTag(diagnosis);
-                  }
-                } else if (e.key === 'Backspace' && !diagnosis && diagnoses.length > 0) {
-                  removeDiagnosisTag(diagnoses.length - 1);
-                } else if (e.key === 'Escape') {
-                  setShowDiagnosisSuggestions(false);
+          {/* Anchor dropdown directly to the Diagnosis input box so it overlays Quick Add cleanly */}
+          <div className="relative">
+            <div className="min-h-[56px] p-2 bg-muted/50 border border-border rounded-xl focus-within:ring-2 focus-within:ring-blue-500 transition-all flex flex-wrap gap-2 items-center">
+              {diagnoses.map((tag, idx) => (
+                <Badge key={idx} variant="secondary" className="pl-3 pr-1 py-1 h-8 rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold flex items-center gap-1 border border-slate-200 dark:border-slate-700 shadow-sm animate-in zoom-in-50">
+                  {tag}
+                  <button 
+                    onClick={() => removeDiagnosisTag(idx)}
+                    className="w-5 h-5 rounded-md hover:bg-red-50 hover:text-red-500 transition-colors flex items-center justify-center"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </Badge>
+              ))}
+              <Input 
+                value={diagnosis} 
+                onChange={e => {
+                  const val = e.target.value.toUpperCase();
+                  setDiagnosis(val);
+                  setShowDiagnosisSuggestions(true);
                   setSuggestionIndex(-1);
-                }
-              }}
-              onFocus={() => {
-                setShowDiagnosisSuggestions(true);
-                setSuggestionIndex(-1);
-              }}
-              onBlur={() => {
-                window.setTimeout(() => {
-                  setShowDiagnosisSuggestions(false);
-                }, 150);
-              }}
-              placeholder={diagnoses.length === 0 ? "Type diagnosis & press Enter..." : ""} 
-              className="flex-1 border-none shadow-none bg-transparent h-9 focus-visible:ring-0 text-base font-bold min-w-[120px]"
-            />
-            {diagnosis.trim() && (
-              <Button
-                type="button"
-                size="sm"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  addDiagnosisTag(diagnosis);
+                  if (!isWritingMode) setLastInputWay('typing');
+                }} 
+                onKeyDown={e => {
+                  const filteredSuggestions = getDiagnosisSuggestions(diagnosis);
+
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setSuggestionIndex(prev => (prev < filteredSuggestions.length - 1 ? prev + 1 : prev));
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setSuggestionIndex(prev => (prev > 0 ? prev - 1 : -1));
+                  } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (suggestionIndex >= 0 && suggestionIndex < filteredSuggestions.length) {
+                      addDiagnosisTag(filteredSuggestions[suggestionIndex]);
+                    } else if (diagnosis.trim()) {
+                      addDiagnosisTag(diagnosis);
+                    }
+                  } else if (e.key === 'Backspace' && !diagnosis && diagnoses.length > 0) {
+                    removeDiagnosisTag(diagnoses.length - 1);
+                  } else if (e.key === 'Escape') {
+                    setShowDiagnosisSuggestions(false);
+                    setSuggestionIndex(-1);
+                  }
                 }}
-                className="h-8 px-3 rounded-lg text-xs font-bold shrink-0"
-              >
-                + Add
-              </Button>
+                onFocus={() => {
+                  setShowDiagnosisSuggestions(true);
+                  setSuggestionIndex(-1);
+                }}
+                onBlur={() => {
+                  window.setTimeout(() => {
+                    setShowDiagnosisSuggestions(false);
+                  }, 150);
+                }}
+                placeholder={diagnoses.length === 0 ? "Type diagnosis & press Enter..." : ""} 
+                className="flex-1 border-none shadow-none bg-transparent h-9 focus-visible:ring-0 text-base font-bold min-w-[120px]"
+              />
+              {diagnosis.trim() && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    addDiagnosisTag(diagnosis);
+                  }}
+                  className="h-8 px-3 rounded-lg text-xs font-bold shrink-0"
+                >
+                  + Add
+                </Button>
+              )}
+            </div>
+
+            {showDiagnosisSuggestions && diagnosis.trim() && (
+              <div className="absolute top-full left-0 right-0 mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl z-[75] overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150">
+                 <div className="max-h-60 overflow-y-auto p-1">
+                    {(() => {
+                      const matched = getDiagnosisSuggestions(diagnosis);
+                      if (matched.length === 0) {
+                        return (
+                          <div className="px-4 py-3 text-xs font-bold text-muted-foreground uppercase tracking-widest text-center">
+                            New Diagnosis
+                          </div>
+                        );
+                      }
+                      return matched.map((h, i) => (
+                        <button
+                          key={h}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            addDiagnosisTag(h);
+                          }}
+                          onMouseEnter={() => setSuggestionIndex(i)}
+                          className={cn(
+                            "w-full text-left px-4 py-2.5 text-sm font-bold rounded-lg transition-colors flex items-center gap-2",
+                            suggestionIndex === i
+                              ? "bg-blue-600 text-white"
+                              : "hover:bg-blue-50 dark:hover:bg-blue-500/10 text-slate-700 dark:text-slate-300"
+                          )}
+                        >
+                          <Search className={cn("w-3.5 h-3.5", suggestionIndex === i ? "text-white/70" : "text-slate-400")} />
+                          {h}
+                        </button>
+                      ));
+                    })()}
+                 </div>
+              </div>
             )}
           </div>
 
-          {showDiagnosisSuggestions && diagnosis.trim() && (
-            <div className="absolute top-full left-0 w-full mt-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2">
-               <div className="max-h-60 overflow-y-auto p-1">
-                  {diagnosisHistory
-                    .filter(h => h.toLowerCase().includes(diagnosis.toLowerCase()) && !diagnoses.includes(h))
-                    .slice(0, 10)
-                    .map((h, i) => (
-                      <button 
-                        key={i}
-                        type="button"
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          addDiagnosisTag(h);
-                        }}
-                        onMouseEnter={() => setSuggestionIndex(i)}
-                        className={cn(
-                          "w-full text-left px-4 py-2.5 text-sm font-bold rounded-lg transition-colors flex items-center gap-2",
-                          suggestionIndex === i 
-                            ? "bg-blue-600 text-white" 
-                            : "hover:bg-blue-50 dark:hover:bg-blue-500/10 text-slate-700 dark:text-slate-300"
-                        )}
-                      >
-                        <Search className={cn("w-3.5 h-3.5", suggestionIndex === i ? "text-white/70" : "text-slate-400")} />
-                        {h}
-                      </button>
-                    ))
-                  }
-                  {diagnosisHistory.filter(h => h.toLowerCase().includes(diagnosis.toLowerCase()) && !diagnoses.includes(h)).length === 0 && (
-                    <div className="px-4 py-3 text-xs font-bold text-muted-foreground uppercase tracking-widest text-center">
-                       New Diagnosis
-                    </div>
-                  )}
-               </div>
+          {diagnosisHistory.filter((h) => !diagnoses.includes(h)).length > 0 && (
+            <div className={cn(
+              "flex flex-wrap items-center gap-1.5 pt-1 transition-opacity duration-150",
+              showDiagnosisSuggestions && diagnosis.trim() && "opacity-30 pointer-events-none"
+            )}>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mr-0.5">
+                Quick Add:
+              </span>
+              {diagnosisHistory
+                .filter((h) => !diagnoses.includes(h))
+                .slice(0, 6)
+                .map((dx) => (
+                  <button
+                    key={dx}
+                    type="button"
+                    onClick={() => addDiagnosisTag(dx)}
+                    className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-muted/70 hover:bg-primary/15 text-foreground hover:text-primary border border-border/70 transition-colors"
+                  >
+                    + {dx}
+                  </button>
+                ))}
             </div>
           )}
         </div>
@@ -525,6 +571,11 @@ export default function ConsultationForm({
                                 onChange={e => {
                                   updateMedicine(i, 'name', e.target.value);
                                   setLastInputWay('typing');
+                                }}
+                                onBlur={() => {
+                                  if (med.name.trim().length >= 3) {
+                                    void learnMedicineNames([med.name]);
+                                  }
                                 }}
                                 onKeyDown={e => handleMedicineKeyDown(e, i, 'name')}
                                 className="h-10 text-sm font-bold border-border bg-card rounded-lg" 
@@ -888,6 +939,7 @@ export default function ConsultationForm({
       protocols={protocols}
       onApplyProtocol={(p) => applyProtocol(p)}
       diagnosisHistory={diagnosisHistory}
+      recentDiagnoses={recentDiagnoses}
       doctorName={doctorName}
       doctorQualifications={doctorQualifications}
       doctorRegId={doctorRegId}

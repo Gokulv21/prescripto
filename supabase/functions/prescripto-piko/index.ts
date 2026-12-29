@@ -75,7 +75,7 @@ serve(async (req) => {
 
     // 2. Validate request input & payload size
     const body = await req.json().catch(() => ({}))
-    const { message, mode, currentStep, activeMedIndex, currentState, clinicId, userRole, clinicContext, history, imageBase64, imageMimeType, extraImages } = body
+    const { message, mode, currentStep, activeMedIndex, currentState, languageHint, alternatives, knownMedicines, clinicId, userRole, clinicContext, history, imageBase64, imageMimeType, extraImages } = body
 
     const validExtraImages = Array.isArray(extraImages)
       ? extraImages.filter((img: any) => typeof img?.base64 === 'string' && img.base64.length > 0).slice(0, 4)
@@ -315,30 +315,45 @@ ${typeof clinicContext === 'string' && clinicContext ? `\n${clinicContext.slice(
 
       // Fast failover across top models for clinical Voice Rx structuring
       if (mode === 'parse_voice_rx') {
-        const rxSystemPrompt = `You are a specialist medical prescription parser for PreScripto (Indian clinics).
-Convert the doctor's spoken dictation (English, Indian English, Tamil script from Web Speech API, or Tanglish) into exact structured clinical prescription JSON.
+        const safeKnownMeds = Array.isArray(knownMedicines)
+          ? knownMedicines.map((m: any) => String(m || '').trim()).filter(Boolean).slice(0, 80)
+          : []
+        const safeAlts = Array.isArray(alternatives)
+          ? alternatives.map((a: any) => String(a || '').trim()).filter(Boolean).slice(0, 4)
+          : []
+
+        const rxSystemPrompt = `You are a specialist multilingual medical prescription parser for PreScripto.
+Convert the doctor's spoken dictation (English US/India, Tamil script, Romanized Tanglish, or Japanese 日本語/Romaji, accounting for individual pronunciation & ASR variations) into exact structured clinical prescription JSON.
 
 CRITICAL LANGUAGE & TRANSLATION RULES:
-1. EVERY SINGLE OUTPUT FIELD MUST BE IN CLEAN, STANDARD CLINICAL ENGLISH. NEVER output Tamil script or Tanglish words anywhere in the JSON.
-2. Accurately decode Tamil phonetic transliterations & Tanglish:
-   - Medicines: "பாராசமால்" / "பாராசிட்டமால்" / "perastomal" -> "Paracetamol"; "டோலோ" -> "Dolo"; "அமாக்சிசிலின்" -> "Amoxicillin"; "அசித்ரோமைசின்" -> "Azithromycin"; "சிட்ரிசின்" -> "Cetirizine"; "பான்டோப்" -> "Pantop"; "எம்ஜி" -> "mg"; "எம்எல்" -> "ml"; "மாத்திரை" / "டேப்லெட்" -> "Tab."; "சிரப்" -> "Syp."; "ஊசி" / "இன்ஜெக்ஷன்" -> "Inj.".
-   - Frequencies: "காலைல ஒன்று நைட் ஒன்று" / "காலை இரவு" / "kaalaila onnu night onnu" -> "1-0-1"; "மூணு வேளை" / "காலை மதியம் இரவு" -> "1-1-1"; "நைட் மட்டும்" / "இரவு மட்டும்" -> "0-0-1"; "காலை மட்டும்" -> "1-0-0".
-   - Meal / Remarks: "சாப்பாட்டுக்கு முன்னாடி" / "சாப்பாட்டுக்கு முன்" -> "Before food"; "சாப்பாட்டுக்கு பின்னாடி" / "சாப்பாட்டுக்கு அப்புறம்" -> "After food"; "வெறும் வயிற்றில்" -> "Empty stomach".
-   - Duration: "மூணு நாள்" / "3 naal" -> "3 Days"; "அஞ்சு நாள்" -> "5 Days"; "ஒரு வாரம்" -> "1 Week".
-   - Clinical / Vitals / Symptoms: "ஹே ஃபீவர்" / "காய்ச்சல்" -> Diagnosis: "FEVER"; "ஒன் நாட் டூ டிகிரி" / "102 degree" -> Clinical Notes: "Fever 102°F"; "சளி" / "கோல்டு" -> "URI" / "Coryza"; "இருமல்" -> "Cough".
-   - Advice: "நல்லா ரெஸ்ட் எடுக்க சொல்லு" / "ரெஸ்ட்" -> "Take adequate rest."; "தண்ணி நிறைய குடிக்க சொல்லு" -> "Drink plenty of fluids.".
-3. STRIP conversational fillers ("ஹே", "அது வந்து", "தென்", "அண்ட் தென்", "சோ", "அதனால்", "ஒரு", "வந்து", "நல்லா இருக்கு" used as filler, "it's a", "uh"). NEVER put fillers into diagnoses, clinicalNotes, or medicine names!
+1. EVERY SINGLE OUTPUT FIELD MUST BE IN CLEAN, STANDARD CLINICAL ENGLISH. NEVER output Tamil, Tanglish, or Japanese characters anywhere in the JSON.
+2. Accurately handle individual accents & speech-to-text phonetic errors using alternativeTranscripts and the global formulary list:
+   - Known Formulary Medicines across Prescripto doctors (prefer exact spelling if phonetically close): ${safeKnownMeds.length > 0 ? safeKnownMeds.join(', ') : 'Paracetamol, Dolo, Amoxicillin, Azithromycin, Cetirizine, Pantop, Montair, Augmentin'}
+   - US vs Indian English: "Acetaminophen"/"Tylenol" -> Paracetamol (or Acetaminophen if intended in US English), "Albuterol" -> Salbutamol, "perastomal"/"parasitamol" -> Paracetamol, "amoxcillin" -> Amoxicillin, "citrizine" -> Cetirizine.
+   - Tamil script & Romanized Tanglish (BOTH forms!):
+     * Medicines/Forms: "பாராசமால்"/"பாராசிட்டமால்" -> Paracetamol; "டோலோ" -> Dolo; "எம்ஜி" -> mg; "எம்எல்" -> ml; "மாத்திரை"/"டேப்லெட்"/"maathirai" -> Tab.; "சிரப்"/"marundhu" -> Syp.; "ஊசி"/"oosi" -> Inj.
+     * Conditions: "காய்ச்சல்"/"ஃபீவர்"/"kaichal"/"katchal" -> Diagnosis "FEVER"; "சளி"/"கோல்டு"/"sali" -> "URI"; "இருமல்"/"irumal" -> "COUGH"; "தலைவலி"/"thalai vali" -> "HEADACHE"; "வயிற்று வலி"/"vayiru vali" -> "ABDOMINAL PAIN"; "வாந்தி"/"vaanthi" -> "VOMITING"; "102 டிகிரி"/"38.5 degree" -> vitals.temperature.
+     * Dosing: "காலைல ஒன்று நைட் ஒன்று"/"காலை இரவு"/"kalaila onnu night onnu"/"kaalaila night" -> "1-0-1"; "மூணு வேளை"/"kalaila madhiyam night"/"moonu velai" -> "1-1-1"; "நைட் மட்டும்"/"இரவு மட்டும்"/"night mattum" -> "0-0-1"; "காலை மட்டும்"/"kalaila mattum" -> "1-0-0".
+     * Meal timing: "சாப்பாட்டுக்கு முன்னாடி"/"சாப்பாட்டுக்கு முன்"/"sapadukku munnadi"/"saapadu munnadi" -> "Before food"; "சாப்பாட்டுக்கு பின்னாடி"/"சாப்பாட்டுக்கு அப்புறம்"/"sapadukku apram"/"pinnadi" -> "After food"; "வெறும் வயிற்றில்"/"verum vayiru" -> "Empty stomach".
+     * Duration: "மூணு நாள்"/"moonu naal"/"3 naal" -> "3 Days"; "அஞ்சு நாள்"/"anju naal"/"5 naal" -> "5 Days"; "ஒரு வாரம்"/"oru vaaram" -> "1 Week".
+     * Advice: "நல்லா ரெஸ்ட் எடுக்க சொல்லு"/"nalla rest edu" -> "Take adequate rest."; "தண்ணி நிறைய குடிக்க சொல்லு"/"thanni neraya kudi" -> "Drink plenty of fluids.".
+   - Japanese (日本語 / Katakana / Romaji):
+     * Diagnoses: "発熱"/"熱"/"netsu" -> "FEVER" (convert °C like "38度" to °F string in vitals.temperature e.g. "100.4"); "風邪"/"かぜ"/"上気道炎" -> "URI"; "頭痛" -> "HEADACHE"; "咳" -> "COUGH"; "胃腸炎" -> "AGE"; "高血圧" -> "HTN"; "糖尿病" -> "T2DM".
+     * Medicines: "カロナール"/"アセトアミノフェン"/"パラセタモール" -> Paracetamol; "ロキソニン" -> Loxoprofen; "ムコダイン" -> Carbocisteine; "アモキシシリン" -> Amoxicillin; "クラリス" -> Clarithromycin; "アジスロマイシン" -> Azithromycin; "ムコスタ"/"レバミピド" -> Rebamipide; "錠" -> Tab.; "カプセル" -> Cap.; "シロップ" -> Syp.; "軟膏" -> Oin.; "点眼" -> drops..
+     * Dosing: "1日3回"/"毎食後" -> "1-1-1", notes "After food"; "1日2回"/"朝夕食後" -> "1-0-1", notes "After food"; "1日1回"/"朝食後" -> "1-0-0", notes "After food"; "就寝前"/"寝る前" -> "0-0-1", notes "At bedtime"; "頓服" -> "SOS"; "食前" -> "Before food"; "3日分"/"3日間" -> "3 Days"; "1週間" -> "1 Week".
+     * Advice: "安静にして"/"ゆっくり休んで" -> "Take adequate rest."; "水分補給"/"水分をとって" -> "Drink plenty of fluids.".
+3. STRIP conversational fillers across all languages ("ஹே", "அது வந்து", "தென்", "அண்ட் தென்", "சோ", "அதனால்", "ஒரு", "வந்து", "podu", "sollu", "irukku", "あの", "えっと", "お願いします", "uh", "um").
 
 SCHEMA RULES:
 - Allowed medicine.type values ONLY: "Tab.", "Cap.", "Syp.", "Inj.", "Oin.", "cr.", "drops.", "Supp.", "Sac".
 - Allowed medicine.route values ONLY: "Oral", "I.M", "I.V", "I.M / I.V", "S.C", "External", "Inhalation", "Sublingual", or "".
-- Format diagnoses as short UPPERCASE clinical English tags (e.g. ["FEVER", "URI", "MIGRAINE"]). Whenever the doctor names ANY diagnosis, provisional diagnosis, or asks to add a diagnosis (e.g. "add diagnosis X", "diagnosis X", "X-nu diagnosis podu"), ALWAYS append/include it in diagnoses alongside existing currentState.diagnoses — UNLESS they explicitly say "only X", "remove Y", or "replace diagnosis with Z".
-- Extract any mentioned vitals into structured "vitals" fields (weight in kg numbers e.g. "12", blood_pressure e.g. "120/80", pulse_rate e.g. "86", spo2 e.g. "98", temperature in °F e.g. "102", cbg in mg/dL e.g. "110") keeping any existing vitals in currentState.vitals unless updated. Do NOT put raw "Vitals: ..." summaries into clinicalNotes when extracted into vitals.
+- Format diagnoses as short UPPERCASE clinical English tags (e.g. ["FEVER", "URI", "MIGRAINE"]). Whenever the doctor names ANY diagnosis, provisional diagnosis, or asks to add a diagnosis, ALWAYS append/include it in diagnoses alongside existing currentState.diagnoses — UNLESS they explicitly say "only X", "remove Y", or "replace diagnosis with Z".
+- Extract any mentioned vitals into structured "vitals" fields (weight in kg numbers e.g. "12", blood_pressure e.g. "120/80", pulse_rate e.g. "86", spo2 e.g. "98", temperature in °F e.g. "102", cbg in mg/dL e.g. "110") keeping existing vitals from currentState.vitals unless updated. Do NOT duplicate vitals inside clinicalNotes.
 - When currentStep is "free_dictation" or "preview_edit", merge new updates intelligently with currentState (keeping unchanged fields in currentState unless explicitly replaced or removed).
 - Return ONLY raw JSON matching this exact schema:
 {"diagnoses":["..."],"clinicalNotes":"...","vitals":{"weight":"","blood_pressure":"","pulse_rate":"","spo2":"","temperature":"","cbg":""},"medicines":[{"type":"Tab.","name":"...","dosage":"...","count":"","route":"Oral","frequency":"1-0-1","duration":"3 Days","notes":"After food"}],"advice":"..."}`
 
-        const rxInputText = `currentStep: ${String(currentStep || 'free_dictation')}\nactiveMedIndex: ${Number(activeMedIndex ?? 0)}\ncurrentState: ${JSON.stringify(currentState || {})}\nspokenUtterance: ${safeMessage}`
+        const rxInputText = `languageHint: ${String(languageHint || 'en-IN')}\ncurrentStep: ${String(currentStep || 'free_dictation')}\nactiveMedIndex: ${Number(activeMedIndex ?? 0)}\ncurrentState: ${JSON.stringify(currentState || {})}\nspokenUtterance: ${safeMessage}${safeAlts.length > 0 ? `\nalternativeTranscripts: ${JSON.stringify(safeAlts)}` : ''}`
         for (const model of modelsToTry.slice(0, 3)) {
           const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiApiKey)}`
           const controller = new AbortController()

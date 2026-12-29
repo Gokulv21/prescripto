@@ -1,7 +1,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import type { Medicine } from '@/types/consultation';
 
-export type VoiceLang = 'en-IN' | 'en-US' | 'ta-IN';
+export type VoiceLang = 'en-IN' | 'en-US' | 'ta-IN' | 'ja-JP';
 
 export function isSpeechRecognitionSupported(): boolean {
   if (typeof window === 'undefined') return false;
@@ -18,7 +18,7 @@ export function createSpeechRecognitionInstance(lang: VoiceLang = 'en-IN'): any 
   rec.lang = lang;
   rec.continuous = true;
   rec.interimResults = true;
-  rec.maxAlternatives = 1;
+  rec.maxAlternatives = 3;
   return rec;
 }
 
@@ -29,7 +29,7 @@ export function stopVoicePrompt(): void {
   } catch {}
 }
 
-export function speakVoicePrompt(text: string, onEnd?: () => void): void {
+export function speakVoicePrompt(text: string, onEnd?: () => void, lang: VoiceLang = 'en-IN'): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     onEnd?.();
     return;
@@ -40,7 +40,7 @@ export function speakVoicePrompt(text: string, onEnd?: () => void): void {
     utter.rate = 1.05;
     utter.pitch = 1.0;
     utter.volume = 0.9;
-    utter.lang = 'en-IN';
+    utter.lang = lang;
     let finished = false;
     const finish = () => {
       if (finished) return;
@@ -408,9 +408,142 @@ function phoneticKey(s: string): string {
     .replace(/(.)\1+/g, '$1');
 }
 
+const LEARNED_MEDS_STORAGE_KEY = 'prescripto_learned_medicines_v1';
+const LEARNED_MEDS_TTL_MS = 15 * 60 * 1000;
+let memoryLearnedMeds: string[] = [];
+let memoryLearnedFetchedAt = 0;
+
+function sanitizeLearnedMedicineName(raw: string): string | null {
+  const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (cleaned.length < 3 || cleaned.length > 80) return null;
+  if (/^[0-9.\-/\s]+$/.test(cleaned)) return null;
+  if (!/[a-zA-Z]{2,}/.test(cleaned)) return null;
+  return cleaned;
+}
+
+export function getCachedLearnedMedicines(): string[] {
+  if (memoryLearnedMeds.length > 0) return memoryLearnedMeds;
+  try {
+    const raw = localStorage.getItem(LEARNED_MEDS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.names)) {
+        memoryLearnedMeds = parsed.names;
+        memoryLearnedFetchedAt = parsed.ts || 0;
+        return memoryLearnedMeds;
+      }
+    }
+  } catch {}
+  return [];
+}
+
+/**
+ * Fetches global learned medicine spellings across clinics (tiny cached payload, zero console noise).
+ */
+export async function fetchLearnedMedicines(clinicId?: string): Promise<string[]> {
+  const cached = getCachedLearnedMedicines();
+  if (cached.length > 0 && Date.now() - memoryLearnedFetchedAt < LEARNED_MEDS_TTL_MS) {
+    return cached;
+  }
+  try {
+    const { data, error } = await (supabase as any)
+      .from('learned_medicines')
+      .select('display_name')
+      .order('usage_count', { ascending: false })
+      .limit(120);
+
+    if (!error && Array.isArray(data) && data.length > 0) {
+      const names = Array.from(
+        new Set(data.map((r: any) => sanitizeLearnedMedicineName(r?.display_name)).filter(Boolean) as string[])
+      );
+      memoryLearnedMeds = names;
+      memoryLearnedFetchedAt = Date.now();
+      try {
+        localStorage.setItem(LEARNED_MEDS_STORAGE_KEY, JSON.stringify({ names, ts: memoryLearnedFetchedAt }));
+      } catch {}
+      return names;
+    }
+
+    // Fallback: mine clinic's recent prescriptions silently if global table is not yet migrated
+    if (clinicId) {
+      const { data: rxRows } = await supabase
+        .from('prescriptions')
+        .select('medicines')
+        .eq('clinic_id', clinicId)
+        .order('created_at', { ascending: false })
+        .limit(80);
+      if (Array.isArray(rxRows)) {
+        const extracted = new Set<string>(cached);
+        for (const row of rxRows) {
+          if (Array.isArray(row?.medicines)) {
+            for (const m of row.medicines as any[]) {
+              const s = sanitizeLearnedMedicineName(m?.name);
+              if (s) extracted.add(s);
+            }
+          }
+        }
+        const names = Array.from(extracted).slice(0, 120);
+        memoryLearnedMeds = names;
+        memoryLearnedFetchedAt = Date.now();
+        try {
+          localStorage.setItem(LEARNED_MEDS_STORAGE_KEY, JSON.stringify({ names, ts: memoryLearnedFetchedAt }));
+        } catch {}
+        return names;
+      }
+    }
+  } catch {}
+  return cached;
+}
+
+/**
+ * Remembers doctor-typed medicine names globally across clinics & devices in tiny storage.
+ */
+export async function learnMedicineNames(names: string[]): Promise<void> {
+  const valid = Array.from(
+    new Set(names.map((n) => sanitizeLearnedMedicineName(n)).filter(Boolean) as string[])
+  );
+  if (valid.length === 0) return;
+
+  const merged = Array.from(new Set([...valid, ...getCachedLearnedMedicines()])).slice(0, 150);
+  memoryLearnedMeds = merged;
+  memoryLearnedFetchedAt = Date.now();
+  try {
+    localStorage.setItem(LEARNED_MEDS_STORAGE_KEY, JSON.stringify({ names: merged, ts: memoryLearnedFetchedAt }));
+  } catch {}
+
+  try {
+    await (supabase as any).rpc('upsert_learned_medicines', { p_names: valid });
+  } catch {
+    // Silent fallback if migration has not been run yet
+  }
+}
+
 export function correctMedicineName(rawName: string): string {
   const trimmed = rawName.trim();
   if (!trimmed) return '';
+  const allCandidates = Array.from(new Set([...getCachedLearnedMedicines(), ...COMMON_MEDICINES]));
+
+  // Full multi-word match first (handles brand combinations like "Augmentin Duo", "Meftal Spas")
+  const fullLower = trimmed.toLowerCase();
+  const fullPKey = phoneticKey(fullLower);
+  let fullBest: string | null = null;
+  let fullBestScore = Infinity;
+  for (const cand of allCandidates) {
+    const cLower = cand.toLowerCase();
+    if (cLower === fullLower) return cand;
+    if (trimmed.includes(' ') || cand.includes(' ')) {
+      const dist = levenshtein(fullLower, cLower);
+      const maxAllowed = Math.max(2, Math.floor(cLower.length * 0.34));
+      const pDist = levenshtein(fullPKey, phoneticKey(cLower));
+      const score = Math.min(dist, pDist + 0.5);
+      if ((dist <= maxAllowed || pDist <= 1) && score < fullBestScore) {
+        fullBestScore = score;
+        fullBest = cand;
+      }
+    }
+  }
+  if (fullBest) return fullBest;
+
   const words = trimmed.split(/\s+/);
 
   const corrected = words.map((word) => {
@@ -421,7 +554,7 @@ export function correctMedicineName(rawName: string): string {
     let bestMatch: string | null = null;
     let bestScore = Infinity;
 
-    for (const candidate of COMMON_MEDICINES) {
+    for (const candidate of allCandidates) {
       const cLower = candidate.toLowerCase();
       if (cLower === lower) return candidate;
 
@@ -644,6 +777,7 @@ const VALID_MED_TYPES = new Set(['Tab.', 'Cap.', 'Syp.', 'Inj.', 'Oin.', 'cr.', 
  */
 export function normalizeTamilClinicalTranscript(raw: string): string {
   const replacements: [RegExp, string][] = [
+    // Tamil script medical & phonetic normalization
     [/பாராசிட்டமால்|பாராசெட்டமால்|பாராசமால்/g, ' Paracetamol '],
     [/டோலோ/g, ' Dolo '],
     [/அமாக்சிசிலின்|அமாக்சிலின்/g, ' Amoxicillin '],
@@ -677,6 +811,36 @@ export function normalizeTamilClinicalTranscript(raw: string): string {
     [/ஒன்று|ஒன்னு/g, ' 1 '],
     [/ரெண்டு/g, ' 2 '],
     [/ஹே|அது\s*வந்து|அண்ட்\s*தென்|தென்|சோ|அதனால்|நல்லா\s*இருக்கு|ஒரு|வந்து|சொல்லு|இருக்கு/g, ' '],
+    // Romanized Tanglish normalization
+    [/\b(?:kaichal|katchal|kaychal)\b/gi, ' Fever '],
+    [/\bsali\b/gi, ' URI Cold '],
+    [/\birumal\b/gi, ' Cough '],
+    [/\bthalai\s*vali\b/gi, ' Headache '],
+    [/\bmaathirai\b/gi, ' Tablet '],
+    [/\boosi\b/gi, ' Injection '],
+    [/\b(?:kalaila|kaalaila)\s*(?:onnu|1)?\s*(?:night|iravu)\s*(?:onnu|1)?\b/gi, ' 1-0-1 '],
+    [/\bmoonu\s*velai\b/gi, ' 1-1-1 '],
+    [/\b(?:sa?padukku|sapadu)\s*(?:munnadi|mun)\b/gi, ' before food '],
+    [/\b(?:sa?padukku|sapadu)\s*(?:apram|pinnadi|pin)\b/gi, ' after food '],
+    [/\bmoonu\s*naal\b/gi, ' 3 days '],
+    [/\banju\s*naal\b/gi, ' 5 days '],
+    [/\b(?:oru|1)\s*vaaram\b/gi, ' 1 week '],
+    [/\bthanni\s*(?:neraya|niraya)?\s*kudi\b/gi, ' drink plenty of water '],
+    [/\b(?:nalla\s*)?rest\s*edu(?:nga|ka)?\b/gi, ' take adequate rest '],
+    [/\b(?:podu|sollu|vandu|vandhu|iruku|irukku)\b/gi, ' '],
+    // Japanese offline safety net
+    [/カロナール|アセトアミノフェン|パラセタモール/g, ' Paracetamol '],
+    [/ロキソニン/g, ' Loxoprofen '],
+    [/ムコダイン/g, ' Carbocisteine '],
+    [/アモキシシリン/g, ' Amoxicillin '],
+    [/発熱/g, ' Fever '],
+    [/風邪|かぜ/g, ' URI '],
+    [/1日3回|毎食後/g, ' 1-1-1 after food '],
+    [/1日2回|朝夕食後/g, ' 1-0-1 after food '],
+    [/就寝前|寝る前/g, ' 0-0-1 at bedtime '],
+    [/食前/g, ' before food '],
+    [/食後/g, ' after food '],
+    [/(\d+)\s*日分/g, ' $1 days '],
   ];
 
   let out = raw;
@@ -691,10 +855,18 @@ export async function parseVoiceRxWithAI(opts: {
   currentStep: string;
   activeMedIndex: number;
   currentState: StructuredVoiceRx;
+  languageHint?: VoiceLang;
+  alternatives?: string[];
+  knownMedicines?: string[];
 }): Promise<VoiceRxAIResult> {
   const text = opts.transcript.trim();
   if (!text || text.length < 2) return { rx: null };
   try {
+    const knownMeds = (opts.knownMedicines && opts.knownMedicines.length > 0
+      ? opts.knownMedicines
+      : getCachedLearnedMedicines()
+    ).slice(0, 80);
+
     const { data, error } = await supabase.functions.invoke('prescripto-piko', {
       body: {
         mode: 'parse_voice_rx',
@@ -702,6 +874,9 @@ export async function parseVoiceRxWithAI(opts: {
         currentStep: opts.currentStep,
         activeMedIndex: opts.activeMedIndex,
         currentState: opts.currentState,
+        languageHint: opts.languageHint || 'en-IN',
+        alternatives: opts.alternatives?.slice(0, 4) || [],
+        knownMedicines: knownMeds,
       },
     });
     if (error) {

@@ -13,7 +13,6 @@ import {
   Check,
   Plus,
   Trash2,
-  Sparkles,
   AlertCircle,
   History,
   Pencil,
@@ -39,7 +38,9 @@ import {
   createSpeechRecognitionInstance,
   detectPreviewFieldTarget,
   extractMedicineTypeSpeech,
+  fetchLearnedMedicines,
   isSpeechRecognitionSupported,
+  learnMedicineNames,
   normalizeDurationSpeech,
   normalizeFrequencySpeech,
   normalizeRouteSpeech,
@@ -200,6 +201,7 @@ interface ConsultationVoiceModalProps {
   protocols?: any[];
   onApplyProtocol?: (protocol: any) => void;
   diagnosisHistory?: string[];
+  recentDiagnoses?: string[];
   doctorName?: string;
   doctorQualifications?: string;
   doctorRegId?: string;
@@ -233,6 +235,7 @@ export default function ConsultationVoiceModal({
   protocols = [],
   onApplyProtocol,
   diagnosisHistory = [],
+  recentDiagnoses = [],
   doctorName,
   doctorQualifications,
   doctorRegId,
@@ -292,6 +295,10 @@ export default function ConsultationVoiceModal({
   freeSpeakModeRef.current = freeSpeakMode;
   const aiRequestSeqRef = useRef(0);
   const freeSpeakTranscriptRef = useRef('');
+  const latestAltsRef = useRef<string[]>([]);
+  const knownMedicinesRef = useRef<string[]>([]);
+  const voiceLangRef = useRef(voiceLang);
+  voiceLangRef.current = voiceLang;
   const aiFlushTimerRef = useRef<number | null>(null);
   const aiInFlightRef = useRef(false);
   const aiPendingFlushRef = useRef(false);
@@ -396,6 +403,9 @@ export default function ConsultationVoiceModal({
     }
     setIsMicOn(true);
     initializedVisitRef.current = visit?.id || '__active__';
+    void fetchLearnedMedicines(visit?.clinic_id).then((names) => {
+      if (mountedRef.current) knownMedicinesRef.current = names;
+    });
 
     return () => {
       mountedRef.current = false;
@@ -463,6 +473,9 @@ export default function ConsultationVoiceModal({
     const pendingTag = newDxInput.trim().toUpperCase();
     const finalDx = pendingTag ? Array.from(new Set([...diagnoses, pendingTag])) : diagnoses;
     const cleanedMeds = medicines.filter((m) => m.name.trim().length > 0);
+    if (cleanedMeds.length > 0) {
+      void learnMedicineNames(cleanedMeds.map((m) => m.name));
+    }
     return {
       diagnoses: finalDx,
       clinicalNotes: clinicalNotes.trim(),
@@ -564,6 +577,9 @@ export default function ConsultationVoiceModal({
           currentStep: isFreeMode ? 'free_dictation' : stepId,
           activeMedIndex: medIdxSnapshot,
           currentState: snapshotState,
+          languageHint: voiceLangRef.current,
+          alternatives: latestAltsRef.current,
+          knownMedicines: knownMedicinesRef.current,
         });
 
         if (!mountedRef.current) return;
@@ -1001,6 +1017,12 @@ export default function ConsultationVoiceModal({
         const res = event.results[i];
         const txt = res[0]?.transcript || '';
         if (res.isFinal) {
+          const alts: string[] = [];
+          for (let j = 1; j < res.length && j < 3; j++) {
+            const altTxt = res[j]?.transcript?.trim();
+            if (altTxt && altTxt !== txt.trim()) alts.push(altTxt);
+          }
+          latestAltsRef.current = alts;
           setInterimText('');
           processFinalTranscript(txt);
         } else {
@@ -1060,7 +1082,7 @@ export default function ConsultationVoiceModal({
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, [open, startRecognition, stopRecognition]);
 
-  // Guided step prompt speech (bypassed during Free Speak continuous dictation except Preview)
+  // Single unified effect for TTS prompts + clean delayed mic restart across language switches
   useEffect(() => {
     if (!open || !speechSupported) return;
     const step = STEPS[stepIndex];
@@ -1070,31 +1092,40 @@ export default function ConsultationVoiceModal({
 
     stopRecognition();
 
+    let restartTimer: number | null = null;
+    if (!isMicOn) {
+      setIsSpeakingPrompt(false);
+      isSpeakingRef.current = false;
+      return;
+    }
+
     if (shouldSpeakPrompt) {
       setIsSpeakingPrompt(true);
       isSpeakingRef.current = true;
-      speakVoicePrompt(spokenLine, () => {
-        if (!mountedRef.current) return;
-        setIsSpeakingPrompt(false);
-        isSpeakingRef.current = false;
-        if (isMicOnRef.current) startRecognition();
-      });
+      speakVoicePrompt(
+        spokenLine,
+        () => {
+          if (!mountedRef.current) return;
+          setIsSpeakingPrompt(false);
+          isSpeakingRef.current = false;
+          if (isMicOnRef.current) startRecognition();
+        },
+        voiceLang
+      );
     } else {
       setIsSpeakingPrompt(false);
       isSpeakingRef.current = false;
-      if (isMicOnRef.current) startRecognition();
+      // Short 150ms yield allows Chrome's audio session to release cleanly when switching EN/Tanglish/JP languages
+      restartTimer = window.setTimeout(() => {
+        if (mountedRef.current && open && isMicOnRef.current && !isSpeakingRef.current) {
+          startRecognition();
+        }
+      }, 150);
     }
-  }, [open, stepIndex, activeMedIdx, ttsEnabled, freeSpeakMode, voiceLang, speechSupported, promptTick]);
-
-  // Toggle mic on/off
-  useEffect(() => {
-    if (!open) return;
-    if (isMicOn && !isSpeakingPrompt) {
-      startRecognition();
-    } else if (!isMicOn) {
-      stopRecognition();
-    }
-  }, [open, isMicOn, isSpeakingPrompt, startRecognition, stopRecognition]);
+    return () => {
+      if (restartTimer) window.clearTimeout(restartTimer);
+    };
+  }, [open, isMicOn, stepIndex, activeMedIdx, ttsEnabled, freeSpeakMode, voiceLang, speechSupported, promptTick]);
 
   if (!open || typeof document === 'undefined') return null;
 
@@ -1103,6 +1134,21 @@ export default function ConsultationVoiceModal({
   const isTopical = ['Oin.', 'cr.', 'drops.', 'Sac'].includes(activeMed.type);
   const isPreviewStep = currentStep.id === 'preview';
   const filledMedsCount = medicines.filter((m) => m.name.trim().length > 0).length;
+  const voiceDxSuggestions = (() => {
+    const q = newDxInput.trim().toLowerCase();
+    if (!q) return [];
+    const pool = Array.from(new Set([...recentDiagnoses, ...diagnosisHistory])).filter(
+      (h) => !diagnoses.includes(h)
+    );
+    const prefixMatches: string[] = [];
+    const substringMatches: string[] = [];
+    for (const item of pool) {
+      const lower = item.toLowerCase();
+      if (lower.startsWith(q)) prefixMatches.push(item);
+      else if (lower.includes(q)) substringMatches.push(item);
+    }
+    return [...prefixMatches, ...substringMatches].slice(0, 8);
+  })();
 
   const handleApplyProtocolLocal = (p: any) => {
     const protoDx = Array.isArray(p?.diagnoses)
@@ -1131,77 +1177,88 @@ export default function ConsultationVoiceModal({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[80] flex flex-col bg-background/95 backdrop-blur-2xl text-foreground p-3 sm:p-5 overflow-hidden"
+        className="fixed inset-0 z-[80] flex flex-col bg-background/95 backdrop-blur-2xl text-foreground p-2.5 sm:p-5 overflow-hidden"
       >
         {/* 1. Top Control Header */}
-        <div className={cn('w-full mx-auto shrink-0 space-y-2.5', isPreviewStep ? 'max-w-5xl' : 'max-w-5xl')}>
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-primary/15 border border-primary/30 flex items-center justify-center shrink-0">
-                <Sparkles className="w-4 h-4 text-primary" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-black uppercase tracking-widest text-foreground">
-                    Voice Rx Live
-                  </span>
-                  <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 uppercase tracking-wider">
-                    Beta
-                  </span>
-                  {patientName && (
-                    <Badge variant="secondary" className="text-[10px] font-bold px-2 py-0 rounded-full">
-                      {patientName}
-                    </Badge>
-                  )}
-                  {visit?.token_number && (
-                    <Badge variant="outline" className="text-[10px] font-mono font-bold px-2 py-0 rounded-full">
-                      Token #{visit.token_number}
-                    </Badge>
-                  )}
-                  {aiStatus === 'mapping' && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30 animate-pulse">
-                      AI Mapping...
+        <div className="w-full max-w-5xl mx-auto shrink-0 space-y-1.5 sm:space-y-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2.5">
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-foreground">
+                      Voice Rx
                     </span>
-                  )}
-                  {aiStatus === 'mapped' && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                      AI Mapped ✓
+                    <span className="text-[8px] sm:text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 uppercase tracking-wider">
+                      Beta
                     </span>
-                  )}
-                  {aiStatus === 'fallback' && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                      AI Local Fallback
-                    </span>
+                    {patientName && (
+                      <Badge variant="secondary" className="text-[10px] font-bold px-2 py-0 rounded-full truncate max-w-[130px]">
+                        {patientName}
+                      </Badge>
+                    )}
+                    {visit?.token_number && (
+                      <Badge variant="outline" className="text-[10px] font-mono font-bold px-1.5 py-0 rounded-full shrink-0">
+                        #{visit.token_number}
+                      </Badge>
+                    )}
+                  </div>
+
+                  {(!freeSpeakMode || isPreviewStep) && (
+                    <div className="flex items-center gap-1 mt-1">
+                      {STEPS.map((s, idx) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => setStepIndex(idx)}
+                          className={cn(
+                            'h-1.5 rounded-full transition-all duration-300',
+                            idx === stepIndex
+                              ? 'w-5 bg-primary'
+                              : idx < stepIndex
+                                ? 'w-2.5 bg-emerald-500/80'
+                                : 'w-1.5 bg-muted-foreground/25 hover:bg-muted-foreground/45'
+                          )}
+                          title={s.section}
+                        />
+                      ))}
+                      <span className="text-[10px] text-muted-foreground font-bold ml-1">
+                        {stepIndex + 1}/{STEPS.length}
+                      </span>
+                    </div>
                   )}
                 </div>
+              </div>
 
-                {(!freeSpeakMode || isPreviewStep) && (
-                  <div className="flex items-center gap-1 mt-1">
-                    {STEPS.map((s, idx) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => setStepIndex(idx)}
-                        className={cn(
-                          'h-1.5 rounded-full transition-all duration-300',
-                          idx === stepIndex
-                            ? 'w-5 bg-primary'
-                            : idx < stepIndex
-                              ? 'w-2.5 bg-emerald-500/80'
-                              : 'w-1.5 bg-muted-foreground/25 hover:bg-muted-foreground/45'
-                        )}
-                        title={s.section}
-                      />
-                    ))}
-                    <span className="text-[10px] text-muted-foreground font-bold ml-1">
-                      {stepIndex + 1}/{STEPS.length}
-                    </span>
-                  </div>
-                )}
+              {/* Mobile Mute + Close pinned right on Row 1 */}
+              <div className="flex sm:hidden items-center gap-1 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={() => {
+                    if (ttsEnabled) stopVoicePrompt();
+                    setTtsEnabled((v) => !v);
+                  }}
+                  className="h-7 w-7 rounded-full"
+                  title={ttsEnabled ? 'Mute voice prompts' : 'Enable voice prompts'}
+                >
+                  {ttsEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5 text-muted-foreground" />}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={handleCloseExplicit}
+                  className="h-7 w-7 rounded-full hover:bg-destructive/15 hover:text-destructive"
+                  title="Close Voice Mode"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </Button>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+            <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2">
               {/* AI Free Speak vs Guided Segmented Toggle */}
               <div className="inline-flex p-0.5 rounded-full bg-muted border border-border">
                 <button
@@ -1237,11 +1294,12 @@ export default function ConsultationVoiceModal({
                 value={voiceLang}
                 onChange={(e) => setVoiceLang(e.target.value as VoiceLang)}
                 aria-label="Voice recognition language"
-                className="h-8 px-2.5 rounded-full bg-card border border-border text-[11px] font-bold text-foreground outline-none cursor-pointer"
+                className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-full bg-card border border-border text-[11px] font-bold text-foreground outline-none cursor-pointer"
               >
                 <option value="en-IN">English (India)</option>
                 <option value="en-US">English (US)</option>
-                <option value="ta-IN">Tamil / Tanglish</option>
+                <option value="ta-IN">Tanglish</option>
+                <option value="ja-JP">Japanese (日本語)</option>
               </select>
 
               <Button
@@ -1252,7 +1310,7 @@ export default function ConsultationVoiceModal({
                   if (ttsEnabled) stopVoicePrompt();
                   setTtsEnabled((v) => !v);
                 }}
-                className="h-8 w-8 rounded-full"
+                className="hidden sm:inline-flex h-8 w-8 rounded-full"
                 title={ttsEnabled ? 'Mute voice prompts' : 'Enable voice prompts'}
               >
                 {ttsEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-muted-foreground" />}
@@ -1263,7 +1321,7 @@ export default function ConsultationVoiceModal({
                 variant="outline"
                 size="icon"
                 onClick={handleCloseExplicit}
-                className="h-8 w-8 rounded-full hover:bg-destructive/15 hover:text-destructive"
+                className="hidden sm:inline-flex h-8 w-8 rounded-full hover:bg-destructive/15 hover:text-destructive"
                 title="Close Voice Mode"
               >
                 <X className="w-4 h-4" />
@@ -1271,11 +1329,11 @@ export default function ConsultationVoiceModal({
             </div>
           </div>
 
-          {/* 2. Clinical Parity Bar: Patient Info + Vitals + Edit + Protocols + History Drawer + Pen Mode */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-card/85 border border-border/80 shadow-xs">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          {/* 2. Clinical Parity Strip: Single-Row Compact Horizontal Scroll on Mobile (Vitals + Actions) */}
+          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-card/85 border border-border/80 shadow-xs overflow-x-auto scrollbar-none flex-nowrap">
+            <div className="flex items-center gap-1.5 text-[11px] shrink-0 whitespace-nowrap">
               {patient && (
-                <span className="font-bold text-muted-foreground mr-1">
+                <span className="font-bold text-muted-foreground mr-0.5">
                   {formatAge(patient)}/{patient?.sex?.charAt(0) ?? '—'}
                 </span>
               )}
@@ -1290,7 +1348,7 @@ export default function ConsultationVoiceModal({
                 <span
                   key={item.k}
                   className={cn(
-                    'px-2 py-0.5 rounded-lg border font-semibold',
+                    'px-1.5 py-0.5 rounded-md border font-semibold text-[10px]',
                     item.v
                       ? 'bg-primary/5 border-primary/20 text-foreground'
                       : 'bg-muted/40 border-border/50 text-muted-foreground'
@@ -1301,7 +1359,7 @@ export default function ConsultationVoiceModal({
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center gap-1 shrink-0 whitespace-nowrap">
               {(onSaveVitals || onOpenVitalsEdit) && (
                 <Button
                   type="button"
@@ -1595,65 +1653,54 @@ export default function ConsultationVoiceModal({
                 </div>
               </div>
             ) : (
-              /* Orb + Live Prompt + Transcript Row */
-              <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-4 px-4 py-3 rounded-2xl bg-card/85 border border-border/80 shadow-xs shrink-0">
+              /* Compact Slim Mic Pill Bar (Leaves maximum viewport height for Ordered Checklist 1 -> 4!) */
+              <div className="flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-card/90 border border-border/80 shadow-xs shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsMicOn((v) => !v)}
-                  className="relative w-20 h-20 flex items-center justify-center focus:outline-none shrink-0"
+                  className="relative w-10 h-10 flex items-center justify-center focus:outline-none shrink-0"
                   title={isMicOn ? 'Tap to pause mic' : 'Tap to resume listening'}
                 >
                   <motion.div
                     animate={{
-                      scale: isSpeakingPrompt
-                        ? [1, 1.18, 1.05, 1.2, 1]
-                        : isListening
-                          ? interimText
-                            ? [1.04, 1.25, 1.08, 1.22, 1.04]
-                            : [1, 1.08, 1]
-                          : 1,
-                      opacity: isMicOn || isSpeakingPrompt ? [0.3, 0.6, 0.3] : 0.12,
+                      scale: isSpeakingPrompt || (isListening && interimText) ? [1, 1.18, 1] : 1,
+                      opacity: isMicOn || isSpeakingPrompt ? [0.25, 0.55, 0.25] : 0,
                     }}
-                    transition={{ repeat: Infinity, duration: isSpeakingPrompt || interimText ? 1.0 : 2.1, ease: 'easeInOut' }}
-                    className="absolute inset-0 rounded-full bg-primary/35 blur-xl"
+                    transition={{ repeat: Infinity, duration: 1.4, ease: 'easeInOut' }}
+                    className="absolute inset-0 rounded-full bg-primary/40 blur-md"
                   />
                   <div
                     className={cn(
-                      'relative w-16 h-16 rounded-full flex flex-col items-center justify-center border shadow-lg transition-all',
+                      'relative w-9 h-9 rounded-full flex items-center justify-center border shadow-sm transition-all',
                       isSpeakingPrompt
                         ? 'bg-primary/90 text-primary-foreground border-primary'
                         : isMicOn
-                          ? 'bg-primary text-primary-foreground border-primary/40 shadow-md'
+                          ? 'bg-primary text-primary-foreground border-primary/40'
                           : 'bg-muted text-muted-foreground border-border'
                     )}
                   >
-                    {isMicOn ? <Mic className="w-6 h-6" /> : <MicOff className="w-6 h-6" />}
-                    <span className="mt-0.5 text-[8px] font-black uppercase tracking-widest">
-                      {isSpeakingPrompt ? 'Asking' : isListening ? 'Listening' : isMicOn ? 'Ready' : 'Paused'}
-                    </span>
+                    {isMicOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
                   </div>
                 </button>
 
-                <div className="flex-1 min-w-0 text-center sm:text-left space-y-1">
-                  <div className="flex items-center justify-center sm:justify-start gap-2">
-                    <Badge variant="outline" className="uppercase tracking-widest text-[9px] font-black">
-                      {freeSpeakMode ? 'AI Free Speak · Ordered Rx' : currentStep.section}
-                    </Badge>
-                    {micError && <span className="text-[11px] font-bold text-destructive">{micError}</span>}
+                <div className="flex-1 min-w-0 text-left">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-primary">
+                      {isSpeakingPrompt ? 'Asking' : isListening ? 'Listening' : isMicOn ? 'Ready' : 'Paused'}
+                    </span>
+                    <span className="text-[10px] font-semibold text-muted-foreground">
+                      · {freeSpeakMode ? 'AI Free Speak (1 → 4)' : currentStep.section}
+                    </span>
+                    {micError && <span className="text-[10px] font-bold text-destructive truncate">{micError}</span>}
                   </div>
-                  <h2 className="text-base sm:text-lg font-black tracking-tight text-foreground leading-snug">
-                    {freeSpeakMode
-                      ? 'Dictate naturally in English, Tamil, or Tanglish — AI fills 1 → 4 in order'
-                      : currentStep.getQuestion(activeMedIdx + 1, activeMed)}
-                  </h2>
-                  <p className="text-xs text-muted-foreground truncate">
+                  <p className="text-xs font-semibold text-foreground truncate">
                     {interimText
                       ? `"${interimText}"`
                       : lastHeardText
                         ? `Heard: "${lastHeardText}"`
                         : freeSpeakMode
-                          ? 'Follow steps 1 → 4 below: Diagnosis → Clinical Notes → Medicines → Advice'
-                          : currentStep.hint}
+                          ? 'Speak in English, Tanglish, or Japanese — auto-translated to English'
+                          : currentStep.getQuestion(activeMedIdx + 1, activeMed)}
                   </p>
                 </div>
               </div>
@@ -1772,7 +1819,9 @@ export default function ConsultationVoiceModal({
                           <Input
                             value={newDxInput}
                             onChange={(e) => setNewDxInput(e.target.value)}
-                            onBlur={() => commitPendingDiagnosis()}
+                            onBlur={() => {
+                              window.setTimeout(() => commitPendingDiagnosis(), 150);
+                            }}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' && newDxInput.trim()) {
                                 e.preventDefault();
@@ -1786,7 +1835,10 @@ export default function ConsultationVoiceModal({
                             <Button
                               type="button"
                               size="sm"
-                              onClick={() => commitPendingDiagnosis()}
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                commitPendingDiagnosis();
+                              }}
                               className="h-7 px-2.5 text-[11px] font-bold"
                             >
                               Add
@@ -1795,18 +1847,40 @@ export default function ConsultationVoiceModal({
                         </div>
                       </div>
 
-                      {diagnosisHistory.length > 0 && (
+                      {voiceDxSuggestions.length > 0 && (
                         <div className="flex flex-wrap gap-1 pt-0.5">
-                          {diagnosisHistory.slice(0, 6).map((dx) => (
+                          {voiceDxSuggestions.map((dx) => (
                             <button
                               key={dx}
                               type="button"
-                              onClick={() => setDiagnoses((prev) => Array.from(new Set([...prev, dx])))}
-                              className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-muted hover:bg-primary/15 text-muted-foreground hover:text-primary border border-border/60 transition-colors"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                setDiagnoses((prev) => Array.from(new Set([...prev, dx])));
+                                setNewDxInput('');
+                              }}
+                              className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-primary/15 text-primary border border-primary/30 hover:bg-primary/25 transition-colors"
                             >
-                              + {dx}
+                              {dx}
                             </button>
                           ))}
+                        </div>
+                      )}
+
+                      {diagnosisHistory.filter((dx) => !diagnoses.includes(dx)).length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {diagnosisHistory
+                            .filter((dx) => !diagnoses.includes(dx))
+                            .slice(0, 6)
+                            .map((dx) => (
+                              <button
+                                key={dx}
+                                type="button"
+                                onClick={() => setDiagnoses((prev) => Array.from(new Set([...prev, dx])))}
+                                className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-muted hover:bg-primary/15 text-muted-foreground hover:text-primary border border-border/60 transition-colors"
+                              >
+                                + {dx}
+                              </button>
+                            ))}
                         </div>
                       )}
                     </div>
@@ -1910,6 +1984,11 @@ export default function ConsultationVoiceModal({
                                   <Input
                                     value={med.name}
                                     onChange={(e) => updateActiveMed({ name: e.target.value }, idx)}
+                                    onBlur={() => {
+                                      if (med.name.trim().length >= 3) {
+                                        void learnMedicineNames([med.name]);
+                                      }
+                                    }}
                                     placeholder="e.g. Paracetamol"
                                     className="h-8 text-xs font-bold bg-background"
                                   />
@@ -2102,7 +2181,10 @@ export default function ConsultationVoiceModal({
                               <Button
                                 type="button"
                                 size="sm"
-                                onClick={() => commitPendingDiagnosis()}
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  commitPendingDiagnosis();
+                                }}
                                 className="h-8 px-2.5 text-xs font-bold"
                               >
                                 Add
@@ -2110,18 +2192,39 @@ export default function ConsultationVoiceModal({
                             )}
                           </div>
                         </div>
-                        {diagnosisHistory.length > 0 && (
-                          <div className="flex flex-wrap gap-1 pt-1">
-                            {diagnosisHistory.slice(0, 6).map((dx) => (
+                        {voiceDxSuggestions.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-0.5">
+                            {voiceDxSuggestions.map((dx) => (
                               <button
                                 key={dx}
                                 type="button"
-                                onClick={() => setDiagnoses((prev) => Array.from(new Set([...prev, dx])))}
-                                className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-muted hover:bg-primary/15 text-muted-foreground hover:text-primary border border-border/60 transition-colors"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setDiagnoses((prev) => Array.from(new Set([...prev, dx])));
+                                  setNewDxInput('');
+                                }}
+                                className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-primary/15 text-primary border border-primary/30 hover:bg-primary/25 transition-colors"
                               >
-                                + {dx}
+                                {dx}
                               </button>
                             ))}
+                          </div>
+                        )}
+                        {diagnosisHistory.filter((dx) => !diagnoses.includes(dx)).length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-1">
+                            {diagnosisHistory
+                              .filter((dx) => !diagnoses.includes(dx))
+                              .slice(0, 6)
+                              .map((dx) => (
+                                <button
+                                  key={dx}
+                                  type="button"
+                                  onClick={() => setDiagnoses((prev) => Array.from(new Set([...prev, dx])))}
+                                  className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-muted hover:bg-primary/15 text-muted-foreground hover:text-primary border border-border/60 transition-colors"
+                                >
+                                  + {dx}
+                                </button>
+                              ))}
                           </div>
                         )}
                       </>
@@ -2203,6 +2306,11 @@ export default function ConsultationVoiceModal({
                             <Input
                               value={activeMed.name}
                               onChange={(e) => updateActiveMed({ name: e.target.value })}
+                              onBlur={() => {
+                                if (activeMed.name.trim().length >= 3) {
+                                  void learnMedicineNames([activeMed.name]);
+                                }
+                              }}
                               placeholder="e.g. Paracetamol"
                               className="h-9 bg-background text-xs font-bold rounded-xl"
                             />
@@ -2392,18 +2500,19 @@ export default function ConsultationVoiceModal({
         </div>
 
         {/* 4. Bottom Footer Actions */}
-        <div className="max-w-5xl w-full mx-auto flex items-center justify-between gap-2 pt-3 shrink-0">
+        <div className="max-w-5xl w-full mx-auto flex items-center justify-between gap-1.5 sm:gap-2 pt-2 shrink-0">
           {freeSpeakMode && !isPreviewStep ? (
             <>
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setFreeSpeakMode(false)}
-                className="rounded-full h-10 px-4 font-bold"
+                className="rounded-full h-9 sm:h-10 px-3 sm:px-4 text-xs sm:text-sm font-bold shrink-0"
               >
-                Switch to Guided
+                <span className="sm:hidden">Guided</span>
+                <span className="hidden sm:inline">Switch to Guided</span>
               </Button>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <Button
                   type="button"
                   variant="secondary"
@@ -2413,16 +2522,16 @@ export default function ConsultationVoiceModal({
                     setCameFromPreview(false);
                     jumpToStep('preview');
                   }}
-                  className="rounded-full h-10 px-4 font-bold gap-1.5"
+                  className="rounded-full h-9 sm:h-10 px-3 sm:px-4 text-xs sm:text-sm font-bold gap-1 shrink-0"
                 >
-                  Preview Rx <ChevronRight className="w-4 h-4" />
+                  Preview <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </Button>
                 <Button
                   type="button"
                   onClick={handleSubmitAndClose}
-                  className="rounded-full h-10 px-6 bg-emerald-600 hover:bg-emerald-700 text-white font-black gap-1.5 shadow-md"
+                  className="rounded-full h-9 sm:h-10 px-3.5 sm:px-6 text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-700 text-white font-black gap-1 shrink-0 shadow-md"
                 >
-                  <Check className="w-4 h-4" /> Submit
+                  <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Submit
                 </Button>
               </div>
             </>
@@ -2439,28 +2548,28 @@ export default function ConsultationVoiceModal({
                     goPrevStep();
                   }
                 }}
-                className="rounded-full h-10 px-4 font-bold gap-1.5"
+                className="rounded-full h-9 sm:h-10 px-3 sm:px-4 text-xs sm:text-sm font-bold gap-1 shrink-0"
               >
-                <ChevronLeft className="w-4 h-4" /> Previous
+                <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Previous
               </Button>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 {currentStep.id === 'med_more' ? (
                   <>
                     <Button
                       type="button"
                       variant="secondary"
                       onClick={() => handleAddMedicineRow(false)}
-                      className="rounded-full h-10 px-4 font-bold gap-1.5"
+                      className="rounded-full h-9 sm:h-10 px-3 sm:px-4 text-xs sm:text-sm font-bold gap-1 shrink-0"
                     >
-                      <Plus className="w-4 h-4" /> Add Medicine
+                      <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Add Med
                     </Button>
                     <Button
                       type="button"
                       onClick={goNextStep}
-                      className="rounded-full h-10 px-5 font-bold gap-1.5 shadow-md"
+                      className="rounded-full h-9 sm:h-10 px-3.5 sm:px-5 text-xs sm:text-sm font-bold gap-1 shrink-0 shadow-md"
                     >
-                      Advice <ChevronRight className="w-4 h-4" />
+                      Advice <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </Button>
                   </>
                 ) : isPreviewStep ? (
@@ -2469,16 +2578,16 @@ export default function ConsultationVoiceModal({
                       type="button"
                       variant="secondary"
                       onClick={handleApplyAndClose}
-                      className="rounded-full h-10 px-4 font-bold"
+                      className="rounded-full h-9 sm:h-10 px-3 sm:px-4 text-xs sm:text-sm font-bold shrink-0"
                     >
                       Fill Form
                     </Button>
                     <Button
                       type="button"
                       onClick={handleSubmitAndClose}
-                      className="rounded-full h-10 px-6 bg-emerald-600 hover:bg-emerald-700 text-white font-black gap-1.5 shadow-md"
+                      className="rounded-full h-9 sm:h-10 px-3.5 sm:px-6 text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-700 text-white font-black gap-1 shrink-0 shadow-md"
                     >
-                      <Check className="w-4 h-4" /> Submit Prescription
+                      <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Submit
                     </Button>
                   </>
                 ) : (

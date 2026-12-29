@@ -56,6 +56,7 @@ export default function DoctorConsultation() {
   const {
     queue,
     isLoadingQueue,
+    isRestoringActiveVisit,
     refetchQueue,
     selectedVisit,
     setSelectedVisit,
@@ -87,6 +88,7 @@ export default function DoctorConsultation() {
     saveError,
     protocols,
     diagnosisHistory,
+    recentDiagnoses,
     isDraftRestored,
     syncStatus,
     savePrescription,
@@ -585,6 +587,13 @@ Wishing you a quick recovery!
               </Button>
             </div>
           </div>
+        ) : !selectedVisit && isRestoringActiveVisit ? (
+          <div className="flex items-center justify-center h-full text-muted-foreground p-6">
+            <div className="flex flex-col items-center gap-2.5">
+              <Loader2 className="w-7 h-7 animate-spin text-primary" />
+              <p className="text-xs font-bold uppercase tracking-wider">Resuming active consultation...</p>
+            </div>
+          </div>
         ) : !selectedVisit ? (
           <div className="flex items-center justify-center h-full text-muted-foreground p-6 sm:p-10">
             {queue.length === 0 ? (
@@ -773,6 +782,7 @@ Wishing you a quick recovery!
               saveError={saveError}
               protocols={protocols}
               diagnosisHistory={diagnosisHistory}
+              recentDiagnoses={recentDiagnoses}
               isDraftRestored={isDraftRestored}
               savePrescription={savePrescription}
               markAsNoShow={markAsNoShow}

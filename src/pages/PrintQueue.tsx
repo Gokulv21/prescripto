@@ -7,8 +7,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Input } from '@/components/ui/input';
 import PageBanner from '@/components/PageBanner';
-import { Printer, CheckCircle, Clock, RefreshCw, BellRing, Loader2, Receipt, Lock, Pencil } from 'lucide-react';
+import { Printer, CheckCircle, Clock, RefreshCw, BellRing, Loader2, Receipt, Lock, Pencil, Search, X, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -75,9 +76,49 @@ export default function PrintQueue() {
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, []);
 
-  const [activeTab, setActiveTab] = useState<'queue' | 'printed'>('queue');
+  const [activeTab, setActiveTab] = useState<'prescriptions' | 'billing'>('prescriptions');
+  const [showPrintedHistory, setShowPrintedHistory] = useState(false);
+  const [showBilledHistory, setShowBilledHistory] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const isReprintRef = useRef(false);
   const sortStorageKey = `prescripto_checkout_sort_${user?.id || clinic?.id || 'default'}`;
+  const todayDateKey = new Date().toISOString().slice(0, 10);
+  const skippedBillsStorageKey = clinic?.id ? `prescripto_skipped_bills_${clinic.id}_${todayDateKey}` : null;
+  const [skippedBillVisitIds, setSkippedBillVisitIds] = useState<string[]>(() => {
+    if (!skippedBillsStorageKey) return [];
+    try {
+      const saved = JSON.parse(localStorage.getItem(skippedBillsStorageKey) || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    if (!skippedBillsStorageKey) {
+      setSkippedBillVisitIds([]);
+      return;
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem(skippedBillsStorageKey) || '[]');
+      setSkippedBillVisitIds(Array.isArray(saved) ? saved : []);
+    } catch {
+      setSkippedBillVisitIds([]);
+    }
+  }, [skippedBillsStorageKey]);
+
+  const toggleSkipBillForVisit = (visitId: string, skip: boolean) => {
+    if (!visitId) return;
+    setSkippedBillVisitIds((prev) => {
+      const next = skip
+        ? Array.from(new Set([...prev, visitId]))
+        : prev.filter((id) => id !== visitId);
+      if (skippedBillsStorageKey) {
+        try { localStorage.setItem(skippedBillsStorageKey, JSON.stringify(next)); } catch {}
+      }
+      return next;
+    });
+  };
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>(() => {
     try {
       const saved = localStorage.getItem(sortStorageKey);
@@ -157,34 +198,68 @@ export default function PrintQueue() {
 
   const canBillNow = billingUnlocked && Boolean(billingSettings?.is_enabled);
 
-  const readyPrescriptions = useMemo(() => {
-    const filtered = todayPrescriptions.filter((rx: any) => {
-      const visitId = rx.visit_id || rx.visits?.id;
-      const isBilled = Boolean(visitId && invoiceByVisitId.has(visitId));
-      if (!canBillNow) return !rx.is_printed;
-      // Stay in Ready until BOTH Rx is printed AND Bill is created
-      return !(rx.is_printed && isBilled);
-    });
-    return filtered.slice().sort((a: any, b: any) => {
-      const aTime = new Date(a.created_at || 0).getTime();
-      const bTime = new Date(b.created_at || 0).getTime();
-      return sortOrder === 'newest' ? bTime - aTime : aTime - bTime;
-    });
-  }, [todayPrescriptions, invoiceByVisitId, canBillNow, sortOrder]);
+  const filterAndSort = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return (list: any[]) => {
+      const searched = q
+        ? list.filter((rx: any) => {
+            const pName = `${rx.patients?.title || ''} ${rx.patients?.name || ''}`.toLowerCase();
+            const tokenStr = String(rx.visits?.token_number ?? '');
+            const dx = String(rx.diagnosis || '').toLowerCase();
+            return pName.includes(q) || tokenStr.includes(q) || dx.includes(q);
+          })
+        : list;
+      return searched.slice().sort((a: any, b: any) => {
+        const aTime = new Date(a.created_at || 0).getTime();
+        const bTime = new Date(b.created_at || 0).getTime();
+        return sortOrder === 'newest' ? bTime - aTime : aTime - bTime;
+      });
+    };
+  }, [searchQuery, sortOrder]);
 
-  const completedPrescriptions = useMemo(() => {
-    const filtered = todayPrescriptions.filter((rx: any) => {
+  // Independent Prescription Print Lists (Printing Rx completes it immediately, never blocked by Billing)
+  const pendingRxList = useMemo(
+    () => filterAndSort(todayPrescriptions.filter((rx: any) => !rx.is_printed)),
+    [todayPrescriptions, filterAndSort]
+  );
+
+  const printedRxList = useMemo(
+    () => filterAndSort(todayPrescriptions.filter((rx: any) => Boolean(rx.is_printed))),
+    [todayPrescriptions, filterAndSort]
+  );
+
+  // Independent Billing Print Lists
+  const pendingBillList = useMemo(() => {
+    const skippedSet = new Set(skippedBillVisitIds);
+    return filterAndSort(
+      todayPrescriptions.filter((rx: any) => {
+        const visitId = rx.visit_id || rx.visits?.id;
+        const isBilled = Boolean(visitId && invoiceByVisitId.has(visitId));
+        const isSkipped = Boolean(visitId && skippedSet.has(visitId));
+        return !isBilled && !isSkipped;
+      })
+    );
+  }, [todayPrescriptions, invoiceByVisitId, skippedBillVisitIds, filterAndSort]);
+
+  const billedTodayList = useMemo(
+    () =>
+      filterAndSort(
+        todayPrescriptions.filter((rx: any) => {
+          const visitId = rx.visit_id || rx.visits?.id;
+          return Boolean(visitId && invoiceByVisitId.has(visitId));
+        })
+      ),
+    [todayPrescriptions, invoiceByVisitId, filterAndSort]
+  );
+
+  const skippedBillCount = useMemo(() => {
+    if (skippedBillVisitIds.length === 0) return 0;
+    const skippedSet = new Set(skippedBillVisitIds);
+    return todayPrescriptions.filter((rx: any) => {
       const visitId = rx.visit_id || rx.visits?.id;
-      const isBilled = Boolean(visitId && invoiceByVisitId.has(visitId));
-      if (!canBillNow) return Boolean(rx.is_printed);
-      return Boolean(rx.is_printed) && isBilled;
-    });
-    return filtered.slice().sort((a: any, b: any) => {
-      const aTime = new Date(a.created_at || 0).getTime();
-      const bTime = new Date(b.created_at || 0).getTime();
-      return sortOrder === 'newest' ? bTime - aTime : aTime - bTime;
-    });
-  }, [todayPrescriptions, invoiceByVisitId, canBillNow, sortOrder]);
+      return Boolean(visitId && skippedSet.has(visitId) && !invoiceByVisitId.has(visitId));
+    }).length;
+  }, [todayPrescriptions, skippedBillVisitIds, invoiceByVisitId]);
 
   const handleOpenBillForRx = (rx: any, existingInv: ClinicInvoice | null, editMode = false) => {
     if (!billingUnlocked) {
@@ -230,11 +305,11 @@ export default function PrintQueue() {
 
   // Pre-warm clinic branding & doctor profiles as soon as queue loads so first print has 0ms delay
   useEffect(() => {
-    const activeList = activeTab === 'queue' ? readyPrescriptions : completedPrescriptions;
+    const activeList = pendingRxList.length > 0 ? pendingRxList : printedRxList;
     if (!clinic?.id && activeList.length === 0) return;
     const docIds = activeList.map((rx: any) => rx.doctor_id || rx.visits?.assigned_doctor_id);
     prefetchPrescriptionMetadata(clinic?.id, docIds);
-  }, [clinic?.id, readyPrescriptions, completedPrescriptions, activeTab]);
+  }, [clinic?.id, pendingRxList, printedRxList]);
 
   const [printData, setPrintData] = useState<any>(null);
   const [isTemplateReady, setIsTemplateReady] = useState(false);
@@ -388,10 +463,7 @@ export default function PrintQueue() {
 
   const activeRefreshing = isManualRefreshing || isFetching;
 
-  const renderPrescriptionCard = (rx: any, isCompletedTab: boolean) => {
-    const visitId = rx.visit_id || rx.visits?.id;
-    const existingInv = visitId ? invoiceByVisitId.get(visitId) || null : null;
-    const canBill = canBillNow;
+  const renderRxPrintCard = (rx: any) => {
     const isRxPrinted = Boolean(rx.is_printed);
 
     return (
@@ -405,29 +477,12 @@ export default function PrintQueue() {
               <span className="text-xs font-black text-blue-600 dark:text-blue-400 shrink-0 whitespace-nowrap">
                 TOKEN #{rx.visits?.token_number}
               </span>
+              {isRxPrinted && (
+                <span className="inline-flex items-center gap-1 text-xs font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                  <CheckCircle className="w-3.5 h-3.5" /> Printed
+                </span>
+              )}
             </div>
-            {activeTab === 'completed' && (isRxPrinted || (canBill && existingInv)) && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mb-1">
-                {isRxPrinted && (
-                  <span className="inline-flex items-center gap-1 text-xs font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                    <CheckCircle className="w-3.5 h-3.5" /> Rx Printed
-                  </span>
-                )}
-                {canBill && existingInv && (
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-1 text-xs font-black whitespace-nowrap",
-                      existingInv.payment_status === 'paid'
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : "text-amber-600 dark:text-amber-400"
-                    )}
-                  >
-                    <Receipt className="w-3.5 h-3.5" />
-                    {existingInv.payment_status === 'paid' ? 'Paid' : 'Pending'} ₹{Number(existingInv.total_amount || 0).toFixed(0)}
-                  </span>
-                )}
-              </div>
-            )}
             <p className="text-xs sm:text-sm text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="inline-flex items-center gap-1.5 shrink-0">
                 <Clock className="w-3.5 h-3.5" />
@@ -442,77 +497,119 @@ export default function PrintQueue() {
             </p>
           </div>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 lg:shrink-0 w-full lg:w-auto">
-            {isCompletedTab ? (
+            {isRxPrinted ? (
+              <Button
+                variant="outline"
+                onClick={() => printPrescription(rx, true)}
+                disabled={printData?.id === rx.id}
+                className="w-full sm:w-auto gap-2 px-4 transition-all"
+                size="lg"
+              >
+                {printData?.id === rx.id ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />Preparing...
+                  </>
+                ) : (
+                  <>
+                    <Printer className="w-4 h-4" />Reprint Rx
+                  </>
+                )}
+              </Button>
+            ) : (
+              <Button
+                variant="default"
+                onClick={() => printPrescription(rx, false)}
+                disabled={printData?.id === rx.id}
+                className="w-full sm:w-auto gap-2 px-5 shadow-sm hover:shadow-md transition-all"
+                size="lg"
+              >
+                {printData?.id === rx.id ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />Preparing...
+                  </>
+                ) : (
+                  <>
+                    <Printer className="w-4 h-4" />Print Rx
+                  </>
+                )}
+              </Button>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
+  const renderBillingCard = (rx: any) => {
+    const visitId = rx.visit_id || rx.visits?.id;
+    const existingInv = visitId ? invoiceByVisitId.get(visitId) || null : null;
+
+    return (
+      <Card key={rx.id} className="animate-fade-in hover:shadow-md transition-all overflow-hidden">
+        <CardContent className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mb-1">
+              <span className="font-bold text-base sm:text-lg text-foreground break-words">
+                {(rx.patients?.title ? rx.patients.title + ' ' : '') + rx.patients?.name}
+              </span>
+              <span className="text-xs font-black text-blue-600 dark:text-blue-400 shrink-0 whitespace-nowrap">
+                TOKEN #{rx.visits?.token_number}
+              </span>
+              {existingInv && (
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 text-xs font-black whitespace-nowrap",
+                    existingInv.payment_status === 'paid'
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-amber-600 dark:text-amber-400"
+                  )}
+                >
+                  <Receipt className="w-3.5 h-3.5" />
+                  {existingInv.payment_status === 'paid' ? 'Paid' : 'Pending'} ₹{Number(existingInv.total_amount || 0).toFixed(0)}
+                </span>
+              )}
+            </div>
+            <p className="text-xs sm:text-sm text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                <Clock className="w-3.5 h-3.5" />
+                {new Date(rx.created_at).toDateString() !== new Date().toDateString() && (
+                  <span className="font-semibold text-amber-600 dark:text-amber-400">
+                    {new Date(rx.created_at).toLocaleDateString([], { day: '2-digit', month: 'short' })} ·
+                  </span>
+                )}
+                {new Date(rx.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </span>
+              {rx.diagnosis && <span className="text-muted-foreground/70 break-words">· {rx.diagnosis}</span>}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 lg:shrink-0 w-full lg:w-auto">
+            {existingInv ? (
               <>
                 <Button
                   variant="outline"
-                  onClick={() => printPrescription(rx, true)}
-                  disabled={printData?.id === rx.id}
-                  className="w-full sm:w-auto gap-2 px-4 transition-all"
+                  onClick={() => handleOpenBillForRx(rx, existingInv, false)}
+                  className="w-full sm:w-auto gap-2 px-4 font-bold transition-all"
                   size="lg"
                 >
-                  {printData?.id === rx.id ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />Preparing...
-                    </>
-                  ) : (
-                    <>
-                      <Printer className="w-4 h-4" />Reprint Rx
-                    </>
-                  )}
+                  <Receipt className="w-4 h-4" /> Print Bill
                 </Button>
-                {existingInv && (
-                  <>
-                    <Button
-                      variant="outline"
-                      onClick={() => handleOpenBillForRx(rx, existingInv, false)}
-                      className="w-full sm:w-auto gap-2 px-4 font-bold transition-all"
-                      size="lg"
-                    >
-                      <Receipt className="w-4 h-4" /> Print Bill
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() => handleOpenBillForRx(rx, existingInv, true)}
-                      className="w-full sm:w-auto gap-2 px-4 font-bold text-blue-600 dark:text-blue-300 transition-all"
-                      size="lg"
-                    >
-                      <Pencil className="w-4 h-4" /> Edit Bill
-                    </Button>
-                  </>
-                )}
+                <Button
+                  variant="secondary"
+                  onClick={() => handleOpenBillForRx(rx, existingInv, true)}
+                  className="w-full sm:w-auto gap-2 px-4 font-bold text-blue-600 dark:text-blue-300 transition-all"
+                  size="lg"
+                >
+                  <Pencil className="w-4 h-4" /> Edit Bill
+                </Button>
               </>
             ) : (
               <>
                 <Button
-                  variant={isRxPrinted ? 'outline' : 'default'}
-                  onClick={() => printPrescription(rx, false)}
-                  disabled={isRxPrinted || printData?.id === rx.id}
-                  className="w-full sm:w-auto gap-2 px-4 shadow-sm hover:shadow-md transition-all"
-                  size="lg"
-                >
-                  {printData?.id === rx.id ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />Preparing...
-                    </>
-                  ) : isRxPrinted ? (
-                    <>
-                      <CheckCircle className="w-4 h-4 text-emerald-600" />Rx Printed ✓
-                    </>
-                  ) : (
-                    <>
-                      <Printer className="w-4 h-4" />Print Rx
-                    </>
-                  )}
-                </Button>
-
-                <Button
-                  variant={existingInv ? 'outline' : 'secondary'}
-                  disabled={Boolean(existingInv)}
-                  onClick={() => handleOpenBillForRx(rx, existingInv, false)}
+                  variant="secondary"
+                  onClick={() => handleOpenBillForRx(rx, null, false)}
                   className={cn(
-                    "w-full sm:w-auto gap-2 px-4 font-bold transition-all",
-                    !existingInv && canBill && "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm",
+                    "w-full sm:w-auto gap-2 px-5 font-bold transition-all",
+                    canBillNow && "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm",
                     !billingUnlocked && "opacity-75"
                   )}
                   size="lg"
@@ -521,16 +618,26 @@ export default function PrintQueue() {
                     <>
                       <Lock className="w-3.5 h-3.5" /> Bill (Growth+)
                     </>
-                  ) : existingInv ? (
-                    <>
-                      <CheckCircle className="w-4 h-4 text-emerald-600" /> Billed ₹{Number(existingInv.total_amount || 0).toFixed(0)} ✓
-                    </>
                   ) : (
                     <>
-                      <Receipt className="w-4 h-4" /> Create Bill
+                      <Receipt className="w-4 h-4" /> Create / Print Bill
                     </>
                   )}
                 </Button>
+                {canBillNow && visitId && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      toggleSkipBillForVisit(visitId, true);
+                      toast.info(`Skipped billing for ${rx.patients?.name || 'patient'}`);
+                    }}
+                    className="w-full sm:w-auto px-3 font-bold text-muted-foreground hover:text-foreground"
+                    size="lg"
+                    title="Skip billing if no charges apply for this visit"
+                  >
+                    No Bill
+                  </Button>
+                )}
               </>
             )}
           </div>
@@ -540,15 +647,16 @@ export default function PrintQueue() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 font-jakarta-sans pb-12">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 sm:py-6 font-jakarta-sans pb-10">
       <PageBanner
         title="Checkout Desk"
-        description="Print prescriptions and generate OPD bills side-by-side right after consultation."
+        description="Print prescriptions and OPD bills independently."
+        className="pb-2 mb-2 md:pb-5 md:mb-5"
       >
         <img 
           src={printQueueImg} 
           alt="Checkout Desk" 
-          className="h-24 sm:h-32 md:h-36 lg:h-40 w-auto object-contain select-none pointer-events-none drop-shadow-sm" 
+          className="hidden sm:block h-24 md:h-36 lg:h-40 w-auto object-contain select-none pointer-events-none drop-shadow-sm" 
         />
       </PageBanner>
 
@@ -686,32 +794,24 @@ export default function PrintQueue() {
         )}
       </AnimatePresence>
 
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'queue' | 'printed')} className="space-y-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-heading font-bold text-foreground">
-              {activeTab === 'queue' ? 'Ready for Checkout' : 'Completed & Revise'}
-            </h1>
-            <p className="text-muted-foreground">
-              {activeTab === 'queue'
-                ? `${readyPrescriptions.length} patients waiting for prescription print or billing`
-                : `${completedPrescriptions.length} completed checkouts today (Reprint Rx, Print Bill & Edit Bill)`}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08] backdrop-blur-md">
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'prescriptions' | 'billing')} className="space-y-3">
+        {/* Ultra-Compact Checkout Control Row (So 1st Patient appears immediately without scrolling!) */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-1.5 w-full sm:w-auto">
+            <div className="flex items-center p-0.5 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08] backdrop-blur-md">
               {[
-                { id: 'queue', label: 'Ready', count: readyPrescriptions.length },
-                { id: 'printed', label: 'Completed & Revise', count: 0 },
+                { id: 'prescriptions', label: 'Rx Print', icon: Printer, count: pendingRxList.length },
+                { id: 'billing', label: 'Billing', icon: Receipt, count: canBillNow ? pendingBillList.length : 0 },
               ].map((t) => {
                 const isActive = activeTab === t.id;
+                const Icon = t.icon;
                 return (
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => setActiveTab(t.id as 'queue' | 'printed')}
+                    onClick={() => setActiveTab(t.id as 'prescriptions' | 'billing')}
                     className={cn(
-                      "relative px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors z-10 flex items-center gap-1.5",
+                      "relative px-3 py-1.5 rounded-full text-xs font-bold transition-colors z-10 flex items-center gap-1.5 whitespace-nowrap",
                       isActive ? "text-slate-900 dark:text-white" : "text-muted-foreground hover:text-foreground"
                     )}
                   >
@@ -722,6 +822,7 @@ export default function PrintQueue() {
                         className="absolute inset-0 rounded-full bg-white dark:bg-slate-800 shadow-[0_2px_10px_rgba(15,23,42,0.12)] -z-10"
                       />
                     )}
+                    <Icon className="w-3.5 h-3.5" />
                     <span>{t.label}</span>
                     {t.count > 0 && (
                       <span className="px-1.5 py-0.2 rounded-full bg-primary/15 text-primary text-[10px] font-black">
@@ -732,68 +833,199 @@ export default function PrintQueue() {
                 );
               })}
             </div>
-            <select
-              value={sortOrder}
-              onChange={(e) => handleSortOrderChange(e.target.value as 'newest' | 'oldest')}
-              aria-label="Sort prescriptions"
-              className="h-9 px-2.5 rounded-xl border border-border/60 bg-background/80 text-xs font-bold text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/20"
-            >
-              <option value="newest">Newest First</option>
-              <option value="oldest">Oldest First</option>
-            </select>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleManualRefresh}
-              className={cn(
-                "gap-2 h-9 border transition-all duration-200 active:scale-95 shadow-2xs",
-                activeRefreshing
-                  ? "bg-primary/10 text-primary border-primary/40 hover:bg-primary/15 hover:text-primary"
-                  : "bg-background text-foreground border-border hover:bg-muted/80 hover:text-foreground"
-              )}
-            >
-              <RefreshCw className={cn("w-4 h-4 transition-transform", activeRefreshing && "animate-spin")} />
-              <span>Manual Refresh</span>
-            </Button>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <select
+                value={sortOrder}
+                onChange={(e) => handleSortOrderChange(e.target.value as 'newest' | 'oldest')}
+                aria-label="Sort prescriptions"
+                className="h-8 px-2 rounded-full border border-border/60 bg-background/80 text-[11px] font-bold text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/20"
+              >
+                <option value="newest">Newest</option>
+                <option value="oldest">Oldest</option>
+              </select>
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={handleManualRefresh}
+                title="Refresh"
+                aria-label="Refresh queue"
+                className={cn(
+                  "h-8 w-8 rounded-full border transition-all duration-200 active:scale-90 shadow-2xs shrink-0",
+                  activeRefreshing
+                    ? "bg-primary/10 text-primary border-primary/40"
+                    : "bg-background text-foreground border-border hover:bg-muted/80"
+                )}
+              >
+                <RefreshCw className={cn("w-3.5 h-3.5 transition-transform", activeRefreshing && "animate-spin")} />
+              </Button>
+            </div>
+          </div>
+
+          <div className="relative w-full sm:w-56">
+            <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search name or token #..."
+              className="h-8 pl-8 pr-8 rounded-full text-xs bg-card/80"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
-        <TabsContent value="queue" className="mt-0">
-          <div className="grid grid-cols-1 gap-3 w-full">
-            {readyPrescriptions.map(rx => renderPrescriptionCard(rx, false))}
-            {readyPrescriptions.length === 0 && !isLoading && (
-              <div className="text-center py-10 px-4 space-y-4">
-                <div className="flex justify-center">
-                  <PrinterPrescriptionAnimatedIllustration className="w-44 sm:w-52 h-auto drop-shadow-sm" clinicName={clinic?.name} />
-                </div>
-                <div className="space-y-1">
-                  <h3 className="text-xl font-black text-slate-800 dark:text-slate-100">All Checkouts Completed!</h3>
-                  <p className="text-xs sm:text-sm text-slate-400 font-medium max-w-sm mx-auto">No pending prescription prints or unbilled visits. Completed items are in the Completed &amp; Revise tab.</p>
-                </div>
+        {/* Tab 1: Dedicated Prescription Print Queue */}
+        <TabsContent value="prescriptions" className="mt-0 space-y-4">
+          {isLoading ? (
+            <div className="py-10 flex flex-col items-center justify-center text-muted-foreground gap-2">
+              <Loader2 className="w-6 h-6 animate-spin text-primary" />
+              <p className="text-xs font-bold">Loading prescriptions...</p>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 gap-2.5 w-full">
+                {pendingRxList.length > 0 ? (
+                  pendingRxList.map(renderRxPrintCard)
+                ) : (
+                  <div className="text-center py-8 px-4 space-y-3">
+                    <div className="flex justify-center">
+                      <PrinterPrescriptionAnimatedIllustration className="w-36 sm:w-48 h-auto drop-shadow-sm" clinicName={clinic?.name} />
+                    </div>
+                    <div className="space-y-1">
+                      <h3 className="text-lg font-black text-slate-800 dark:text-slate-100">All Prescriptions Printed!</h3>
+                      <p className="text-xs text-slate-400 font-medium max-w-sm mx-auto">
+                        No pending prints. Printed prescriptions are listed below for quick reprint.
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+
+              {printedRxList.length > 0 && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowPrintedHistory((v) => !v)}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-muted/50 hover:bg-muted/80 border border-border/60 text-xs font-bold text-muted-foreground transition-colors"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <CheckCircle className="w-3.5 h-3.5 text-emerald-500" />
+                      Printed Today ({printedRxList.length})
+                    </span>
+                    <ChevronDown className={cn("w-4 h-4 transition-transform", (showPrintedHistory || pendingRxList.length === 0 || Boolean(searchQuery.trim())) && "rotate-180")} />
+                  </button>
+                  {(showPrintedHistory || pendingRxList.length === 0 || Boolean(searchQuery.trim())) && (
+                    <div className="grid grid-cols-1 gap-2.5 w-full mt-2.5">
+                      {printedRxList.map(renderRxPrintCard)}
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
+          )}
         </TabsContent>
 
-        <TabsContent value="printed" className="mt-0">
-          <div className="grid grid-cols-1 gap-3 w-full">
-            {isLoading ? (
-              <div className="py-12 flex flex-col items-center justify-center text-muted-foreground gap-2">
-                <Loader2 className="w-6 h-6 animate-spin text-primary" />
-                <p className="text-xs font-bold">Loading today's completed checkouts...</p>
+        {/* Tab 2: Dedicated OPD Billing Queue */}
+        <TabsContent value="billing" className="mt-0 space-y-4">
+          {!billingUnlocked ? (
+            <div className="text-center py-10 px-4 space-y-3 border border-dashed border-border rounded-2xl">
+              <Lock className="w-8 h-8 mx-auto text-muted-foreground/50" />
+              <h3 className="text-base font-bold text-foreground">OPD Billing Requires Growth or Pro Plan</h3>
+              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                Upgrade your clinic plan to create and print itemized OPD bills independently from prescriptions.
+              </p>
+            </div>
+          ) : !billingSettings?.is_enabled ? (
+            <div className="text-center py-10 px-4 space-y-3 border border-dashed border-amber-500/35 bg-amber-500/5 rounded-2xl">
+              <Receipt className="w-8 h-8 mx-auto text-amber-500" />
+              <h3 className="text-base font-bold text-foreground">OPD Billing is Currently Turned Off</h3>
+              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                {isOwnerOrAdmin
+                  ? 'Enable OPD Billing in Settings → Billing to start generating & printing patient bills.'
+                  : 'Ask your Clinic Owner to enable OPD Billing in Settings → Billing.'}
+              </p>
+              {isOwnerOrAdmin && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => navigate(slug ? `/${slug}/settings` : '/settings')}
+                  className="rounded-xl font-bold text-xs"
+                >
+                  Enable Billing in Settings →
+                </Button>
+              )}
+            </div>
+          ) : isLoading ? (
+            <div className="py-10 flex flex-col items-center justify-center text-muted-foreground gap-2">
+              <Loader2 className="w-6 h-6 animate-spin text-primary" />
+              <p className="text-xs font-bold">Loading billing queue...</p>
+            </div>
+          ) : (
+            <>
+              {skippedBillCount > 0 && (
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setSkippedBillVisitIds([]);
+                      if (skippedBillsStorageKey) {
+                        try { localStorage.removeItem(skippedBillsStorageKey); } catch {}
+                      }
+                      toast.success('Restored skipped billing visits');
+                    }}
+                    className="h-7 px-2.5 text-[11px] font-bold text-muted-foreground hover:text-foreground rounded-full"
+                  >
+                    Restore Skipped Bills ({skippedBillCount})
+                  </Button>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-2.5 w-full">
+                {pendingBillList.length > 0 ? (
+                  pendingBillList.map(renderBillingCard)
+                ) : (
+                  <div className="text-center py-8 px-4 space-y-2 border border-dashed border-border rounded-2xl">
+                    <CheckCircle className="w-7 h-7 mx-auto text-emerald-500/70" />
+                    <h3 className="text-base font-bold text-foreground">No Pending Bills</h3>
+                    <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                      All bills are created or skipped. Billed patients appear below for Print &amp; Edit.
+                    </p>
+                  </div>
+                )}
               </div>
-            ) : completedPrescriptions.length > 0 ? (
-              completedPrescriptions.map(rx => renderPrescriptionCard(rx, true))
-            ) : (
-              <div className="text-center py-12 px-4 space-y-2 border border-dashed border-border rounded-2xl">
-                <CheckCircle className="w-8 h-8 mx-auto text-muted-foreground/40" />
-                <h3 className="text-base font-bold text-foreground">No Completed Checkouts Today</h3>
-                <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                  Patients move here once both Rx Print and Billing are finished. You can Reprint Rx, Print Bill, or Edit Bill anytime today.
-                </p>
-              </div>
-            )}
-          </div>
+
+              {billedTodayList.length > 0 && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowBilledHistory((v) => !v)}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-muted/50 hover:bg-muted/80 border border-border/60 text-xs font-bold text-muted-foreground transition-colors"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Receipt className="w-3.5 h-3.5 text-emerald-500" />
+                      Billed Today ({billedTodayList.length})
+                    </span>
+                    <ChevronDown className={cn("w-4 h-4 transition-transform", (showBilledHistory || pendingBillList.length === 0 || Boolean(searchQuery.trim())) && "rotate-180")} />
+                  </button>
+                  {(showBilledHistory || pendingBillList.length === 0 || Boolean(searchQuery.trim())) && (
+                    <div className="grid grid-cols-1 gap-2.5 w-full mt-2.5">
+                      {billedTodayList.map(renderBillingCard)}
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
+          )}
         </TabsContent>
       </Tabs>
 

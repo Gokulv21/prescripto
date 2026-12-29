@@ -51,6 +51,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
   const navigate = useNavigate();
   const location = useLocation();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const navDirectionRef = useRef<'forward' | 'back' | 'tab'>('tab');
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
 
   const enablePullToRefresh = /\/(dashboard|appointments|nurse|consultation|print|billing|patients|analytics)(\/|$)/i.test(
@@ -131,6 +132,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
 
     const fullPath = getFullPath(targetPath);
     const isTargetDashboard = targetPath === '/' || fullPath === dashboardPath || fullPath.endsWith('/dashboard');
+    navDirectionRef.current = isTargetDashboard && !isCurrentlyDashboard ? 'back' : isCurrentlyDashboard && !isTargetDashboard ? 'forward' : 'tab';
 
     // Always navigate explicitly to the requested destination — NEVER rely on window.history.back(),
     // which could jump to an unrelated previous page (e.g., Checkout Desk instead of Dashboard).
@@ -166,7 +168,10 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
       // 3. Flat Hub-and-Spoke Back Navigation:
       // From any secondary tab, Back / Back-swipe always goes directly to Dashboard (no history tree).
       if (!isCurrentlyDashboardRef.current) {
+        navDirectionRef.current = 'back';
         navigate(dashboardPath, { replace: true });
+      } else {
+        navDirectionRef.current = 'back';
       }
     };
 
@@ -535,9 +540,15 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
             <ErrorBoundary key={location.pathname} inline>
               <motion.div
                 key={location.pathname}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                initial={
+                  navDirectionRef.current === 'back'
+                    ? { opacity: 0.4, x: -56 }
+                    : navDirectionRef.current === 'forward'
+                      ? { opacity: 0.4, x: 44 }
+                      : { opacity: 0, y: 8 }
+                }
+                animate={{ opacity: 1, x: 0, y: 0 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                 style={{ willChange: 'transform, opacity' }}
               >
                 {children}

@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Medicine } from '@/types/consultation';
 import { uploadPrescriptionImage } from '@/lib/prescriptionStorage';
+import { learnMedicineNames } from '@/lib/voiceRecognition';
 import {
   saveDraftIDB,
   loadDraftIDB,
@@ -16,12 +17,48 @@ import {
 
 export type SyncStatus = 'synced' | 'syncing' | 'offline_saved' | 'error';
 
+const DEFAULT_QUICK_DIAGNOSES = [
+  'FEVER',
+  'URI',
+  'VIRAL FEVER',
+  'ACUTE GASTRITIS',
+  'HTN',
+  'T2DM',
+  'COUGH',
+  'MYALGIA',
+];
+
+function cleanDiagnosisTerm(raw: string): string {
+  return raw
+    .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9)]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toUpperCase();
+}
+
 export function useConsultation(clinic: any) {
   const queryClient = useQueryClient();
   const { user, hasRole, profile } = useAuth();
-  
-  const [selectedVisit, setSelectedVisit] = useState<any>(null);
-  const [patient, setPatient] = useState<any>(null);
+
+  // Synchronously resolve cached active consultation so switching tabs never flashes the Queue for 1 second
+  const getInitialActiveVisit = () => {
+    try {
+      const activeId = localStorage.getItem('active_consultation_id');
+      if (!activeId || !clinic?.id) return null;
+      const queries = queryClient.getQueriesData<any[]>({ queryKey: ['visitQueue', clinic.id] });
+      for (const [, data] of queries) {
+        if (Array.isArray(data)) {
+          const hit = data.find((v: any) => v.id === activeId && v.patients);
+          if (hit) return hit;
+        }
+      }
+    } catch {}
+    return null;
+  };
+  const initialActiveVisit = getInitialActiveVisit();
+
+  const [selectedVisit, setSelectedVisit] = useState<any>(initialActiveVisit);
+  const [patient, setPatient] = useState<any>(initialActiveVisit?.patients || null);
   const [history, setHistory] = useState<any[]>([]);
   const [diagnosis, setDiagnosis] = useState('');
   const [diagnoses, setDiagnoses] = useState<string[]>([]);
@@ -35,7 +72,33 @@ export function useConsultation(clinic: any) {
   const [lastInputWay, setLastInputWay] = useState<'typing' | 'writing'>('typing');
   const [saveError, setSaveError] = useState<{ step: 'prescription' | 'visit', message: string } | null>(null);
   const [protocols, setProtocols] = useState<any[]>([]);
-  const [diagnosisHistory, setDiagnosisHistory] = useState<string[]>([]);
+  const [diagnosisHistory, setDiagnosisHistory] = useState<string[]>(DEFAULT_QUICK_DIAGNOSES);
+  const [recentDiagnoses, setRecentDiagnoses] = useState<string[]>(() => {
+    try {
+      if (!clinic?.id) return [];
+      const saved = JSON.parse(localStorage.getItem(`prescripto_recent_dx_${clinic.id}`) || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const markRecentDiagnoses = useCallback((tags: string[]) => {
+    const cleaned = tags
+      .map((t) => cleanDiagnosisTerm(t))
+      .filter((t) => t.length >= 1 && /[A-Z0-9]/.test(t));
+    if (cleaned.length === 0) return;
+
+    setRecentDiagnoses((prev) => {
+      const merged = Array.from(new Set([...cleaned, ...prev])).slice(0, 500);
+      if (clinic?.id) {
+        try {
+          localStorage.setItem(`prescripto_recent_dx_${clinic.id}`, JSON.stringify(merged));
+        } catch {}
+      }
+      return merged;
+    });
+  }, [clinic?.id]);
   const [isDraftRestored, setIsDraftRestored] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
   
@@ -143,20 +206,76 @@ export function useConsultation(clinic: any) {
     if (!clinic?.id) return;
     try {
       const [rxRes, visitRes] = await Promise.all([
-        supabase.from('prescriptions').select('diagnosis').eq('clinic_id', clinic.id).order('created_at', { ascending: false }).limit(150),
-        supabase.from('visits').select('diagnosis').eq('clinic_id', clinic.id).not('diagnosis', 'is', null).order('created_at', { ascending: false }).limit(150)
+        supabase
+          .from('prescriptions')
+          .select('diagnosis, created_at')
+          .eq('clinic_id', clinic.id)
+          .not('diagnosis', 'is', null)
+          .not('diagnosis', 'eq', '')
+          .order('created_at', { ascending: false })
+          .limit(1000),
+        supabase
+          .from('visits')
+          .select('diagnosis, created_at')
+          .eq('clinic_id', clinic.id)
+          .not('diagnosis', 'is', null)
+          .not('diagnosis', 'eq', '')
+          .order('created_at', { ascending: false })
+          .limit(1000),
       ]);
-      const allEntries = [
-        ...(rxRes.data || []).map(d => d.diagnosis),
-        ...(visitRes.data || []).map(d => d.diagnosis)
-      ].filter(Boolean);
-      
-      if (allEntries.length > 0) {
-        const allIndividualTerms = allEntries
-          .flatMap(d => (typeof d === 'string' ? d.split(/[/,\\,]+/) : []))
-          .map(d => d.trim().toUpperCase())
-          .filter(d => d.length > 1);
-        setDiagnosisHistory([...new Set(allIndividualTerms)].sort());
+
+      // Merge prescriptions & visits newest-first so recency index matches true clinical timeline
+      const combinedRows = [
+        ...(rxRes.data || []).map((r) => ({ diagnosis: r.diagnosis, ts: new Date(r.created_at || 0).getTime() })),
+        ...(visitRes.data || []).map((v) => ({ diagnosis: v.diagnosis, ts: new Date(v.created_at || 0).getTime() })),
+      ]
+        .filter((r) => typeof r.diagnosis === 'string' && r.diagnosis.trim().length > 0)
+        .sort((a, b) => b.ts - a.ts);
+
+      const freqMap = new Map<string, number>();
+      const recencyOrder: string[] = [];
+      const seenRecent = new Set<string>();
+
+      for (const row of combinedRows) {
+        // Split using exact same delimiter family as Analytics (/[,/\\|;\n]+/)
+        const parts = row.diagnosis!.split(/[,/\\|;\n]+/);
+        for (const p of parts) {
+          const term = cleanDiagnosisTerm(p);
+          if (!term || !/[A-Z0-9]/.test(term)) continue;
+
+          // Keep EVERY valid saved diagnosis in recency list (exact parity with Analytics filter list!)
+          if (!seenRecent.has(term)) {
+            seenRecent.add(term);
+            recencyOrder.push(term);
+          }
+
+          // Quick Add chips stay crisp & clean (2..42 chars with at least 2 letters)
+          if (term.length >= 2 && term.length <= 42 && /[A-Z]{2,}/.test(term)) {
+            freqMap.set(term, (freqMap.get(term) || 0) + 1);
+          }
+        }
+      }
+
+      // Merge local recently-selected tags at top of recencyOrder so immediate last selection always wins
+      let localRecent: string[] = [];
+      try {
+        const saved = JSON.parse(localStorage.getItem(`prescripto_recent_dx_${clinic.id}`) || '[]');
+        if (Array.isArray(saved)) localRecent = saved;
+      } catch {}
+
+      const mergedRecent = Array.from(new Set([...localRecent, ...recencyOrder]));
+      setRecentDiagnoses(mergedRecent);
+
+      if (freqMap.size > 0) {
+        const ranked = Array.from(freqMap.entries())
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .map(([term]) => term);
+        const merged = ranked.length < 6
+          ? Array.from(new Set([...ranked, ...DEFAULT_QUICK_DIAGNOSES]))
+          : ranked;
+        setDiagnosisHistory(merged);
+      } else {
+        setDiagnosisHistory(DEFAULT_QUICK_DIAGNOSES);
       }
     } catch (e) {
       console.error("Error loading diagnosis suggestion library", e);
@@ -176,14 +295,12 @@ export function useConsultation(clinic: any) {
   }, []);
 
   // Clear a visit's local + cached draft (called when user clears the prescription)
+  // NOTE: Keeps active_consultation_id intact so switching tabs before typing stays in the patient view!
   const clearLocalDraft = useCallback((visitId: string) => {
     void deleteDraftIDB(`draft_${visitId}`);
     try {
       localStorage.removeItem(`draft_${visitId}`);
       localStorage.removeItem(`draft_meta_${visitId}`);
-      if (localStorage.getItem('active_consultation_id') === visitId) {
-        localStorage.removeItem('active_consultation_id');
-      }
     } catch {}
     if (latestDraftPayloadRef.current?.visitId === visitId) {
       latestDraftPayloadRef.current = null;
@@ -380,6 +497,9 @@ export function useConsultation(clinic: any) {
     setSelectedVisit(visit);
     setPatient(visit.patients);
     lastLoadedVisitId.current = visit.id;
+    try {
+      localStorage.setItem('active_consultation_id', visit.id);
+    } catch {}
 
     if (visit.patients?.id) {
       supabase.from('patients').update({ last_opened_at: new Date().toISOString() }).eq('id', visit.patients.id).then();
@@ -575,20 +695,40 @@ export function useConsultation(clinic: any) {
     setPatient(null);
   }, [saveCurrentToDraft]);
 
-  // Auto-restore in-progress consultation draft if tab recovered after an unexpected reload
-  const hasAttemptedAutoRestore = useRef(false);
+  // Auto-restore & hydrate in-progress consultation draft without flashing Queue on tab switch
+  const hasHydratedInitialRef = useRef(false);
+  const [savedActiveIdState] = useState<string | null>(() => {
+    try { return localStorage.getItem('active_consultation_id'); } catch { return null; }
+  });
+
   useEffect(() => {
-    if (hasAttemptedAutoRestore.current || selectedVisit || !queue || queue.length === 0) return;
-    hasAttemptedAutoRestore.current = true;
+    if (hasHydratedInitialRef.current) return;
+
+    // Case 1: Selected visit was pre-hydrated synchronously from React Query cache -> load draft & history silently
+    if (selectedVisit && hydratedVisitIdRef.current !== selectedVisit.id) {
+      hasHydratedInitialRef.current = true;
+      selectVisit(selectedVisit, true);
+      return;
+    }
+
+    if (isLoadingQueue) return;
+
+    hasHydratedInitialRef.current = true;
     try {
       const activeId = localStorage.getItem('active_consultation_id');
       if (!activeId) return;
-      const matchingVisit = queue.find((v: any) => v.id === activeId);
+      const matchingVisit = (queue || []).find((v: any) => v.id === activeId);
       if (matchingVisit) {
         selectVisit(matchingVisit, true);
+      } else {
+        localStorage.removeItem('active_consultation_id');
       }
     } catch {}
-  }, [queue, selectedVisit]);
+  }, [queue, isLoadingQueue, selectedVisit]);
+
+  const isRestoringActiveVisit = Boolean(
+    savedActiveIdState && !selectedVisit && (isLoadingQueue || queue.some((v: any) => v.id === savedActiveIdState))
+  );
 
   // Medicine details manipulation helpers
   const addMedicine = () => setMedicines(m => [...m, { type: 'Tab.', name: '', dosage: '', frequency: '', duration: '', route: '' }]);
@@ -626,6 +766,7 @@ export function useConsultation(clinic: any) {
         }
       });
       setDiagnoses(newDiagnoses);
+      markRecentDiagnoses(tags);
     }
     setDiagnosis('');
   };
@@ -822,6 +963,12 @@ export function useConsultation(clinic: any) {
       }
 
       void deleteDraftIDB(`draft_${selectedVisit.id}`);
+      if (finalMedicines.length > 0) {
+        void learnMedicineNames(finalMedicines.map((m) => m.name));
+      }
+      if (allDiagnoses.length > 0) {
+        markRecentDiagnoses(allDiagnoses);
+      }
       localStorage.removeItem(`draft_${selectedVisit.id}`);
       localStorage.removeItem(`draft_meta_${selectedVisit.id}`);
       localStorage.removeItem('active_consultation_id');
@@ -903,6 +1050,7 @@ export function useConsultation(clinic: any) {
   return {
     queue,
     isLoadingQueue,
+    isRestoringActiveVisit,
     refetchQueue,
     selectedVisit,
     setSelectedVisit,
@@ -934,6 +1082,7 @@ export function useConsultation(clinic: any) {
     saveError,
     protocols,
     diagnosisHistory,
+    recentDiagnoses,
     isDraftRestored,
     syncStatus,
     savePrescription,
