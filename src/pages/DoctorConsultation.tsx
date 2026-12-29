@@ -510,7 +510,7 @@ Wishing you a quick recovery!
             exit={{ x: -28, opacity: 0, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
             transition={{ type: "spring", stiffness: 380, damping: 32 }}
             style={{ willChange: 'transform, opacity' }}
-            className="w-full md:w-[320px] lg:w-[340px] md:pl-2 shrink-0 h-full block"
+            className="w-full md:w-[340px] lg:w-[360px] xl:w-[380px] md:pl-2 shrink-0 h-full block"
           >
             <QueuePanel
               queue={queue}
@@ -525,7 +525,7 @@ Wishing you a quick recovery!
       </AnimatePresence>
 
       {/* ── Active Consultation Area ── */}
-      <div className={cn("flex-1 overflow-auto bg-muted/10 h-full", !selectedVisit ? "hidden md:block" : "block")}>
+      <div className={cn("flex-1 min-w-0 overflow-auto bg-muted/10 h-full", !selectedVisit ? "hidden md:block" : "block")}>
         {isBillingOffNotice && !isConsultationBlocked && (
           <div className="mx-4 mt-3 mb-1 rounded-xl border border-amber-300/70 dark:border-amber-700/50 bg-amber-50/90 dark:bg-amber-950/30 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950 dark:text-amber-100">
             <div className="flex items-center gap-2">
@@ -649,8 +649,8 @@ Wishing you a quick recovery!
             {/* Patient Header Card */}
             <Card className="border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] rounded-[24px]">
               <CardHeader className="pb-3 px-4 sm:px-6">
-                <CardTitle className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-                  <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 flex-wrap sm:flex-nowrap md:flex-wrap lg:flex-nowrap">
+                <CardTitle className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-4">
+                  <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
                     <Button 
                       variant="ghost" 
                       size="icon" 
@@ -663,8 +663,8 @@ Wishing you a quick recovery!
                     <div className="p-2 bg-blue-50 dark:bg-blue-500/10 rounded-lg shrink-0">
                       <User className="w-5 h-5 text-blue-600" />
                     </div>
-                    <span className="text-lg sm:text-xl font-extrabold tracking-tight text-foreground truncate md:whitespace-normal md:break-words lg:truncate max-w-full">
-                      {(patient?.title ? patient.title + ' ' : '') + patient?.name}
+                    <span className="text-lg sm:text-xl font-extrabold tracking-tight text-foreground whitespace-normal break-words [overflow-wrap:anywhere] leading-snug min-w-0">
+                      {[patient?.title, patient?.name].filter(Boolean).join(' ')}
                     </span>
                     <Button
                       type="button"
@@ -677,7 +677,7 @@ Wishing you a quick recovery!
                       <Pencil className="w-3.5 h-3.5" />
                     </Button>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0 flex-wrap justify-between sm:justify-end">
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap justify-between lg:justify-end">
                     <Button variant="ghost" size="sm" onClick={markAsNoShow} disabled={saving} className="h-8 px-2 text-red-500 hover:text-red-700 hover:bg-red-50 gap-1 rounded-lg">
                       <Trash2 className="w-3.5 h-3.5" />
                       <span className="text-[11px] font-bold">No Show</span>
