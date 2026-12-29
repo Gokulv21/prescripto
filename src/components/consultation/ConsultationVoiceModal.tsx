@@ -1193,7 +1193,7 @@ export default function ConsultationVoiceModal({
                       Beta
                     </span>
                     {patientName && (
-                      <Badge variant="secondary" className="text-[10px] font-bold px-2 py-0 rounded-full truncate max-w-[130px]">
+                      <Badge variant="secondary" className="text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-normal break-words [overflow-wrap:anywhere] text-left leading-tight max-w-full">
                         {patientName}
                       </Badge>
                     )}

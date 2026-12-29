@@ -229,8 +229,8 @@ export default function QueuePanel({
                 </div>
 
                 {/* Row 2: Full Patient Name + Metadata */}
-                <div className="min-w-0">
-                  <p className="font-extrabold text-[14px] leading-snug text-slate-900 dark:text-white break-words">
+                <div className="w-full min-w-0">
+                  <p className="font-extrabold text-[14px] leading-snug text-slate-900 dark:text-white whitespace-normal break-words [overflow-wrap:anywhere]">
                     {fullName}
                   </p>
                   <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap mt-1">
