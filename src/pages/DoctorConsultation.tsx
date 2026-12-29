@@ -650,7 +650,7 @@ Wishing you a quick recovery!
             <Card className="border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] rounded-[24px]">
               <CardHeader className="pb-3 px-4 sm:px-6">
                 <CardTitle className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-                  <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 flex-wrap sm:flex-nowrap md:flex-wrap lg:flex-nowrap">
+                  <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
                     <Button 
                       variant="ghost" 
                       size="icon" 
@@ -663,8 +663,8 @@ Wishing you a quick recovery!
                     <div className="p-2 bg-blue-50 dark:bg-blue-500/10 rounded-lg shrink-0">
                       <User className="w-5 h-5 text-blue-600" />
                     </div>
-                    <span className="text-lg sm:text-xl font-extrabold tracking-tight text-foreground truncate md:whitespace-normal md:break-words lg:truncate max-w-full">
-                      {(patient?.title ? patient.title + ' ' : '') + patient?.name}
+                    <span className="text-lg sm:text-xl font-extrabold tracking-tight text-foreground break-words leading-snug min-w-0">
+                      {[patient?.title, patient?.name].filter(Boolean).join(' ')}
                     </span>
                     <Button
                       type="button"

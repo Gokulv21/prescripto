@@ -68,7 +68,7 @@ export default function QueuePanel({
   };
 
   return (
-    <div className="h-full p-2.5 sm:p-3 md:p-4 pb-24 md:pb-4 flex flex-col min-h-0">
+    <div className="h-full p-2.5 sm:p-3 pb-24 md:pb-3 flex flex-col min-h-0">
       <div className="h-full max-h-full flex flex-col rounded-[26px] overflow-hidden bg-white/65 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_14px_40px_-12px_rgba(15,23,42,0.16)] dark:shadow-[0_16px_44px_-12px_rgba(0,0,0,0.65)]">
         {/* Header */}
         <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0">
@@ -148,7 +148,7 @@ export default function QueuePanel({
         </div>
 
         {/* Patient Cards List */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-2.5 bg-slate-900/[0.025] dark:bg-black/10">
+        <div className="flex-1 overflow-y-auto p-2.5 space-y-2 bg-slate-900/[0.025] dark:bg-black/10">
         {(() => {
           const filteredQueue = queue
             .filter((v) => statusFilter === 'all' || v.status === statusFilter)
@@ -180,75 +180,75 @@ export default function QueuePanel({
             const isSelected = selectedVisit?.id === visit.id;
             const isWaiting = visit.status === 'waiting';
             const isActive = visit.status === 'in_consultation';
+            const fullName = [visit.patients?.title, visit.patients?.name].filter(Boolean).join(' ') || 'Unnamed Patient';
             return (
               <div
                 key={visit.id}
                 onClick={() => selectVisit(visit, true)}
                 className={cn(
-                  "w-full p-3.5 rounded-[20px] border transition-all duration-200 cursor-pointer flex flex-col gap-2.5 active:scale-[0.985]",
+                  "w-full p-3 rounded-[20px] border transition-all duration-200 cursor-pointer flex flex-col gap-2 active:scale-[0.985]",
                   isSelected
                     ? "bg-blue-50/95 dark:bg-blue-950/50 border-blue-400/70 dark:border-blue-500/50 shadow-[0_8px_24px_-6px_rgba(37,99,235,0.22)]"
                     : "bg-white/90 dark:bg-slate-800/80 border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_4px_14px_-4px_rgba(15,23,42,0.09)] dark:shadow-[0_6px_16px_-4px_rgba(0,0,0,0.5)] hover:bg-white dark:hover:bg-slate-800 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.14)]"
                 )}
               >
+                {/* Row 1: Token + Status + Call Button */}
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0">
                     <div
                       className={cn(
-                      "w-10 h-10 rounded-[14px] flex items-center justify-center shrink-0 font-heading font-black text-[13px] tracking-tight tabular-nums border",
-                      isSelected
-                        ? "bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-600/25"
-                        : isActive
-                        ? "bg-blue-500/12 text-blue-700 dark:text-blue-300 border-blue-200/80 dark:border-blue-700/50"
-                        : isWaiting
-                        ? "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-700/50"
-                        : "bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-600"
-                    )}>
+                        "h-7 min-w-[2.25rem] px-2 rounded-[10px] flex items-center justify-center shrink-0 font-heading font-black text-[12px] tracking-tight tabular-nums border",
+                        isSelected
+                          ? "bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-600/25"
+                          : isActive
+                          ? "bg-blue-500/12 text-blue-700 dark:text-blue-300 border-blue-200/80 dark:border-blue-700/50"
+                          : isWaiting
+                          ? "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-700/50"
+                          : "bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-600"
+                      )}
+                    >
                       #{visit.token_number}
                     </div>
-                    <div className="min-w-0">
-                      <p className="font-extrabold text-[14px] leading-snug text-slate-900 dark:text-white truncate">
-                        {(visit.patients?.title ? visit.patients.title + ' ' : '') + visit.patients?.name}
-                      </p>
-                      <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                          {formatAge(visit.patients)} · {visit.patients?.sex}
-                        </span>
-                        {isWaiting && (
-                          <>
-                            <span className="text-slate-300 dark:text-slate-600 text-xs">•</span>
-                            <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                              <Clock className="w-3 h-3 shrink-0" />
-                              {getWaitTime(visit.created_at)}
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Badge variant="outline" className={cn("text-[9px] px-2 py-0 h-5 rounded-full font-black uppercase tracking-wider", getStatusColor(visit.status))}>
+                    <Badge variant="outline" className={cn("text-[9px] px-2 py-0 h-5 rounded-full font-black uppercase tracking-wider shrink-0", getStatusColor(visit.status))}>
                       {isWaiting ? 'Wait' : isActive ? 'Active' : 'Done'}
                     </Badge>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onCallPatient(visit);
-                      }}
-                      className="h-8 w-8 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 active:scale-90 transition-all"
-                      title="Call Patient"
-                    >
-                      <Bell className="w-3.5 h-3.5" />
-                    </Button>
+                  </div>
+
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onCallPatient(visit);
+                    }}
+                    className="h-8 w-8 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 active:scale-90 transition-all shrink-0"
+                    title="Call Patient"
+                  >
+                    <Bell className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+
+                {/* Row 2: Full Patient Name + Metadata */}
+                <div className="min-w-0">
+                  <p className="font-extrabold text-[14px] leading-snug text-slate-900 dark:text-white break-words">
+                    {fullName}
+                  </p>
+                  <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap mt-1">
+                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      {formatAge(visit.patients)} · {visit.patients?.sex}
+                    </span>
+                    {isWaiting && (
+                      <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 inline-flex items-center gap-1">
+                        <Clock className="w-3 h-3 shrink-0" />
+                        {getWaitTime(visit.created_at)}
+                      </span>
+                    )}
                   </div>
                 </div>
 
                 {/* Vitals Warnings Banner */}
                 {vitalsAlerts.length > 0 && (
-                  <div className="flex items-center gap-1.5 flex-wrap pl-[52px]">
+                  <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
                     {vitalsAlerts.map((alert, idx) => (
                       <span
                         key={idx}
