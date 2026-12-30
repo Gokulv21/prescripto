@@ -3,6 +3,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { SUBSCRIPTION_PLANS } from '@/lib/subscriptionService';
 import { LEGAL_DOCUMENTS, type LegalDocType } from '@/components/LegalModal';
+import ClinicVectorBackdrop from '@/components/ClinicVectorBackdrop';
+import { ZevoxLogo } from '@/components/ZevoxLogo';
 import { CheckCircle2, ArrowLeft, ShieldCheck } from 'lucide-react';
 
 function LegalShell({ title, subtitle, lastUpdated, children }: {
@@ -12,34 +14,47 @@ function LegalShell({ title, subtitle, lastUpdated, children }: {
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen skynex-mesh-bg py-10 px-4 sm:px-8 font-jakarta-sans">
-      <div className="max-w-4xl mx-auto space-y-6">
+    <div className="relative min-h-[100dvh] overflow-x-hidden py-8 px-4 sm:px-8 font-jakarta-sans bg-gradient-to-br from-sky-50 via-indigo-50/75 to-emerald-50/75 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950/90">
+      <ClinicVectorBackdrop />
+      <div className="relative z-10 max-w-3xl mx-auto space-y-5">
         <div className="flex items-center justify-between gap-4">
           <Link to="/login">
-            <Button variant="outline" size="sm" className="rounded-xl gap-2 font-bold">
-              <ArrowLeft className="w-4 h-4" /> Back to Sign In
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-9 rounded-full px-4 gap-1.5 font-semibold text-xs bg-white/80 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 backdrop-blur-xl shadow-2xs"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Sign In
             </Button>
           </Link>
-          <span className="text-xs font-black uppercase tracking-widest text-primary">PreScripto by Zevox</span>
+          <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+            <span>PreScripto by</span>
+            <ZevoxLogo size={16} />
+          </span>
         </div>
 
-        <Card className="rounded-3xl">
-          <CardHeader className="border-b border-border/60 pb-4 space-y-1">
-            <CardTitle className="text-2xl font-black flex items-center gap-2">
-              <ShieldCheck className="w-6 h-6 text-primary" />
+        <Card className="rounded-[28px] border border-white/80 dark:border-white/10 bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl shadow-[0_20px_50px_-15px_rgba(15,23,42,0.14)] overflow-hidden">
+          <CardHeader className="border-b border-slate-200/70 dark:border-white/10 pb-4 space-y-1">
+            <CardTitle className="text-xl sm:text-2xl font-bold flex items-center gap-2 text-slate-900 dark:text-white">
+              <ShieldCheck className="w-5 h-5 text-slate-700 dark:text-slate-200" />
               {title}
             </CardTitle>
-            {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+            {subtitle && <p className="text-xs text-slate-600 dark:text-slate-300">{subtitle}</p>}
             {lastUpdated && (
-              <p className="text-[11px] font-bold text-muted-foreground/80">
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 Last updated: {lastUpdated}
               </p>
             )}
           </CardHeader>
-          <CardContent className="p-6 space-y-5 text-sm text-muted-foreground leading-relaxed">
+          <CardContent className="p-5 sm:p-6 space-y-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
             {children}
           </CardContent>
         </Card>
+
+        <div className="pt-1 flex items-center justify-center gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          <span>A product by</span>
+          <ZevoxLogo size={16} />
+        </div>
       </div>
     </div>
   );
@@ -90,7 +105,10 @@ export function PricingPage() {
               </ul>
             </div>
             <Link to="/pricing">
-              <Button className="w-full rounded-xl font-bold">
+              <Button
+                variant="ghost"
+                className="w-full h-9 rounded-full font-semibold text-xs bg-white/90 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15"
+              >
                 Choose {plan.name}
               </Button>
             </Link>

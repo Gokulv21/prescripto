@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { useTheme } from '@/components/ThemeProvider';
 import logo from '@/assets/logo.png';
+import { ZevoxLogo } from './ZevoxLogo';
 import { motion, AnimatePresence } from 'framer-motion';
 import NotificationCenter from './NotificationCenter';
 import { PrescriptoPiko } from './piko/PrescriptoPiko';
@@ -282,7 +283,10 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                 >
                   <div className="flex items-center gap-1.5">
                     <h2 className="font-extrabold text-slate-900 dark:text-white text-base tracking-tight leading-none">PreScripto</h2>
-                    <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20">by Zevox</span>
+                    <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20">
+                      <ZevoxLogo size={11} showText={false} />
+                      <span>by Zevox</span>
+                    </span>
                   </div>
                   <p className="text-[10px] text-muted-foreground font-bold mt-1 truncate">{profile?.full_name}</p>
                 </motion.div>
@@ -417,10 +421,11 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
           </button>
 
           {isSidebarExpanded && (
-            <div className="pt-1 text-center">
-              <p className="text-[9px] font-black tracking-widest uppercase text-slate-400 dark:text-slate-500">
-                A Product of Zevox
-              </p>
+            <div className="pt-1.5 flex items-center justify-center gap-1.5">
+              <span className="text-[9px] font-bold tracking-wider uppercase text-slate-400 dark:text-slate-500">
+                A Product of
+              </span>
+              <ZevoxLogo size={13} />
             </div>
           )}
         </div>
@@ -438,8 +443,9 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
               <span className="font-black text-[15px] sm:text-base tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
                 PreScripto
               </span>
-              <span className="text-[8px] font-black text-primary uppercase tracking-widest whitespace-nowrap mt-0.5">
-                by Zevox
+              <span className="inline-flex items-center gap-1 text-[8px] font-black text-primary uppercase tracking-widest whitespace-nowrap mt-0.5">
+                <ZevoxLogo size={10} showText={false} />
+                <span>by Zevox</span>
               </span>
             </div>
             
@@ -447,8 +453,9 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
               <span className="text-xs font-black uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 PreScripto
               </span>
-              <span className="text-[9px] font-black uppercase tracking-wider text-primary bg-primary/10 border border-primary/20 px-1.5 py-0.5 rounded-md whitespace-nowrap leading-none inline-flex items-center">
-                by Zevox
+              <span className="text-[9px] font-black uppercase tracking-wider text-primary bg-primary/10 border border-primary/20 px-1.5 py-0.5 rounded-md whitespace-nowrap leading-none inline-flex items-center gap-1">
+                <ZevoxLogo size={11} showText={false} />
+                <span>by Zevox</span>
               </span>
             </div>
           </div>

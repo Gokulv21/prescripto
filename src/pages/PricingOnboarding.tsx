@@ -31,6 +31,9 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { SUBSCRIPTION_PLANS, getPlanLimits, LIVE_PAYMENTS_ENABLED, type BillingCycle, type PaidPlanId } from '@/lib/subscriptionService';
 import LegalModal, { type LegalDocType } from '@/components/LegalModal';
+import ClinicVectorBackdrop from '@/components/ClinicVectorBackdrop';
+import { ZevoxLogo } from '@/components/ZevoxLogo';
+import logo from '@/assets/logo.png';
 
 function loadRazorpayScript(): Promise<boolean> {
   return new Promise((resolve) => {
@@ -292,17 +295,23 @@ export default function PricingOnboarding() {
   const passwordsMatch = password.length >= 6 && password === confirmPassword;
 
   return (
-    <div className="min-h-screen skynex-mesh-bg py-8 px-4 sm:px-8 font-jakarta-sans">
-      <div className="max-w-5xl mx-auto space-y-6">
+    <div className="relative min-h-[100dvh] overflow-x-hidden py-6 sm:py-8 px-4 sm:px-8 font-jakarta-sans bg-gradient-to-br from-sky-50 via-indigo-50/75 to-emerald-50/75 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950/90">
+      <ClinicVectorBackdrop />
+      <div className="relative z-10 max-w-5xl mx-auto space-y-6">
         <div className="flex items-center justify-between gap-4">
           <Link to="/login">
-            <Button variant="outline" size="sm" className="rounded-xl gap-2 font-bold">
-              <ArrowLeft className="w-4 h-4" /> Back to Sign In
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-9 rounded-full px-4 gap-1.5 font-semibold text-xs bg-white/80 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 backdrop-blur-xl shadow-2xs"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Sign In
             </Button>
           </Link>
-          <span className="text-xs font-black uppercase tracking-widest text-primary">
-            PreScripto by Zevox
-          </span>
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/80 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 backdrop-blur-xl shadow-2xs">
+            <img src={logo} alt="PreScripto" className="w-4 h-4 object-contain" />
+            <span className="text-xs font-bold text-slate-900 dark:text-white">Prescripto</span>
+          </div>
         </div>
 
         <AnimatePresence mode="wait">
@@ -316,31 +325,32 @@ export default function PricingOnboarding() {
               transition={{ duration: 0.35 }}
               className="py-12"
             >
-              <Card className="max-w-lg mx-auto rounded-[2rem] p-10 text-center space-y-5 shadow-2xl">
+              <Card className="max-w-md mx-auto rounded-[28px] p-8 text-center space-y-5 border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl shadow-2xl">
                 <motion.div
                   initial={{ scale: 0 }}
                   animate={{ scale: [0, 1.15, 1] }}
                   transition={{ duration: 0.55 }}
-                  className="w-20 h-20 rounded-3xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center mx-auto relative"
+                  className="w-16 h-16 rounded-2xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center mx-auto relative"
                 >
-                  <span className="absolute inset-0 rounded-3xl bg-emerald-500/20 animate-ping" />
-                  <CheckCircle2 className="w-10 h-10 relative z-10" />
+                  <span className="absolute inset-0 rounded-2xl bg-emerald-500/20 animate-ping" />
+                  <CheckCircle2 className="w-8 h-8 relative z-10" />
                 </motion.div>
                 <div className="space-y-1.5">
-                  <Badge className="bg-emerald-600 text-white border-none text-[10px] font-black uppercase">
+                  <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-none text-[10px] font-bold uppercase">
                     Payment Verified · ₹{paymentReceipt.amountInr}
                   </Badge>
-                  <h2 className="text-2xl font-black text-foreground">Payment Successful!</h2>
+                  <h2 className="text-xl font-bold text-foreground">Payment Successful!</h2>
                   <p className="text-xs text-muted-foreground">
                     Preparing your <strong>{paymentReceipt.plan.toUpperCase()}</strong> clinic workspace...
                   </p>
                 </div>
                 <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => setCelebratingPayment(false)}
-                  className="rounded-xl font-bold gap-2"
+                  className="h-10 px-5 rounded-full font-semibold text-xs gap-2 bg-white/90 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 shadow-2xs"
                 >
-                  <Sparkles className="w-4 h-4" /> Continue to Clinic Setup
+                  <Sparkles className="w-3.5 h-3.5" /> Continue to Clinic Setup
                 </Button>
               </Card>
             </motion.div>
@@ -354,9 +364,9 @@ export default function PricingOnboarding() {
               className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
             >
               {/* Left Live Clinic Preview Card */}
-              <Card className="lg:col-span-5 rounded-[2rem] p-6 space-y-5">
+              <Card className="lg:col-span-5 rounded-[28px] p-6 space-y-5 border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl shadow-[0_20px_50px_-15px_rgba(15,23,42,0.14)]">
                 <div className="flex items-center justify-between">
-                  <Badge className="bg-emerald-600 text-white border-none text-[10px] font-black uppercase">
+                  <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-none text-[10px] font-bold uppercase">
                     Paid · Verified
                   </Badge>
                   <span className="text-[11px] font-mono text-muted-foreground truncate max-w-[140px]">
@@ -411,11 +421,11 @@ export default function PricingOnboarding() {
               </Card>
 
               {/* Right Onboarding Form */}
-              <Card className="lg:col-span-7 rounded-[2rem] overflow-hidden">
-                <CardHeader className="border-b border-border/60 pb-4">
-                  <CardTitle className="text-xl font-black flex items-center gap-2">
-                    <Building2 className="w-5 h-5 text-primary" />
-                    Complete Your Clinic &amp; Owner Setup
+              <Card className="lg:col-span-7 rounded-[28px] overflow-hidden border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl shadow-[0_20px_50px_-15px_rgba(15,23,42,0.14)]">
+                <CardHeader className="border-b border-slate-900/[0.06] dark:border-white/10 pb-4">
+                  <CardTitle className="text-lg font-bold flex items-center gap-2">
+                    <Building2 className="w-4 h-4 text-slate-700 dark:text-slate-200" />
+                    Clinic &amp; Owner Setup
                   </CardTitle>
                   <CardDescription className="text-xs">
                     Create your unique clinic workspace and owner login username.
@@ -620,15 +630,16 @@ export default function PricingOnboarding() {
 
                     <Button
                       type="submit"
+                      variant="ghost"
                       disabled={submittingOnboard || usernameStatus === 'taken' || !passwordsMatch || !acceptedTerms}
-                      className="w-full h-12 rounded-xl font-black text-sm gap-2 mt-2"
+                      className="w-full h-11 rounded-full font-semibold text-sm gap-2 mt-2 bg-white/90 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 shadow-[0_4px_14px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-xl transition-all active:scale-[0.98]"
                     >
                       {submittingOnboard ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
                         <Sparkles className="w-4 h-4" />
                       )}
-                      Create My Clinic &amp; Launch Dashboard
+                      Create Clinic &amp; Launch
                     </Button>
                   </form>
                 </CardContent>
@@ -637,38 +648,40 @@ export default function PricingOnboarding() {
           ) : (
             /* ── STEP 1: EXECUTIVE 3-TIER PRICING SHOWCASE ── */
             <motion.div key="plans" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-              <div className="rounded-[2.25rem] border border-white/80 dark:border-white/10 bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl shadow-2xl p-6 sm:p-10 space-y-8">
+              <div className="rounded-[28px] border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl shadow-[0_24px_60px_-15px_rgba(15,23,42,0.16)] p-5 sm:p-8 space-y-6">
                 {/* Hero Header + Billing Switcher */}
-                <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b border-border/50 pb-7">
-                  <div className="space-y-2.5 max-w-2xl">
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-[10px] font-black uppercase tracking-widest border border-primary/20">
-                      <Zap className="w-3.5 h-3.5" /> Zevox Clinical Cloud
+                <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-slate-900/[0.06] dark:border-white/10 pb-5">
+                  <div className="space-y-1.5 max-w-2xl">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-9 h-9 rounded-xl bg-white shadow-xs border border-slate-200/70 flex items-center justify-center shrink-0">
+                        <img src={logo} alt="PreScripto" className="w-6 h-6 object-contain" />
+                      </div>
+                      <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                        Choose Your Clinic Plan
+                      </h1>
                     </div>
-                    <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white leading-tight">
-                      Simple, Transparent Pricing for Modern Clinics
-                    </h1>
-                    <p className="text-xs sm:text-sm text-muted-foreground font-medium">
-                      Launch your isolated clinic workspace in under 60 seconds. Backed by Razorpay verified checkout and strict row-level data security.
+                    <p className="text-xs text-muted-foreground font-medium">
+                      Launch your isolated clinic workspace in under 60 seconds.
                     </p>
                   </div>
 
-                  <div className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-2xl border border-border/60 shrink-0 self-start lg:self-end">
+                  <div className="inline-flex items-center gap-1 bg-slate-900/[0.06] dark:bg-white/[0.08] p-1 rounded-full border border-slate-900/[0.04] dark:border-white/10 shrink-0 self-start lg:self-end">
                     {(['monthly', 'yearly'] as const).map((c) => (
                       <button
                         key={c}
                         type="button"
                         onClick={() => setCycle(c)}
                         className={cn(
-                          'px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5',
+                          'px-4 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5',
                           cycle === c
-                            ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-md'
+                            ? 'bg-white text-slate-900 dark:bg-slate-800 dark:text-white shadow-sm'
                             : 'text-muted-foreground hover:text-foreground'
                         )}
                       >
                         <span>{c === 'monthly' ? 'Monthly' : 'Yearly'}</span>
                         {c === 'yearly' && (
-                          <span className="px-1.5 py-0.5 rounded-md bg-emerald-500 text-white text-[9px] font-black uppercase">
-                            Save 17%
+                          <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-bold">
+                            -17%
                           </span>
                         )}
                       </button>
@@ -701,63 +714,58 @@ export default function PricingOnboarding() {
                       <div
                         key={plan.id}
                         className={cn(
-                          'relative rounded-3xl p-6 sm:p-7 flex flex-col justify-between gap-6 transition-all duration-300',
+                          'relative rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-5 transition-all duration-300 backdrop-blur-xl',
                           isPro
-                            ? 'bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white border border-indigo-400/40 shadow-2xl md:-translate-y-1'
+                            ? 'bg-white/90 dark:bg-slate-800/90 border border-indigo-400/40 shadow-lg'
                             : isGrowth
-                              ? 'bg-gradient-to-b from-blue-50/80 to-white dark:from-blue-950/30 dark:to-slate-900/90 border-2 border-blue-500/40 shadow-lg'
-                              : 'bg-white/80 dark:bg-slate-900/60 border border-slate-200/90 dark:border-slate-800 shadow-sm'
+                              ? 'bg-white/80 dark:bg-slate-800/75 border border-sky-400/40 shadow-md'
+                              : 'bg-white/70 dark:bg-slate-900/60 border border-slate-900/[0.08] dark:border-white/10 shadow-sm'
                         )}
                       >
                         <div className="space-y-4">
                           <div className="flex items-center justify-between gap-2">
                             <span
                               className={cn(
-                                'text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full',
+                                'text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full',
                                 isPro
-                                  ? 'bg-amber-400/20 text-amber-300 border border-amber-400/30'
+                                  ? 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
                                   : isGrowth
-                                    ? 'bg-blue-600 text-white'
-                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                    ? 'bg-sky-500/12 text-sky-700 dark:text-sky-300'
+                                    : 'bg-slate-900/[0.06] dark:bg-white/10 text-slate-600 dark:text-slate-300'
                               )}
                             >
-                              {isPro ? 'Flagship AI Suite' : isGrowth ? 'Most Popular' : 'Starter OPD'}
+                              {isPro ? 'AI Suite' : isGrowth ? 'Popular' : 'Starter'}
                             </span>
-                            {isPro && <Crown className="w-5 h-5 text-amber-400" />}
+                            {isPro && <Crown className="w-4 h-4 text-amber-500" />}
                           </div>
 
                           <div className="space-y-1">
-                            <h3 className={cn('text-xl font-black tracking-tight', isPro ? 'text-white' : 'text-foreground')}>
+                            <h3 className="text-lg font-bold tracking-tight text-foreground">
                               {plan.name}
                             </h3>
-                            <p className={cn('text-xs leading-relaxed', isPro ? 'text-slate-300' : 'text-muted-foreground')}>
+                            <p className="text-xs leading-relaxed text-muted-foreground">
                               {plan.tagline}
                             </p>
                           </div>
 
-                          <div className="pt-1 pb-2 border-b border-current/10">
+                          <div className="pt-1 pb-2 border-b border-slate-900/[0.06] dark:border-white/10">
                             <div className="flex items-baseline gap-1.5">
-                              <span className={cn('text-4xl font-black tabular-nums tracking-tight', isPro ? 'text-white' : 'text-foreground')}>
+                              <span className="text-3xl font-bold tabular-nums tracking-tight text-foreground">
                                 ₹{price.toLocaleString('en-IN')}
                               </span>
-                              <span className={cn('text-xs font-bold', isPro ? 'text-slate-300' : 'text-muted-foreground')}>
+                              <span className="text-xs font-semibold text-muted-foreground">
                                 /{cycle === 'yearly' ? 'year' : 'month'}
                               </span>
                             </div>
                           </div>
 
-                          <ul className="space-y-2.5 text-xs">
+                          <ul className="space-y-2 text-xs">
                             {plan.features.map((f) => (
-                              <li key={f} className="flex items-start gap-2.5">
-                                <span
-                                  className={cn(
-                                    'w-4 h-4 rounded-full flex items-center justify-center shrink-0 mt-0.5',
-                                    isPro ? 'bg-emerald-400/20 text-emerald-300' : 'bg-emerald-500/15 text-emerald-600'
-                                  )}
-                                >
+                              <li key={f} className="flex items-start gap-2">
+                                <span className="w-4 h-4 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
                                   <Check className="w-3 h-3" />
                                 </span>
-                                <span className={isPro ? 'text-slate-200 font-medium' : 'text-slate-700 dark:text-slate-300 font-medium'}>
+                                <span className="text-slate-700 dark:text-slate-300 font-medium">
                                   {f}
                                 </span>
                               </li>
@@ -767,28 +775,22 @@ export default function PricingOnboarding() {
 
                         <Button
                           type="button"
+                          variant="ghost"
                           disabled={!LIVE_PAYMENTS_ENABLED || loadingPlan !== null}
                           onClick={() => handleStartSubscribe(plan.id)}
-                          className={cn(
-                            'w-full h-12 rounded-2xl font-black text-xs uppercase tracking-wider gap-2 transition-all disabled:opacity-70',
-                            isPro
-                              ? 'bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 shadow-lg shadow-amber-500/20'
-                              : isGrowth
-                                ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-500/20'
-                                : 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-900 text-white'
-                          )}
+                          className="w-full h-10 rounded-full font-semibold text-xs gap-2 transition-all bg-white/90 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] disabled:opacity-70"
                         >
                           {!LIVE_PAYMENTS_ENABLED ? (
                             <>
-                              <Lock className="w-4 h-4" />
+                              <Lock className="w-3.5 h-3.5" />
                               Coming Soon · ₹{price.toLocaleString('en-IN')}
                             </>
                           ) : (
                             <>
                               {loadingPlan === plan.id ? (
-                                <Loader2 className="w-4 h-4 animate-spin" />
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
                               ) : (
-                                <CreditCard className="w-4 h-4" />
+                                <CreditCard className="w-3.5 h-3.5" />
                               )}
                               Get {plan.name} · ₹{price.toLocaleString('en-IN')}
                             </>
@@ -800,30 +802,30 @@ export default function PricingOnboarding() {
                 </div>
 
                 {/* Trust Bar + Legal Popup Links */}
-                <div className="pt-5 border-t border-border/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] font-bold text-muted-foreground">
+                <div className="pt-4 border-t border-slate-900/[0.06] dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] font-semibold text-muted-foreground">
                     <span className="flex items-center gap-1.5">
-                      <Lock className="w-3.5 h-3.5 text-emerald-500" /> 256-bit TLS Encrypted
+                      <Lock className="w-3 h-3 text-emerald-500" /> TLS Encrypted
                     </span>
                     <span className="flex items-center gap-1.5">
-                      <ShieldCheck className="w-3.5 h-3.5 text-blue-500" /> Clinic-Isolated RLS
+                      <ShieldCheck className="w-3 h-3 text-blue-500" /> Clinic-Isolated
                     </span>
                     <span className="flex items-center gap-1.5">
-                      <CreditCard className="w-3.5 h-3.5 text-indigo-500" /> Razorpay Verified
+                      <CreditCard className="w-3 h-3 text-indigo-500" /> Razorpay
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap gap-4 text-xs font-bold">
-                    <button type="button" onClick={() => openLegal('privacy')} className="text-primary hover:underline">
-                      Privacy Policy
+                  <div className="flex flex-wrap gap-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    <button type="button" onClick={() => openLegal('privacy')} className="hover:text-foreground transition-colors">
+                      Privacy
                     </button>
-                    <button type="button" onClick={() => openLegal('terms')} className="text-primary hover:underline">
-                      Terms &amp; Conditions
+                    <button type="button" onClick={() => openLegal('terms')} className="hover:text-foreground transition-colors">
+                      Terms
                     </button>
-                    <button type="button" onClick={() => openLegal('refunds')} className="text-primary hover:underline">
-                      Cancellation &amp; Refund Policy
+                    <button type="button" onClick={() => openLegal('refunds')} className="hover:text-foreground transition-colors">
+                      Refunds
                     </button>
-                    <button type="button" onClick={() => openLegal('support')} className="text-primary hover:underline">
+                    <button type="button" onClick={() => openLegal('support')} className="hover:text-foreground transition-colors">
                       Support
                     </button>
                   </div>
@@ -832,6 +834,12 @@ export default function PricingOnboarding() {
             </motion.div>
           )}
         </AnimatePresence>
+
+        {/* Below Registration Flow: Official Zevox Attribution */}
+        <div className="pt-1 pb-4 flex items-center justify-center gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          <span>A product by</span>
+          <ZevoxLogo size={18} />
+        </div>
       </div>
 
       <LegalModal

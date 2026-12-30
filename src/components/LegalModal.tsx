@@ -9,6 +9,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { ShieldCheck, FileText, RotateCcw, Scale, Headphones, Building2, Mail, Globe, Clock, Copy, Check, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { ZevoxLogo } from '@/components/ZevoxLogo';
 import { toast } from 'sonner';
 
 export type LegalDocType = 'privacy' | 'terms' | 'refunds' | 'support';
@@ -261,33 +262,31 @@ export default function LegalModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[86vh] flex flex-col rounded-3xl p-0 overflow-hidden gap-0">
-        <DialogHeader className="px-6 pt-6 pb-4 border-b border-border/60 bg-slate-50/80 dark:bg-slate-900/80 shrink-0">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-                {isSupport ? <Headphones className="w-4 h-4" /> : <Scale className="w-4 h-4" />}
-              </div>
-              <div>
-                <DialogTitle className="text-lg font-black tracking-tight">
-                  {isSupport ? 'Support & Company Information' : doc?.title}
-                </DialogTitle>
-                <DialogDescription className="text-xs">
-                  {isSupport
-                    ? 'PreScripto Healthcare Cloud · Engineered by Zevox'
-                    : `PreScripto by Zevox · Updated ${doc?.lastUpdated}`}
-                </DialogDescription>
-              </div>
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[82dvh] flex flex-col rounded-[28px] border border-white/90 dark:border-white/10 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] p-0 overflow-hidden gap-0">
+        <DialogHeader className="px-5 pt-5 pb-3.5 border-b border-slate-200/70 dark:border-white/10 bg-slate-50/70 dark:bg-slate-900/80 shrink-0 space-y-3 text-left">
+          <div className="flex items-center gap-2.5 pr-6">
+            <div className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-white/10 shadow-2xs flex items-center justify-center shrink-0">
+              {isSupport ? <Headphones className="w-4 h-4 text-slate-700 dark:text-slate-200" /> : <Scale className="w-4 h-4 text-slate-700 dark:text-slate-200" />}
+            </div>
+            <div className="min-w-0">
+              <DialogTitle className="text-base font-bold tracking-tight text-slate-900 dark:text-white truncate">
+                {isSupport ? 'Support & Company' : doc?.title}
+              </DialogTitle>
+              <DialogDescription className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {isSupport
+                  ? 'PreScripto · Engineered by Zevox'
+                  : `PreScripto · Updated ${doc?.lastUpdated}`}
+              </DialogDescription>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5 pt-3">
+          <div className="inline-flex w-full overflow-x-auto no-scrollbar items-center p-1 rounded-full bg-slate-200/70 dark:bg-white/10">
             {(
               [
-                { id: 'privacy', label: 'Privacy Policy', icon: ShieldCheck },
-                { id: 'terms', label: 'Terms & Conditions', icon: FileText },
-                { id: 'refunds', label: 'Cancellation & Refunds', icon: RotateCcw },
-                { id: 'support', label: 'Support & Company', icon: Headphones },
+                { id: 'privacy', label: 'Privacy', icon: ShieldCheck },
+                { id: 'terms', label: 'Terms', icon: FileText },
+                { id: 'refunds', label: 'Refunds', icon: RotateCcw },
+                { id: 'support', label: 'Support', icon: Headphones },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
@@ -298,123 +297,131 @@ export default function LegalModal({
                   type="button"
                   onClick={() => onChangeDoc(tab.id)}
                   className={cn(
-                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all',
+                    'flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition-all',
                     isActive
-                      ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm'
-                      : 'bg-white/80 dark:bg-slate-800/70 text-muted-foreground hover:text-foreground border border-border/60'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   )}
                 >
-                  <Icon className="w-3.5 h-3.5" />
-                  {tab.label}
+                  <Icon className="w-3 h-3 shrink-0" />
+                  <span>{tab.label}</span>
                 </button>
               );
             })}
           </div>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 text-xs sm:text-sm leading-relaxed">
+        <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-3 text-xs sm:text-[13px] leading-relaxed bg-white dark:bg-slate-900">
           {isSupport ? (
-            <div className="space-y-4">
-              <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 space-y-2">
-                <div className="flex items-center gap-2 text-primary font-black text-sm">
-                  <Building2 className="w-4 h-4" />
-                  <span>About the Product &amp; Company</span>
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-slate-800/50 p-3.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                    <Building2 className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" /> About Zevox
+                  </span>
+                  <ZevoxLogo size={16} />
                 </div>
-                <p className="text-muted-foreground text-xs sm:text-sm">
-                  <strong className="text-foreground">PreScripto</strong> is a clinical practice management, digital prescription, and outpatient billing platform engineered, operated, and supported by{' '}
-                  <strong className="text-foreground">Zevox</strong>.
+                <p className="text-slate-600 dark:text-slate-300 text-xs">
+                  <strong className="text-slate-900 dark:text-white">PreScripto</strong> is a clinical practice management, digital prescription, and outpatient billing platform engineered, operated, and supported by{' '}
+                  <strong className="text-slate-900 dark:text-white">Zevox</strong>.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="rounded-2xl border border-border bg-muted/30 p-4 space-y-2">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5 text-primary" /> Official Support Email
+                <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-slate-800/50 p-3.5 space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <Mail className="w-3 h-3" /> Support Email
                   </p>
-                  <p className="font-mono font-bold text-foreground text-xs sm:text-sm break-all">
+                  <p className="font-mono font-semibold text-slate-900 dark:text-white text-xs break-all">
                     contact.zevox@gmail.com
                   </p>
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
                     <Button
                       type="button"
                       size="sm"
-                      variant="outline"
+                      variant="ghost"
                       onClick={handleCopyEmail}
-                      className="h-8 rounded-lg text-[11px] font-bold gap-1.5"
+                      className="h-7 rounded-full text-[11px] font-semibold gap-1 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 shadow-2xs"
                     >
                       {copied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                      {copied ? 'Copied' : 'Copy Email'}
+                      {copied ? 'Copied' : 'Copy'}
                     </Button>
                     <a
                       href="mailto:contact.zevox@gmail.com?subject=PreScripto%20Support%20Request"
-                      className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-primary text-primary-foreground text-[11px] font-bold hover:opacity-90"
+                      className="inline-flex items-center gap-1 h-7 px-3 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white text-[11px] font-semibold hover:bg-slate-100 dark:hover:bg-slate-700"
                     >
-                      <ExternalLink className="w-3 h-3" /> Open Mail App
+                      <ExternalLink className="w-3 h-3" /> Mail
                     </a>
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-border bg-muted/30 p-4 space-y-2">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
-                    <Globe className="w-3.5 h-3.5 text-primary" /> Official Company Portal
+                <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-slate-800/50 p-3.5 space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <Globe className="w-3 h-3" /> Company Portal
                   </p>
                   <a
                     href="https://zevox.pages.dev/"
                     target="_blank"
                     rel="noreferrer"
-                    className="font-bold text-primary hover:underline text-xs sm:text-sm inline-flex items-center gap-1 break-all"
+                    className="font-semibold text-slate-900 dark:text-white hover:underline text-xs inline-flex items-center gap-1 break-all"
                   >
                     https://zevox.pages.dev/
                     <ExternalLink className="w-3 h-3 shrink-0" />
                   </a>
-                  <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 pt-1">
-                    <Clock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span>Mon–Sat · 9:00 AM – 7:00 PM IST (24–48h SLA)</span>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 pt-0.5">
+                    <Clock className="w-3 h-3 text-emerald-600 shrink-0" />
+                    <span>Mon–Sat · 9 AM – 7 PM IST</span>
                   </p>
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-border/70 bg-slate-50/70 dark:bg-slate-900/60 p-4 space-y-1.5 text-xs text-muted-foreground">
-                <p className="font-black text-foreground">When contacting Zevox Support, please include:</p>
-                <ul className="list-disc pl-4 space-y-1">
-                  <li>Your Clinic / Hospital Name &amp; Registered Owner Email</li>
-                  <li>Razorpay Payment ID (<code className="font-mono">pay_...</code>) for billing or refund queries</li>
-                  <li>Brief description or screenshot of any technical issue</li>
+              <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-slate-800/50 p-3.5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
+                <p className="font-bold text-slate-900 dark:text-white">When contacting Zevox Support, include:</p>
+                <ul className="list-disc pl-4 space-y-0.5">
+                  <li>Clinic / Hospital Name &amp; Registered Email</li>
+                  <li>Razorpay Payment ID (<code className="font-mono">pay_...</code>) for billing queries</li>
+                  <li>Brief description or screenshot of the issue</li>
                 </ul>
               </div>
             </div>
           ) : (
             doc && (
               <>
-                <p className="text-muted-foreground font-medium bg-muted/40 border border-border/50 rounded-2xl p-3.5">
+                <p className="text-slate-600 dark:text-slate-300 font-medium bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 rounded-2xl p-3">
                   {doc.subtitle}
                 </p>
 
-                {doc.sections.map((sec) => (
-                  <div key={sec.heading} className="space-y-2">
-                    <h4 className="font-black text-foreground text-sm">{sec.heading}</h4>
-                    {sec.body.map((para, idx) => (
-                      <p key={idx} className="text-muted-foreground">
-                        {para}
-                      </p>
-                    ))}
-                  </div>
-                ))}
+                <div className="divide-y divide-slate-200/70 dark:divide-white/10 rounded-2xl border border-slate-200/70 dark:border-white/10 bg-slate-50/40 dark:bg-slate-800/30">
+                  {doc.sections.map((sec) => (
+                    <div key={sec.heading} className="p-3.5 space-y-1.5">
+                      <h4 className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm">{sec.heading}</h4>
+                      {sec.body.map((para, idx) => (
+                        <p key={idx} className="text-slate-600 dark:text-slate-300">
+                          {para}
+                        </p>
+                      ))}
+                    </div>
+                  ))}
+                </div>
               </>
             )
           )}
         </div>
 
-        <div className="px-6 py-4 border-t border-border/60 bg-slate-50/80 dark:bg-slate-900/80 flex items-center justify-between gap-3 shrink-0">
-          <span className="text-[11px] text-muted-foreground font-medium">
-            Zevox Support: <strong className="text-foreground">contact.zevox@gmail.com</strong>
-          </span>
+        <div className="px-5 py-3 border-t border-slate-200/70 dark:border-white/10 bg-slate-50/70 dark:bg-slate-900/80 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <ZevoxLogo size={15} />
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate hidden sm:inline">
+              · contact.zevox@gmail.com
+            </span>
+          </div>
           <Button
             type="button"
+            variant="ghost"
             onClick={() => onOpenChange(false)}
-            className="rounded-xl font-bold text-xs px-5"
+            className="h-8 rounded-full font-semibold text-xs px-5 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-900 dark:text-white border border-slate-200 dark:border-white/15 shadow-2xs"
           >
-            Close
+            Done
           </Button>
         </div>
       </DialogContent>

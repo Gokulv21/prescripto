@@ -5,10 +5,13 @@ import { useAuth } from '@/lib/auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Stethoscope, Loader2 } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import LegalModal, { type LegalDocType } from '@/components/LegalModal';
+import ClinicVectorBackdrop from '@/components/ClinicVectorBackdrop';
+import { ZevoxLogo } from '@/components/ZevoxLogo';
+import logo from '@/assets/logo.png';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -47,167 +50,180 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4 animate-in fade-in duration-500">
-      <Card className="w-full max-w-md border-primary/20 shadow-2xl glassmorphism overflow-hidden">
-        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary/30 via-primary to-primary/30" />
-        <CardHeader className="text-center space-y-6 pt-10">
-          <div className="mx-auto w-20 h-20 rounded-2xl bg-gradient-to-br from-primary to-primary-foreground/20 flex items-center justify-center shadow-inner relative group">
-            <div className="absolute inset-0 rounded-2xl bg-primary blur-lg opacity-20 group-hover:opacity-40 transition-opacity" />
-            <Stethoscope className="w-10 h-10 text-primary-foreground relative z-10" />
-          </div>
-          <div>
-            <div className="flex items-center justify-center gap-2">
-              <CardTitle className="text-3xl font-heading font-black tracking-tight">Prescripto</CardTitle>
-              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">by Zevox</span>
+    <div className="relative min-h-[100dvh] flex flex-col items-center justify-center px-5 py-6 overflow-hidden bg-gradient-to-br from-sky-50 via-indigo-50/75 to-emerald-50/75 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950/90 animate-in fade-in duration-500">
+      <ClinicVectorBackdrop />
+
+      <div className="relative z-10 w-full max-w-[340px] sm:max-w-[360px] flex flex-col items-center">
+        <Card className="w-full rounded-[28px] border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.08)] overflow-hidden">
+          <CardHeader className="text-center space-y-2.5 pt-6 pb-4 px-6">
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-white shadow-[0_4px_14px_rgba(15,23,42,0.08)] border border-slate-200/70 flex items-center justify-center overflow-hidden">
+              <img src={logo} alt="PreScripto" className="w-8 h-8 object-contain" />
             </div>
-            <CardDescription className="text-sm font-semibold text-muted-foreground/80 mt-1">
-              Hospital Management System • A Product of Zevox
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent className="pb-10 px-8">
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="hidden" aria-hidden="true">
-              <Input
-                id="website"
-                type="text"
-                tabIndex={-1}
-                autoComplete="off"
-                value={website}
-                onChange={e => setWebsite(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="email">Username</Label>
-              <Input
-                id="email"
-                type="text"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                placeholder="Enter your username"
-                className="h-12 border-primary/10 focus-visible:ring-primary/30 transition-shadow"
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password">Password</Label>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (!email.trim()) {
-                      toast.error('Please enter your username/email first');
-                      return;
-                    }
-                    const loadingToast = toast.loading('Sending request to administrator...');
-                    try {
-                      // Find user to get clinic_id
-                      const { data: profile } = await supabase
-                        .from('profiles')
-                        .select('user_id, clinic_id, is_superadmin')
-                        .eq('email', email.trim())
-                        .maybeSingle();
+            <CardTitle className="text-2xl font-heading font-bold tracking-tight text-slate-900 dark:text-white">
+              Prescripto
+            </CardTitle>
+          </CardHeader>
 
-                      if (!profile) {
-                        toast.error('User not found');
-                        return;
-                      }
-
-                      // SECURITY: Block internal reset requests for Super Admins
-                      if (profile.is_superadmin) {
-                        toast.error('System administrators must use platform secure recovery.');
-                        return;
-                      }
-
-                      // Fetch roles to determine requester_role
-                      const { data: userRoles } = await supabase
-                        .from('user_roles')
-                        .select('role')
-                        .eq('user_id', profile.user_id);
-                      
-                      const rolesList = (userRoles || []).map(r => r.role);
-                      let requesterRole = 'staff';
-                      if (rolesList.includes('owner')) {
-                        requesterRole = 'owner';
-                      } else if (rolesList.includes('doctor')) {
-                        requesterRole = 'doctor';
-                      }
-
-                      const { error: reqError } = await supabase
-                        .from('password_reset_requests')
-                        .insert({
-                          user_id: profile.user_id,
-                          clinic_id: profile.clinic_id,
-                          email: email.trim(),
-                          requester_role: requesterRole,
-                          status: 'pending'
-                        });
-
-                      if (reqError) throw reqError;
-                      
-                      if (requesterRole === 'owner') {
-                        toast.success('Reset request sent to Super Administrator');
-                      } else {
-                        toast.success('Reset request sent to your clinic administrator');
-                      }
-                    } catch (err: any) {
-                      toast.error(err.message || 'Failed to send request');
-                    } finally {
-                      toast.dismiss(loadingToast);
-                    }
-                  }}
-                  className="text-xs font-bold text-primary hover:underline transition-all"
-                >
-                  Forgot Password?
-                </button>
+          <CardContent className="pb-6 px-6">
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="hidden" aria-hidden="true">
+                <Input
+                  id="website"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={website}
+                  onChange={e => setWebsite(e.target.value)}
+                />
               </div>
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="h-12 border-primary/10 focus-visible:ring-primary/30 transition-shadow"
-                required
-              />
-            </div>
-            <Button
-              type="submit"
-              className="w-full h-11 sm:h-12 text-base sm:text-lg font-semibold shadow-lg shadow-primary/20 transition-all active:scale-[0.98]"
-              disabled={loading}
-            >
-              {loading ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : null}
-              Sign In
-            </Button>
 
-            <Link to="/pricing" className="block pt-1">
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full min-h-[44px] h-11 sm:h-12 rounded-xl font-bold text-sm sm:text-base px-4 border-primary/25 text-primary hover:bg-primary/5"
-              >
-                Register Clinic
-              </Button>
-            </Link>
+              <div className="space-y-1.5">
+                <Label htmlFor="email" className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Username
+                </Label>
+                <Input
+                  id="email"
+                  type="text"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  placeholder="Enter username"
+                  className="h-10 rounded-xl border-slate-900/[0.08] dark:border-white/10 bg-white/75 dark:bg-slate-800/70 focus-visible:ring-slate-400/30 text-sm"
+                  required
+                />
+              </div>
 
-            <div className="text-center pt-2 space-y-2 border-t border-border/40">
-               <p className="text-xs text-muted-foreground font-medium">
-                 New clinic? Choose Basic, Growth, or Pro plan to get started.
-               </p>
-               <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] font-bold text-primary">
-                 <Link to="/pricing" className="hover:underline">Pricing</Link>
-                 <button type="button" onClick={() => openLegal('privacy')} className="hover:underline">Privacy</button>
-                 <button type="button" onClick={() => openLegal('terms')} className="hover:underline">Terms</button>
-                 <button type="button" onClick={() => openLegal('refunds')} className="hover:underline">Refunds</button>
-                 <button type="button" onClick={() => openLegal('support')} className="hover:underline">Support</button>
-               </div>
-               <p className="text-[10px] text-muted-foreground font-semibold">
-                 © 2026 Zevox Enterprise Systems. All rights reserved.
-               </p>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password" className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    Password
+                  </Label>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!email.trim()) {
+                        toast.error('Please enter your username/email first');
+                        return;
+                      }
+                      const loadingToast = toast.loading('Sending request to administrator...');
+                      try {
+                        const { data: profile } = await supabase
+                          .from('profiles')
+                          .select('user_id, clinic_id, is_superadmin')
+                          .eq('email', email.trim())
+                          .maybeSingle();
+
+                        if (!profile) {
+                          toast.error('User not found');
+                          return;
+                        }
+
+                        if (profile.is_superadmin) {
+                          toast.error('System administrators must use platform secure recovery.');
+                          return;
+                        }
+
+                        const { data: userRoles } = await supabase
+                          .from('user_roles')
+                          .select('role')
+                          .eq('user_id', profile.user_id);
+
+                        const rolesList = (userRoles || []).map(r => r.role);
+                        let requesterRole = 'staff';
+                        if (rolesList.includes('owner')) {
+                          requesterRole = 'owner';
+                        } else if (rolesList.includes('doctor')) {
+                          requesterRole = 'doctor';
+                        }
+
+                        const { error: reqError } = await supabase
+                          .from('password_reset_requests')
+                          .insert({
+                            user_id: profile.user_id,
+                            clinic_id: profile.clinic_id,
+                            email: email.trim(),
+                            requester_role: requesterRole,
+                            status: 'pending'
+                          });
+
+                        if (reqError) throw reqError;
+
+                        if (requesterRole === 'owner') {
+                          toast.success('Reset request sent to Super Administrator');
+                        } else {
+                          toast.success('Reset request sent to your clinic administrator');
+                        }
+                      } catch (err: any) {
+                        toast.error(err.message || 'Failed to send request');
+                      } finally {
+                        toast.dismiss(loadingToast);
+                      }
+                    }}
+                    className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
+                <Input
+                  id="password"
+                  type="password"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="h-10 rounded-xl border-slate-900/[0.08] dark:border-white/10 bg-white/75 dark:bg-slate-800/70 focus-visible:ring-slate-400/30 text-sm"
+                  required
+                />
+              </div>
+
+              <div className="pt-1">
+                <Button
+                  type="submit"
+                  variant="ghost"
+                  className="w-full h-10 rounded-full font-semibold text-sm bg-white/90 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 shadow-[0_4px_14px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl transition-all active:scale-[0.98]"
+                  disabled={loading}
+                >
+                  {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                  Sign In
+                </Button>
+              </div>
+
+              <div className="pt-2 flex flex-col items-center gap-1.5 text-center border-t border-slate-900/[0.06] dark:border-white/[0.08]">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  New clinic?{' '}
+                  <Link
+                    to="/pricing"
+                    className="font-semibold text-slate-800 dark:text-slate-200 hover:underline"
+                  >
+                    Register
+                  </Link>
+                </p>
+                <div className="flex items-center justify-center gap-3 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
+                  <button
+                    type="button"
+                    onClick={() => openLegal('privacy')}
+                    className="hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
+                  >
+                    Privacy
+                  </button>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    onClick={() => openLegal('terms')}
+                    className="hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
+                  >
+                    Terms
+                  </button>
+                </div>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+
+        {/* Below Box: Official Zevox Logo + Attribution */}
+        <div className="mt-4 flex items-center justify-center gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          <span>A product by</span>
+          <ZevoxLogo size={18} />
+        </div>
+      </div>
 
       <LegalModal
         open={legalOpen}

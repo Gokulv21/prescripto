@@ -217,6 +217,15 @@ export default function Appointments() {
     doctor: true,
     staff: false,
   });
+  const [approvalGroupsOpen, setApprovalGroupsOpen] = useState<{
+    pending: boolean;
+    approved: boolean;
+    rejected: boolean;
+  }>({
+    pending: true,
+    approved: false,
+    rejected: false,
+  });
 
   const publicBookingUrl = slug
     ? `${window.location.origin}/prescripto/${slug}/book`
@@ -1098,93 +1107,177 @@ export default function Appointments() {
           ) : (
             /* ── TAB 2: DOCTOR & STAFF 24/7 SHIFTS + APPROVALS ── */
             <div className="space-y-6">
-              {/* Pending Shift Change Approvals (Owner) */}
-              {isOwner && shiftRequests.length > 0 && (
-                <Card className="rounded-3xl border-amber-300/60 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/15">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm font-black flex items-center gap-2">
-                      <ShieldCheck className="w-4 h-4 text-amber-600" />
-                      Shift Change Approvals
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-2.5">
-                    {shiftRequests.map((req) => (
-                      <div
-                        key={req.id}
-                        className="p-3.5 rounded-[20px] border border-slate-900/[0.06] dark:border-white/12 bg-white/82 dark:bg-slate-900/65 backdrop-blur-xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                      >
-                        <div className="space-y-0.5 text-xs">
-                          <p className="font-black text-foreground">
-                            {req.requester_name}{' '}
-                            <span className="text-muted-foreground font-semibold">({req.requester_role})</span>
-                            <span
-                              className={cn(
-                                'ml-2 text-[10px] font-black uppercase',
-                                req.status === 'pending'
-                                  ? 'text-amber-600'
-                                  : req.status === 'approved'
-                                    ? 'text-emerald-600'
-                                    : 'text-rose-500'
-                              )}
-                            >
-                              · {req.status}
-                            </span>
-                          </p>
-                          <p className="text-muted-foreground">
-                            {(req.request_type === 'leave' || /^\[LEAVE\b/i.test(req.reason || '')) ? (
-                              <>
-                                <strong>Full-Day Leave</strong>
-                                {Array.isArray(req.target_dates) && req.target_dates.length > 0 && (
-                                  <span> ({req.target_dates.length} {req.target_dates.length === 1 ? 'day' : 'days'})</span>
-                                )}
-                              </>
-                            ) : (
-                              <>
-                                {DAY_NAMES[req.day_of_week]} →{' '}
-                                <strong>
-                                  {req.requested_is_24_hours
-                                    ? '24/7'
-                                    : `${formatSlotDisplay(req.requested_start_time)} – ${formatSlotDisplay(req.requested_end_time)}`}
-                                </strong>
-                              </>
-                            )}
-                            {req.reason ? ` · "${req.reason}"` : ''}
-                          </p>
-                        </div>
-                        {req.status === 'pending' && (
-                          <div className="flex items-center gap-2 shrink-0">
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={() => {
-                                setReviewTargetReq(req);
-                                setReviewRejectMode(false);
-                                setReviewRemarks('');
-                              }}
-                              className="h-8 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90"
-                            >
-                              Review &amp; Decide
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </CardContent>
-                </Card>
-              )}
+              {/* Organized Shift & Leave Approvals (Collapsible Dropdowns: Pending / Approved / Rejected) */}
+              {(() => {
+                const visibleRequests = isOwner
+                  ? shiftRequests
+                  : shiftRequests.filter((r) => r.user_id === user?.id);
+                if (visibleRequests.length === 0) return null;
 
-              {/* Doctor / Staff Change Shift Request Button (Non-Owner) */}
-              {!isOwner && (
-                <div className="flex justify-end">
-                  <Button
-                    type="button"
-                    onClick={() => setShiftReqOpen(true)}
-                    className="rounded-xl text-xs font-bold gap-1.5"
-                  >
-                    <Send className="w-3.5 h-3.5" /> Change Shift Request
-                  </Button>
-                </div>
-              )}
+                const groupedApprovals: Array<{
+                  key: 'pending' | 'approved' | 'rejected';
+                  label: string;
+                  dotClass: string;
+                  badgeClass: string;
+                  items: typeof visibleRequests;
+                }> = (
+                  [
+                    {
+                      key: 'pending' as const,
+                      label: isOwner ? 'Pending Approval' : 'My Pending Requests',
+                      dotClass: 'bg-amber-500',
+                      badgeClass: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+                      items: visibleRequests.filter((r) => r.status === 'pending'),
+                    },
+                    {
+                      key: 'approved' as const,
+                      label: isOwner ? 'Approved History' : 'Approved Requests',
+                      dotClass: 'bg-emerald-500',
+                      badgeClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+                      items: visibleRequests.filter((r) => r.status === 'approved'),
+                    },
+                    {
+                      key: 'rejected' as const,
+                      label: isOwner ? 'Rejected History' : 'Declined Requests',
+                      dotClass: 'bg-rose-500',
+                      badgeClass: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+                      items: visibleRequests.filter((r) => r.status === 'rejected'),
+                    },
+                  ]
+                ).filter((g) => g.items.length > 0);
+
+                return (
+                  <Card className="rounded-3xl border-slate-900/[0.06] dark:border-white/10 bg-white/65 dark:bg-slate-900/50 backdrop-blur-xl">
+                    <CardHeader className="pb-2.5">
+                      <CardTitle className="text-sm font-black flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2">
+                          <ShieldCheck className="w-4 h-4 text-amber-600" />
+                          {isOwner ? 'Shift & Leave Approvals' : 'My Shift & Leave Requests'}
+                        </span>
+                        <Badge variant="secondary" className="rounded-full text-[10px] font-black px-2 py-0">
+                          {visibleRequests.length}
+                        </Badge>
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                      {groupedApprovals.map((group) => {
+                        const isGroupOpen = approvalGroupsOpen[group.key];
+                        return (
+                          <div
+                            key={group.key}
+                            className="rounded-2xl border border-slate-900/[0.06] dark:border-white/[0.08] bg-white/60 dark:bg-slate-900/55 overflow-hidden"
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setApprovalGroupsOpen((prev) => ({
+                                  ...prev,
+                                  [group.key]: !prev[group.key],
+                                }))
+                              }
+                              className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.04] transition-colors text-left"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                {isGroupOpen ? (
+                                  <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
+                                ) : (
+                                  <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+                                )}
+                                <span className={cn('w-2 h-2 rounded-full shrink-0', group.dotClass)} />
+                                <span className="text-xs font-black text-foreground truncate">
+                                  {group.label}
+                                </span>
+                              </div>
+                              <Badge
+                                variant="secondary"
+                                className={cn('rounded-full text-[10px] font-black border-none px-2 py-0 shrink-0', group.badgeClass)}
+                              >
+                                {group.items.length}
+                              </Badge>
+                            </button>
+
+                            <AnimatePresence initial={false}>
+                              {isGroupOpen && (
+                                <motion.div
+                                  initial={{ height: 0, opacity: 0 }}
+                                  animate={{ height: 'auto', opacity: 1 }}
+                                  exit={{ height: 0, opacity: 0 }}
+                                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                                  className="overflow-hidden border-t border-slate-900/[0.05] dark:border-white/[0.06]"
+                                >
+                                  <div className="p-2.5 space-y-2">
+                                    {group.items.map((req) => (
+                                      <div
+                                        key={req.id}
+                                        className="p-3 rounded-[18px] border border-slate-900/[0.06] dark:border-white/10 bg-white/85 dark:bg-slate-900/75 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                                      >
+                                        <div className="space-y-0.5 text-xs min-w-0">
+                                          <p className="font-black text-foreground flex flex-wrap items-center gap-1.5">
+                                            <span>{req.requester_name}</span>
+                                            <span className="text-muted-foreground font-semibold">({req.requester_role})</span>
+                                            <span
+                                              className={cn(
+                                                'text-[10px] font-black uppercase',
+                                                req.status === 'pending'
+                                                  ? 'text-amber-600'
+                                                  : req.status === 'approved'
+                                                    ? 'text-emerald-600'
+                                                    : 'text-rose-500'
+                                              )}
+                                            >
+                                              · {req.status}
+                                            </span>
+                                          </p>
+                                          <p className="text-muted-foreground leading-snug">
+                                            {(req.request_type === 'leave' || /^\[LEAVE\b/i.test(req.reason || '')) ? (
+                                              <>
+                                                <strong>Full-Day Leave</strong>
+                                                {Array.isArray(req.target_dates) && req.target_dates.length > 0 && (
+                                                  <span> ({req.target_dates.length} {req.target_dates.length === 1 ? 'day' : 'days'})</span>
+                                                )}
+                                              </>
+                                            ) : (
+                                              <>
+                                                {DAY_NAMES[req.day_of_week]} →{' '}
+                                                <strong>
+                                                  {req.requested_is_24_hours
+                                                    ? '24/7'
+                                                    : `${formatSlotDisplay(req.requested_start_time)} – ${formatSlotDisplay(req.requested_end_time)}`}
+                                                </strong>
+                                              </>
+                                            )}
+                                            {req.reason ? ` · "${req.reason}"` : ''}
+                                          </p>
+                                        </div>
+                                        {isOwner && req.status === 'pending' && (
+                                          <div className="flex items-center gap-2 shrink-0">
+                                            <Button
+                                              type="button"
+                                              size="sm"
+                                              onClick={() => {
+                                                setReviewTargetReq(req);
+                                                setReviewRejectMode(false);
+                                                setReviewRemarks('');
+                                              }}
+                                              className="h-8 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90"
+                                            >
+                                              Review &amp; Decide
+                                            </Button>
+                                          </div>
+                                        )}
+                                      </div>
+                                    ))}
+                                  </div>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </div>
+                        );
+                      })}
+                    </CardContent>
+                  </Card>
+                );
+              })()}
 
               {/* Team Schedule Viewer / Owner Editor */}
               <Card className="rounded-[24px]">

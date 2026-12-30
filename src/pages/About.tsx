@@ -7,6 +7,7 @@ import {
   LayoutGrid, Smartphone, Volume2, ShieldCheck, Mail, Palette, FileSignature, BrainCircuit, PlayCircle, BookOpen, Pill, Receipt, Tv, ArrowRight
 } from 'lucide-react';
 import ReleaseVideoModal from '@/components/ReleaseVideoModal';
+import { ZevoxLogo } from '@/components/ZevoxLogo';
 import pikoLogo from '@/assets/piko-logo.png';
 import { Button } from '@/components/ui/button';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
@@ -379,7 +380,7 @@ export default function About() {
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-48 bg-blue-500/10 blur-[80px] -z-10 rounded-full" />
 
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[10px] font-black uppercase tracking-widest border border-blue-100 dark:border-blue-800">
-            <Sparkles className="w-3.5 h-3.5 text-blue-500" /> A Product of Zevox
+            <ZevoxLogo size={14} showText={false} /> A Product of Zevox
           </div>
 
           <div className="space-y-2">
@@ -610,7 +611,10 @@ export default function About() {
           transition={{ delay: 0.5 }}
           className="text-center py-6 space-y-2 border-t border-border/50"
         >
-          <p className="text-[11px] font-black text-muted-foreground uppercase tracking-[0.2em]">PreScripto by Zevox · Enterprise Clinical Systems</p>
+          <div className="flex items-center justify-center gap-2">
+            <ZevoxLogo size={16} />
+            <p className="text-[11px] font-black text-muted-foreground uppercase tracking-[0.2em]">· Enterprise Clinical Systems</p>
+          </div>
           <p className="text-[10px] text-muted-foreground/80 font-medium">Built with precision for healthcare practitioners</p>
           <div className="pt-2 flex items-center justify-center">
             <a
