@@ -19,7 +19,10 @@ import {
   Archive,
   ArchiveRestore,
   MoreVertical,
-  Pencil
+  Pencil,
+  Copy,
+  Check,
+  RotateCcw
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -151,9 +154,10 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
   const [photoMenuOpen, setPhotoMenuOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const photoMenuRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -326,6 +330,9 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
     let imageMimeType: string | undefined;
 
     setInputValue('');
+    if (inputRef.current) {
+      inputRef.current.style.height = 'auto';
+    }
     setPendingImage(null);
     setIsTyping(true);
 
@@ -568,17 +575,15 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            layout
             initial={{ opacity: 0, scale: 0.94, y: 24 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 24 }}
             transition={{
-              layout: { duration: 0.26, ease: [0.22, 1, 0.36, 1] },
               opacity: { duration: 0.18 },
               scale: { duration: 0.22, ease: [0.22, 1, 0.36, 1] },
               y: { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
             }}
-            style={{ willChange: 'transform, opacity, width, height' }}
+            style={{ willChange: 'transform, opacity' }}
             className={
               isFullScreen
                 ? "fixed inset-0 md:inset-6 z-[70] md:max-w-6xl md:mx-auto flex flex-col rounded-none md:rounded-3xl bg-white/55 dark:bg-slate-950/60 backdrop-blur-2xl backdrop-saturate-200 border-0 md:border border-white/75 dark:border-white/15 shadow-2xl ring-1 ring-white/40 dark:ring-white/10 overflow-hidden font-sans"
@@ -992,23 +997,63 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
 
               <div className="flex-1 flex flex-col min-w-0 min-h-0">
 
-            {/* Message Feed */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
-              {messages.map((msg) => (
+            {/* Message Feed (explicitly selectable & copyable on Mobile, Tablet & PC) */}
+            <div
+              className="flex-1 overflow-y-auto p-4 space-y-4 text-xs select-text"
+              style={{ userSelect: 'text', WebkitUserSelect: 'text', WebkitTouchCallout: 'default' }}
+            >
+              {messages.map((msg, msgIdx) => {
+                const isErrorMsg = msg.id?.startsWith('err-') || msg.text?.includes('could not respond right now');
+                const previousUserMsg = isErrorMsg
+                  ? [...messages.slice(0, msgIdx)].reverse().find((m) => m.sender === 'user' && m.text)
+                  : undefined;
+
+                const handleCopyMsg = async () => {
+                  const textToCopy = msg.text || '';
+                  if (!textToCopy) return;
+                  try {
+                    if (navigator.clipboard?.writeText) {
+                      await navigator.clipboard.writeText(textToCopy);
+                    } else {
+                      throw new Error('fallback');
+                    }
+                  } catch {
+                    try {
+                      const ta = document.createElement('textarea');
+                      ta.value = textToCopy;
+                      ta.setAttribute('readonly', '');
+                      ta.style.position = 'fixed';
+                      ta.style.left = '-9999px';
+                      document.body.appendChild(ta);
+                      ta.select();
+                      ta.setSelectionRange(0, textToCopy.length);
+                      document.execCommand('copy');
+                      document.body.removeChild(ta);
+                    } catch {}
+                  }
+                  setCopiedMsgId(msg.id);
+                  toast.success('Copied to clipboard');
+                  window.setTimeout(() => {
+                    setCopiedMsgId((prev) => (prev === msg.id ? null : prev));
+                  }, 1800);
+                };
+
+                return (
                 <div
                   key={msg.id}
                   id={`piko-msg-${msg.id}`}
                   className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}
                 >
                   <div
-                    className={`${msg.sender === 'user' ? 'max-w-[85%]' : 'max-w-[94%]'} p-3.5 rounded-2xl leading-relaxed break-words ${
+                    style={{ userSelect: 'text', WebkitUserSelect: 'text', WebkitTouchCallout: 'default' }}
+                    className={`${msg.sender === 'user' ? 'max-w-[85%]' : 'max-w-[94%]'} p-3.5 rounded-2xl leading-relaxed break-words select-text cursor-text ${
                       msg.sender === 'user'
                         ? 'bg-slate-900/90 dark:bg-white/90 text-white dark:text-slate-900 rounded-br-xs shadow-sm font-medium whitespace-pre-wrap backdrop-blur-md'
                         : 'bg-white/55 dark:bg-slate-800/55 text-slate-800 dark:text-slate-200 rounded-bl-xs border border-white/70 dark:border-white/10 backdrop-blur-xl shadow-xs'
                     }`}
                   >
                     {msg.sender === 'user' ? (
-                      <div className="space-y-2">
+                      <div className="space-y-2 select-text" style={{ userSelect: 'text', WebkitUserSelect: 'text' }}>
                         {msg.imageUrl && (
                           <a href={msg.imageUrl} target="_blank" rel="noopener noreferrer" className="block">
                             <img
@@ -1018,7 +1063,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                             />
                           </a>
                         )}
-                        {msg.text && <span>{msg.text}</span>}
+                        {msg.text && <span className="select-text">{msg.text}</span>}
                       </div>
                     ) : (
                       <RichMarkdownContent content={msg.text} slug={slug} />
@@ -1066,11 +1111,46 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                     </button>
                   )}
 
-                  <span className="text-[9px] text-slate-400 mt-1 px-1">
-                    {msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
+                  <div className="flex items-center gap-2 mt-1 px-1">
+                    <span className="text-[9px] text-slate-400">
+                      {msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                    {msg.text && (
+                      <button
+                        type="button"
+                        onClick={handleCopyMsg}
+                        aria-label="Copy message"
+                        title="Copy message"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors"
+                      >
+                        {copiedMsgId === msg.id ? (
+                          <>
+                            <Check className="w-3 h-3 text-emerald-600" />
+                            <span className="text-emerald-600">Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                    {previousUserMsg && (
+                      <button
+                        type="button"
+                        disabled={isTyping}
+                        onClick={() => handleSendMessage(previousUserMsg.text)}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 transition-colors disabled:opacity-40"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Retry</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
-              ))}
+                );
+              })}
 
               {/* Typing Loader */}
               {isTyping && (
@@ -1191,13 +1271,24 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                   )}
                 </AnimatePresence>
               </div>
-              <input
+              <textarea
                 ref={inputRef}
-                type="text"
+                rows={1}
                 value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
+                onChange={(e) => {
+                  setInputValue(e.target.value);
+                  e.target.style.height = 'auto';
+                  e.target.style.height = `${Math.min(112, e.target.scrollHeight)}px`;
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendMessage();
+                  }
+                }}
                 placeholder="Ask anything..."
-                className="flex-1 bg-white/75 dark:bg-slate-900/70 backdrop-blur-xl border border-slate-200/80 dark:border-white/15 rounded-full px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-400/40"
+                style={{ userSelect: 'text', WebkitUserSelect: 'text' }}
+                className="flex-1 min-h-[40px] max-h-28 resize-none overflow-y-auto bg-white/75 dark:bg-slate-900/70 backdrop-blur-xl border border-slate-200/80 dark:border-white/15 rounded-2xl px-4 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-400/40 select-text"
               />
               <Tooltip>
                 <TooltipTrigger asChild>

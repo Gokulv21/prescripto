@@ -156,7 +156,7 @@ export default function QueuePanel({
           tabs={QUEUE_TABS}
           value={statusFilter}
           onChange={setStatusFilter}
-          className="flex-1 overflow-y-auto p-2.5 bg-slate-900/[0.025] dark:bg-black/10 select-none sm:select-auto"
+          className="flex-1 overflow-y-auto overscroll-y-contain p-2.5 bg-slate-900/[0.025] dark:bg-black/10 select-none sm:select-auto"
           innerClassName="space-y-2"
         >
         {(() => {

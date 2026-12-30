@@ -30,6 +30,7 @@ import { Calendar as CalendarPicker } from '@/components/ui/calendar';
 import PageBanner from '@/components/PageBanner';
 import analyticsImg from '@/assets/Analytics.png';
 import { ChartContainer, CustomTooltip, MetricCard } from '@/components/AnalyticsComponents';
+import DiagnosisVennCard, { DiagnosisPatientRecord } from '@/components/DiagnosisVennCard';
 import ClinicAuditReportCard from '@/components/ClinicAuditReportCard';
 import ProUpgradeGate from '@/components/ProUpgradeGate';
 import { isProFeatureUnlocked } from '@/lib/subscriptionService';
@@ -192,6 +193,7 @@ export default function Analytics() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [selectedDiagnoses, setSelectedDiagnoses] = useState<string[]>([]);
   const [allDiagnosesSnapshot, setAllDiagnosesSnapshot] = useState<{ name: string, value: number }[]>([]);
+  const [diagnosisVennRecords, setDiagnosisVennRecords] = useState<DiagnosisPatientRecord[]>([]);
 
   // Dynamic page title
   useEffect(() => {
@@ -320,8 +322,21 @@ export default function Analytics() {
       completion: completionRate > 80 ? 'Optimal' : 'Attention needed'
     });
 
-    // Diagnosis distribution (top 6)
-    const { data: rxData } = await supabase.from('prescriptions').select('diagnosis').eq('clinic_id', clinic?.id).not('diagnosis', 'is', null).not('diagnosis', 'eq', '').limit(1000);
+    // Diagnosis distribution (top 6) + per-patient records for Venn overlap diagram
+    const { data: rxData } = await supabase
+      .from('prescriptions')
+      .select('id, patient_id, diagnosis')
+      .eq('clinic_id', clinic?.id)
+      .not('diagnosis', 'is', null)
+      .not('diagnosis', 'eq', '')
+      .limit(1000);
+    setDiagnosisVennRecords(
+      (rxData || []).map((r: any, idx: number) => ({
+        patientId: r.patient_id,
+        fallbackId: r.id || idx,
+        diagnosis: r.diagnosis,
+      }))
+    );
     const counts: Record<string, number> = {};
     rxData?.forEach(r => {
       if (r.diagnosis) {
@@ -1779,6 +1794,11 @@ export default function Analytics() {
               <RechartsTooltip content={<CustomTooltip />} />
             </PieChart>
           </ChartContainer>
+        </div>
+
+        {/* Row 1.5: Interactive Diagnosis Venn Diagram (Multi-diagnosis Patient Overlap) */}
+        <div className="w-full">
+          <DiagnosisVennCard records={diagnosisVennRecords} />
         </div>
 
         {/* Row 2: Patient Demographics (Age-based categorization - Standalone) */}

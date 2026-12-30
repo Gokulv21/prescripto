@@ -191,6 +191,21 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
     return () => window.removeEventListener('popstate', handlePopState);
   }, [dashboardPath, navigate]);
 
+  // Global shortcut: Ctrl+B (or Cmd+B) from anywhere jumps straight to Billing Ledger -> Billing Desk
+  const navigateTabRef = useRef(navigateTab);
+  navigateTabRef.current = navigateTab;
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        e.stopPropagation();
+        navigateTabRef.current('/billing?tab=desk');
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onGlobalKeyDown, { capture: true });
+  }, []);
+
   const handleMobileNav = (path: string) => {
     navigateTab(path);
   };
@@ -503,13 +518,18 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
         {/* Page Content Scroll Container - Globally Uniform & Mobile-Optimized */}
         <div
           ref={scrollRef}
-          className="flex-1 overflow-y-auto overflow-x-hidden relative overscroll-y-contain"
+          className={cn(
+            "flex-1 relative",
+            isConsultationRoute
+              ? "overflow-hidden flex flex-col min-h-0"
+              : "overflow-y-auto overflow-x-hidden overscroll-y-contain"
+          )}
         >
         <div
           className={cn(
             "w-full",
             isConsultationRoute
-              ? "px-2 sm:px-3 md:pl-0 md:pr-5 py-2 sm:py-3 pb-28 md:pb-4"
+              ? "flex-1 min-h-0 flex flex-col overflow-hidden px-2 sm:px-3 md:pl-0 md:pr-5 pt-2 sm:pt-3 pb-1 md:pb-2"
               : "max-w-7xl mx-auto px-3.5 sm:px-6 md:px-8 py-4 sm:py-6 pb-36 md:pb-16"
           )}
         >
@@ -548,7 +568,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
               </div>
             </div>
           )}
-          <RubberBandContainer scrollContainerRef={scrollRef} enablePullToRefresh={enablePullToRefresh}>
+          {isConsultationRoute ? (
             <ErrorBoundary key={location.pathname} inline>
               <motion.div
                 key={location.pathname}
@@ -562,11 +582,32 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                 animate={{ opacity: 1, x: 0, y: 0 }}
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                 style={{ willChange: 'transform, opacity' }}
+                className="flex-1 min-h-0 h-full flex flex-col overflow-hidden"
               >
                 {children}
               </motion.div>
             </ErrorBoundary>
-          </RubberBandContainer>
+          ) : (
+            <RubberBandContainer scrollContainerRef={scrollRef} enablePullToRefresh={enablePullToRefresh}>
+              <ErrorBoundary key={location.pathname} inline>
+                <motion.div
+                  key={location.pathname}
+                  initial={
+                    navDirectionRef.current === 'back' || (hasMountedRef.current && navigationType === 'POP')
+                      ? { opacity: 0.25, x: -40 }
+                      : navDirectionRef.current === 'forward'
+                        ? { opacity: 0.25, x: 40 }
+                        : { opacity: 0, y: 10 }
+                  }
+                  animate={{ opacity: 1, x: 0, y: 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  style={{ willChange: 'transform, opacity' }}
+                >
+                  {children}
+                </motion.div>
+              </ErrorBoundary>
+            </RubberBandContainer>
+          )}
         </div>
         </div>
       </main>

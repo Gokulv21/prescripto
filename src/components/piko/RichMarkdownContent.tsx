@@ -119,7 +119,10 @@ export const RichMarkdownContent: React.FC<RichMarkdownContentProps> = ({ conten
   };
 
   return (
-    <div className="space-y-2 leading-relaxed">
+    <div
+      className="space-y-2 leading-relaxed select-text cursor-text"
+      style={{ userSelect: 'text', WebkitUserSelect: 'text', WebkitTouchCallout: 'default' }}
+    >
       {blocks.map((block, bIdx) => {
         if (block.type === 'table' && block.rows && block.rows.length > 0) {
           const [headerRow, ...dataRows] = block.rows;

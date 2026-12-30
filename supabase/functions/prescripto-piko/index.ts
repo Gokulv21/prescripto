@@ -27,6 +27,10 @@ function getCorsHeaders(req: Request) {
   }
 }
 
+const MODEL_CACHE_TTL_MS = 30 * 60 * 1000
+let cachedDiscoveredModels: string[] | null = null
+let cachedModelsFetchedAt = 0
+
 serve(async (req) => {
   const origin = req.headers.get('origin')
   const corsHeaders = getCorsHeaders(req)
@@ -148,51 +152,60 @@ serve(async (req) => {
     // 5. Call Google Gemini AI with server-side secret API key (zero client leakage)
     const modelErrors: string[] = []
     if (geminiApiKey) {
-      // Dynamic model discovery with Google's recommended gemini-3.0-flash default
+      // Cached model discovery prioritizing fast, reliable Gemini Flash models
       let modelsToTry = [
-        'gemini-3.0-flash',
         'gemini-2.5-flash-lite',
+        'gemini-2.5-flash',
         'gemini-flash-latest',
+        'gemini-2.0-flash',
         'gemini-flash-lite-latest',
-        'gemini-3.5-flash-lite',
-        'gemini-3.0-pro'
+        'gemini-3.0-flash',
       ]
 
-      try {
-        const listController = new AbortController()
-        const listTimer = setTimeout(() => listController.abort(), 2000)
-        const listRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(geminiApiKey)}&pageSize=50`,
-          { signal: listController.signal }
-        )
-        clearTimeout(listTimer)
-        if (listRes.ok) {
-          const listJson = await listRes.json()
-          const discovered = (listJson?.models || [])
-            .filter((m: any) =>
-              Array.isArray(m?.supportedGenerationMethods) &&
-              m.supportedGenerationMethods.includes('generateContent') &&
-              typeof m?.name === 'string' &&
-              m.name.includes('gemini-') &&
-              !/(embedding|imagen|veo|tts|audio|live|robotics|computer-use|image-generation|aqa)/i.test(m.name)
-            )
-            .map((m: any) => String(m.name).replace(/^models\//, ''))
+      const now = Date.now()
+      if (cachedDiscoveredModels && now - cachedModelsFetchedAt < MODEL_CACHE_TTL_MS) {
+        modelsToTry = cachedDiscoveredModels
+      } else {
+        try {
+          const listController = new AbortController()
+          const listTimer = setTimeout(() => listController.abort(), 1400)
+          const listRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(geminiApiKey)}&pageSize=50`,
+            { signal: listController.signal }
+          )
+          clearTimeout(listTimer)
+          if (listRes.ok) {
+            const listJson = await listRes.json()
+            const discovered = (listJson?.models || [])
+              .filter((m: any) =>
+                Array.isArray(m?.supportedGenerationMethods) &&
+                m.supportedGenerationMethods.includes('generateContent') &&
+                typeof m?.name === 'string' &&
+                m.name.includes('gemini-') &&
+                !/(embedding|imagen|veo|tts|audio|live|robotics|computer-use|image-generation|aqa)/i.test(m.name)
+              )
+              .map((m: any) => String(m.name).replace(/^models\//, ''))
 
-          if (discovered.length > 0) {
-            discovered.sort((a: string, b: string) => {
-              const score = (id: string) =>
-                (id.includes('3.0') ? 25 : 0) +
-                (id.includes('flash') ? 15 : 0) +
-                (id.includes('lite') ? 8 : 0) +
-                (id.includes('latest') ? 5 : 0) -
-                (id.includes('pro') ? 2 : 0)
-              return score(b) - score(a)
-            })
-            modelsToTry = [...new Set([...discovered, ...modelsToTry])]
+            if (discovered.length > 0) {
+              discovered.sort((a: string, b: string) => {
+                const score = (id: string) =>
+                  (id.includes('2.5-flash') ? 30 : 0) +
+                  (id.includes('2.0-flash') ? 24 : 0) +
+                  (id.includes('flash') ? 15 : 0) +
+                  (id.includes('lite') ? 6 : 0) +
+                  (id.includes('latest') ? 5 : 0) -
+                  (id.includes('pro') ? 10 : 0) -
+                  (id.includes('preview') || id.includes('exp') ? 8 : 0)
+                return score(b) - score(a)
+              })
+              modelsToTry = [...new Set([...discovered, ...modelsToTry])]
+              cachedDiscoveredModels = modelsToTry
+              cachedModelsFetchedAt = now
+            }
           }
+        } catch {
+          // Fallback to static fast presets if listModels times out
         }
-      } catch {
-        // Fallback to static presets if listModels times out
       }
 
       const systemInstruction = `You are Google Gemini acting as "ぴこ AI" (Piko AI), a helpful clinical, medical, and clinic-operations AI assistant engineered by Zevox for PreScripto.
@@ -260,7 +273,11 @@ ${typeof clinicContext === 'string' && clinicContext ? `\n${clinicContext.slice(
       const callModel = async (model: string): Promise<{ text?: string; authFatal?: boolean }> => {
         const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiApiKey)}`
         const controller = new AbortController()
-        const timer = setTimeout(() => controller.abort(), hasImage ? 12000 : 4500)
+        const timer = setTimeout(() => controller.abort(), hasImage ? 20000 : 12000)
+        const genConfig: Record<string, any> = { temperature: 0.4, maxOutputTokens: 2048 }
+        if (model.includes('2.5-flash') && !model.includes('lite')) {
+          genConfig.thinkingConfig = { thinkingBudget: 0 }
+        }
         try {
           let geminiRes = await fetch(geminiUrl, {
             method: 'POST',
@@ -269,12 +286,12 @@ ${typeof clinicContext === 'string' && clinicContext ? `\n${clinicContext.slice(
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: systemInstruction }] },
               contents: turns,
-              generationConfig: { temperature: 0.4, maxOutputTokens: 2048 }
+              generationConfig: genConfig,
             })
           })
           clearTimeout(timer)
 
-          // Fallback without systemInstruction if model rejects it with HTTP 400
+          // Fallback without systemInstruction / thinkingConfig if model rejects them with HTTP 400
           if (!geminiRes.ok && geminiRes.status === 400) {
             const fallbackTurns = turns.map((t, idx) =>
               idx === 0
@@ -282,7 +299,7 @@ ${typeof clinicContext === 'string' && clinicContext ? `\n${clinicContext.slice(
                 : t
             )
             const fbController = new AbortController()
-            const fbTimer = setTimeout(() => fbController.abort(), 4000)
+            const fbTimer = setTimeout(() => fbController.abort(), 9000)
             try {
               geminiRes = await fetch(geminiUrl, {
                 method: 'POST',

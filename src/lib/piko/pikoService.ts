@@ -724,8 +724,8 @@ ${clinicContextText}`;
       }
     });
 
-    // Hard timeout (18s when images/handwritten Rx are attached, 8s for text)
-    const timeoutMs = (context.imageBase64 || extraImages.length > 0) ? 18000 : 8000;
+    // Generous timeout (32s when images/handwritten Rx are attached, 22s for text/analytics)
+    const timeoutMs = (context.imageBase64 || extraImages.length > 0) ? 32000 : 22000;
     const timeoutPromise = new Promise<{ data: any; error: any }>((resolve) =>
       setTimeout(() => resolve({ data: null, error: new Error(`AI service response timeout (exceeded ${timeoutMs / 1000}s)`) }), timeoutMs)
     );

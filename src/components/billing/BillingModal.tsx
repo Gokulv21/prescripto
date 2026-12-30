@@ -243,6 +243,16 @@ export default function BillingModal({
     setCustomPrice('');
 
     const initDraft = async () => {
+      // Walk-In Bill: start clean without pre-filling Consultation Fee (staff can add any item or tap Consult Fee)
+      const isWalkInBill = !visit?.id && !patient?.id;
+      if (isWalkInBill) {
+        if (cancelled) return;
+        setIsFollowup(false);
+        setItems([]);
+        draftLoadedRef.current = true;
+        return;
+      }
+
       const effectiveDocId = doctorId || visit?.assigned_doctor_id || null;
       const { amount, isFollowup: followup } = await resolveConsultationFeeForVisit({
         clinicId: clinic.id,
@@ -613,6 +623,42 @@ export default function BillingModal({
     }
   };
 
+  // Keyboard shortcuts inside Billing Dialog: F11 = Save Only, F12 = Save & Print (or Reprint receipt)
+  const billingShortcutRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  billingShortcutRef.current = (e: KeyboardEvent) => {
+    if (!open) return;
+    if (e.key === 'F11' && !activeReceipt && !isEditingExisting) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!saving && items.length > 0) {
+        void handleSaveAndPrint(false);
+      } else if (items.length === 0) {
+        toast.error('Add at least one bill item');
+      }
+      return;
+    }
+    if (e.key === 'F12') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!activeReceipt && !isEditingExisting) {
+        if (!saving && items.length > 0) {
+          void handleSaveAndPrint(true);
+        } else if (items.length === 0) {
+          toast.error('Add at least one bill item');
+        }
+      } else if (activeReceipt && !isEditingExisting) {
+        printPrescription('#billing-receipt-print .print-container');
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => billingShortcutRef.current(e);
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
+  }, [open]);
+
   const patientDisplayName = activeReceipt?.patients
     ? `${activeReceipt.patients.title ? activeReceipt.patients.title + ' ' : ''}${activeReceipt.patients.name}`
     : patient
@@ -692,6 +738,7 @@ export default function BillingModal({
                   size="sm"
                 >
                   <Printer className="w-4 h-4" /> Print Receipt ({settings.receipt_format === 'thermal' ? '80mm' : 'A4'})
+                  <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono">F12</kbd>
                 </Button>
               </div>
             </div>
@@ -1272,9 +1319,10 @@ export default function BillingModal({
                       variant="outline"
                       disabled={saving || items.length === 0}
                       onClick={() => handleSaveAndPrint(false)}
-                      className="rounded-xl font-bold text-xs h-10"
+                      className="rounded-xl font-bold text-xs h-10 gap-1.5"
                     >
-                      Save Only
+                      <span>Save Only</span>
+                      <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-muted-foreground text-[10px] font-mono border border-border">F11</kbd>
                     </Button>
                     <Button
                       ref={submitBtnRef}
@@ -1284,7 +1332,8 @@ export default function BillingModal({
                       className="rounded-xl font-bold text-xs h-10 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
                     >
                       {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
-                      Save &amp; Print
+                      <span>Save &amp; Print</span>
+                      <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono">F12</kbd>
                     </Button>
                   </div>
                 )}

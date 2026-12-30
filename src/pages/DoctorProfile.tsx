@@ -31,6 +31,7 @@ import {
     PieChart as RePieChart, Pie, Cell, LineChart, Line, AreaChart, Area, Legend
 } from 'recharts';
 import { CustomTooltip } from '@/components/AnalyticsComponents';
+import DiagnosisVennCard, { DiagnosisPatientRecord } from '@/components/DiagnosisVennCard';
 import SignaturePad from '@/components/SignaturePad';
 import { useTheme, ACCENT_OPTIONS, AccentColor, hexToRgb, rgbToHex } from '@/components/ThemeProvider';
 import {
@@ -211,6 +212,7 @@ export default function DoctorProfile() {
         demographics: [] as any[],
         peakHours: [] as { hour: string; count: number }[],
         topConditions: [] as { name: string; count: number }[],
+        diagnosisRecords: [] as DiagnosisPatientRecord[],
         recentActivity: [] as any[]
     });
 
@@ -567,7 +569,7 @@ export default function DoctorProfile() {
                     .order('name'),
                 supabase
                     .from('prescriptions')
-                    .select('created_at, diagnosis')
+                    .select('id, patient_id, created_at, diagnosis')
                     .eq('clinic_id', clinic.id)
                     .eq('doctor_id', user.id)
                     .order('created_at', { ascending: false })
@@ -616,6 +618,11 @@ export default function DoctorProfile() {
                 demographics: demoData,
                 peakHours: peakHoursData,
                 topConditions: topConditionsData,
+                diagnosisRecords: (myInsightsRx || []).map((rx: any, idx: number) => ({
+                    patientId: rx.patient_id,
+                    fallbackId: rx.id || idx,
+                    diagnosis: rx.diagnosis,
+                })),
                 recentActivity: recentActivityList
             });
 
@@ -1645,6 +1652,12 @@ export default function DoctorProfile() {
                             </div>
                         </Card>
                     </div>
+
+                    <DiagnosisVennCard
+                        records={stats.diagnosisRecords}
+                        title="Diagnosis Overlap (Your Patients)"
+                        description="Filter up to 3 diagnoses to see unique patients and overlapping conditions"
+                    />
                 </TabsContent>
 
                 <TabsContent value="analytics" className="space-y-8 focus-visible:outline-none">
@@ -1835,6 +1848,12 @@ export default function DoctorProfile() {
                             )}
                         </Card>
                     </div>
+
+                    <DiagnosisVennCard
+                        records={stats.diagnosisRecords}
+                        title="Diagnosis Overlap (Your Patients)"
+                        description="Filter up to 3 diagnoses to see unique patients and overlapping conditions"
+                    />
                 </TabsContent>
 
 

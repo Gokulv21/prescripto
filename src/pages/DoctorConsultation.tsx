@@ -433,7 +433,7 @@ Wishing you a quick recovery!
   };
 
   return (
-    <div className="relative flex flex-col md:flex-row h-[calc(100vh-64px)] md:h-[calc(100vh-84px)] overflow-hidden bg-transparent">
+    <div className="relative flex-1 min-h-0 h-full flex flex-col md:flex-row overflow-hidden bg-transparent">
       
       {/* ── Left Dock: Top-right rounded, full bottom height, internal token scroll with hidden scrollbar ── */}
       <AnimatePresence mode={isMobileView ? "sync" : "popLayout"} initial={false}>
@@ -446,7 +446,7 @@ Wishing you a quick recovery!
               exit={{ x: -24, opacity: 0, transition: { duration: 0.15, ease: [0.22, 1, 0.36, 1] } }}
               transition={{ type: "spring", stiffness: 420, damping: 34 }}
               style={{ willChange: 'transform, opacity' }}
-              className="hidden md:flex relative h-[calc(100vh-116px)] w-[76px] mt-3 mb-2 ml-0 mr-1 flex-col items-start pt-3.5 pb-3.5 shrink-0 z-30"
+              className="hidden md:flex relative h-[calc(100%-12px)] w-[76px] my-1.5 ml-0 mr-1 flex-col items-start pt-3.5 pb-3.5 shrink-0 z-30"
             >
               {/* Molded Frosted Glass Rail Surface (56px wide, top-right & bottom-right rounded, aligned to Sign Out) */}
               <div
@@ -461,7 +461,7 @@ Wishing you a quick recovery!
                   {queue.length} {queue.length === 1 ? 'Pt' : 'Pts'}
                 </span>
               </div>
-              <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto overflow-x-hidden no-scrollbar py-3 w-full">
+              <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar py-3 w-full">
                 {queue.map((v, idx) => {
                   const isActive = selectedVisit.id === v.id;
                   return (
@@ -568,7 +568,7 @@ Wishing you a quick recovery!
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             style={isMobileView ? { willChange: 'transform, opacity' } : undefined}
             className={cn(
-              "overflow-auto bg-muted/10 h-full",
+              "overflow-y-auto overflow-x-hidden overscroll-y-contain bg-muted/10 h-full pb-28 md:pb-6",
               isMobileView ? "absolute inset-0 w-full z-20" : "flex-1 min-w-0"
             )}
           >

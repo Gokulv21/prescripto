@@ -3,6 +3,9 @@
 -- RETURNING-PATIENT APPOINTMENT PASS LOOKUP & SAFE PUBLIC CANCELLATION
 -- ==============================================================================
 
+ALTER TABLE public.clinics
+  ADD COLUMN IF NOT EXISTS photo_url TEXT;
+
 ALTER TABLE public.appointments
   ADD COLUMN IF NOT EXISTS cancellation_reason TEXT;
 
@@ -51,6 +54,7 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
+  v_clinic_row JSONB;
   v_clinic_id UUID;
   v_clinic_name TEXT;
   v_clinic_slug TEXT;
@@ -67,13 +71,28 @@ DECLARE
   v_booked JSONB;
   v_overrides JSONB;
 BEGIN
-  SELECT id, name, slug, address, phone, website_url, owner_id, photo_url, is_blocked
-  INTO v_clinic_id, v_clinic_name, v_clinic_slug, v_clinic_address, v_clinic_phone, v_clinic_website, v_clinic_owner_id, v_clinic_photo, v_clinic_blocked
-  FROM public.clinics
-  WHERE slug = p_slug
-  LIMIT 1;
+  v_clinic_row := (
+    SELECT to_jsonb(c)
+    FROM public.clinics c
+    WHERE c.slug = p_slug
+    LIMIT 1
+  );
 
-  IF NOT FOUND OR v_clinic_blocked THEN
+  IF v_clinic_row IS NULL THEN
+    RETURN jsonb_build_object('found', false);
+  END IF;
+
+  v_clinic_id := (v_clinic_row->>'id')::uuid;
+  v_clinic_name := v_clinic_row->>'name';
+  v_clinic_slug := v_clinic_row->>'slug';
+  v_clinic_address := v_clinic_row->>'address';
+  v_clinic_phone := v_clinic_row->>'phone';
+  v_clinic_website := v_clinic_row->>'website_url';
+  v_clinic_photo := NULLIF(trim(COALESCE(v_clinic_row->>'photo_url', '')), '');
+  v_clinic_owner_id := NULLIF(trim(COALESCE(v_clinic_row->>'owner_id', '')), '')::uuid;
+  v_clinic_blocked := COALESCE((v_clinic_row->>'is_blocked')::boolean, false);
+
+  IF v_clinic_blocked THEN
     RETURN jsonb_build_object('found', false);
   END IF;
 

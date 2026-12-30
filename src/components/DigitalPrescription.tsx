@@ -1149,20 +1149,24 @@ export default function DigitalPrescription({
         redrawPage();
     }, [mounted, currentPageIndex, isEnlarged, fitCanvas, redrawStatic, redrawPage]);
 
-    // ── Gesture State (Live GPU ref avoids per-frame React re-renders for locked 60fps 1-finger pan & pinch)
+    // ── Gesture State (Live GPU ref avoids per-frame React re-renders for locked 60/120fps 1-finger pan & pinch)
     const [canvasTransform, setCanvasTransform] = useState({ x: 0, y: 0, scale: 1 });
     const transformRef = useRef({ x: 0, y: 0, scale: 1 });
     const transformRafRef = useRef<number | null>(null);
     const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
-    const applyGpuTransform = useCallback((next: { x: number; y: number; scale: number }) => {
+    const applyGpuTransform = useCallback((next: { x: number; y: number; scale: number }, animate = false) => {
         transformRef.current = next;
-        if (transformRafRef.current) cancelAnimationFrame(transformRafRef.current);
-        transformRafRef.current = requestAnimationFrame(() => {
-            if (containerRef.current) {
-                containerRef.current.style.transform = `translate3d(${next.x}px, ${next.y}px, 0) scale(${next.scale})`;
-            }
-        });
+        if (transformRafRef.current) {
+            cancelAnimationFrame(transformRafRef.current);
+            transformRafRef.current = null;
+        }
+        if (containerRef.current) {
+            containerRef.current.style.transition = animate
+                ? 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'
+                : 'none';
+            containerRef.current.style.transform = `translate3d(${next.x}px, ${next.y}px, 0) scale(${next.scale})`;
+        }
     }, []);
 
     useEffect(() => {
@@ -1171,43 +1175,67 @@ export default function DigitalPrescription({
         };
     }, []);
 
-    // Dynamic palm rejection helper (blocks wide resting palms & active stylus bounce, while keeping 1-finger pan responsive)
+    // Dynamic palm rejection helper (only blocks wide resting palms >85px & active stylus strokes, keeping 1-finger pan free)
     const isLikelyPalmTouch = useCallback((e: any): boolean => {
         if (!e || e.pointerType !== 'touch') return false;
         const w = Number(e.width || 0);
         const h = Number(e.height || 0);
-        // Resting palm/heel of hand creates a wide contact ellipse
-        if (w > 28 || h > 28) return true;
-        // Only suppress during active stylus stroke or tiny 180ms stylus-lift bounce
+        // Normal human fingertips report ~25-65px; only true resting palms exceed 85px
+        if (w > 85 || h > 85) return true;
+        // Suppress accidental palm touch during active stylus stroke or tiny 120ms lift bounce
         if (isDrawingRef.current) return true;
-        if (performance.now() - lastPenTimestampRef.current < 180) return true;
+        if (performance.now() - lastPenTimestampRef.current < 120) return true;
         return false;
     }, []);
 
-    // Bind gestures (touch/finger only — pen is handled separately at locked 60fps via GPU translate3d)
+    // Bind gestures (touch/finger only — pen draws, fingers pan smoothly with 1 or 2 fingers)
     useGesture(
         {
-            onDrag: ({ offset: [x, y], event, touches, last }) => {
+            onDrag: ({ delta: [dx, dy], event, touches, first, last, pinching, velocity: [vx, vy], direction: [dirX, dirY] }) => {
                 const pe = event as any;
-                if (pe?.pointerType !== 'touch') return;
-                if (isDrawingRef.current) return;
-                // Ignore single-touch resting palms; intentional 1-finger & 2-finger drags pan smoothly
-                if (touches <= 1 && isLikelyPalmTouch(pe)) return;
-                const next = { ...transformRef.current, x, y };
-                applyGpuTransform(next);
-                if (last) {
-                    setCanvasTransform(next);
+                if (pe?.pointerType === 'pen' || pe?.pointerType === 'mouse') return;
+                if (isDrawingRef.current || isDraggingSelection || isResizingSelection) return;
+                // Only reject giant resting palms (>85px), never normal 1-finger drags
+                if (!last && touches <= 1 && isLikelyPalmTouch(pe)) return;
+
+                if (first && containerRef.current) {
+                    containerRef.current.style.transition = 'none';
                 }
+
+                let nextX = transformRef.current.x + dx;
+                let nextY = transformRef.current.y + dy;
+
+                if (last && !pinching) {
+                    // Subtle Apple-Notes momentum glide on flick release (short slow moves stop immediately)
+                    const speed = Math.hypot(vx, vy);
+                    if (speed > 0.14) {
+                        const boostX = Math.max(-75, Math.min(75, vx * dirX * 55));
+                        const boostY = Math.max(-75, Math.min(75, vy * dirY * 55));
+                        nextX += boostX;
+                        nextY += boostY;
+                        const next = { ...transformRef.current, x: nextX, y: nextY };
+                        applyGpuTransform(next, true);
+                        setCanvasTransform(next);
+                        return;
+                    }
+                    const next = { ...transformRef.current, x: nextX, y: nextY };
+                    applyGpuTransform(next, false);
+                    setCanvasTransform(next);
+                    return;
+                }
+
+                const next = { ...transformRef.current, x: nextX, y: nextY };
+                applyGpuTransform(next, false);
             },
             onPinch: ({ offset: [d], event, last }) => {
                 const pe = event as any;
-                if (pe?.pointerType !== 'touch') return;
+                if (pe?.pointerType === 'pen' || pe?.pointerType === 'mouse') return;
                 // Prevent palm + cheap stylus tip from triggering accidental zoom while writing
                 if (isDrawingRef.current) return;
-                if (performance.now() - lastPenTimestampRef.current < 220) return;
+                if (performance.now() - lastPenTimestampRef.current < 160) return;
                 const clampedScale = Math.max(0.5, Math.min(4, d));
                 const next = { ...transformRef.current, scale: clampedScale };
-                applyGpuTransform(next);
+                applyGpuTransform(next, false);
                 if (last) {
                     setCanvasTransform(next);
                 }
@@ -1216,9 +1244,8 @@ export default function DigitalPrescription({
         {
             target: containerRef,
             drag: {
-                from: () => [transformRef.current.x, transformRef.current.y],
-                threshold: 2,
-                filterTaps: true,
+                threshold: 0,
+                filterTaps: false,
             },
             pinch: {
                 from: () => [transformRef.current.scale, 0],
@@ -2643,7 +2670,7 @@ export default function DigitalPrescription({
                         <span className="text-[10px] font-bold text-muted-foreground">{Math.round(canvasTransform.scale * 100)}%</span>
                         <Button variant="ghost" size="icon" className="h-5 w-5 text-muted-foreground rounded-full" onClick={() => {
                             const reset = { x: 0, y: 0, scale: 1 };
-                            transformRef.current = reset;
+                            applyGpuTransform(reset, true);
                             setCanvasTransform(reset);
                         }}>
                             <Settings2 className="w-2.5 h-2.5" />
