@@ -3,10 +3,65 @@ import type { Medicine } from '@/types/consultation';
 
 export type VoiceLang = 'en-IN' | 'en-US' | 'ta-IN' | 'ja-JP';
 
+export function isAppleMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isIOSUA = /iPad|iPhone|iPod/i.test(ua);
+  // iPadOS 13+ desktop-class Safari reports Macintosh with touch points
+  const isIPadOS = navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1;
+  return isIOSUA || isIPadOS;
+}
+
 export function isSpeechRecognitionSupported(): boolean {
   if (typeof window === 'undefined') return false;
   const w = window as any;
   return Boolean(w.SpeechRecognition || w.webkitSpeechRecognition);
+}
+
+/**
+ * Triggers the native browser/iOS microphone permission prompt directly from a user gesture
+ * and immediately releases the stream tracks once permission is confirmed.
+ */
+export async function requestMicrophonePermission(): Promise<{ granted: boolean; error?: string }> {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+    return {
+      granted: false,
+      error: isAppleMobileDevice()
+        ? 'Microphone API unavailable here. Open PreScripto in Safari over HTTPS (Settings → Safari → Microphone → Allow).'
+        : 'Microphone API is not available in this browser.',
+    };
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach((track) => {
+      try {
+        track.stop();
+      } catch {}
+    });
+    return { granted: true };
+  } catch (err: any) {
+    const name = String(err?.name || '');
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+      return {
+        granted: false,
+        error: isAppleMobileDevice()
+          ? 'Microphone access blocked. Tap "aA" / Settings → Website Settings → Microphone → Allow, and turn on Settings → General → Keyboard → Enable Dictation.'
+          : 'Microphone permission denied. Please allow microphone access in browser settings.',
+      };
+    }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      return {
+        granted: false,
+        error: 'No microphone detected on this device.',
+      };
+    }
+    return {
+      granted: false,
+      error: isAppleMobileDevice()
+        ? 'Could not access microphone on this iPad/iPhone. Check Settings → Safari → Microphone → Allow and Enable Dictation.'
+        : 'Could not access microphone. Please check browser permissions.',
+    };
+  }
 }
 
 export function createSpeechRecognitionInstance(lang: VoiceLang = 'en-IN'): any | null {
@@ -14,11 +69,13 @@ export function createSpeechRecognitionInstance(lang: VoiceLang = 'en-IN'): any 
   const w = window as any;
   const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
   if (!Ctor) return null;
+  const isApple = isAppleMobileDevice();
   const rec = new Ctor();
   rec.lang = lang;
-  rec.continuous = true;
+  // iOS/iPadOS Safari handles single-utterance sessions much more reliably than continuous=true
+  rec.continuous = !isApple;
   rec.interimResults = true;
-  rec.maxAlternatives = 3;
+  rec.maxAlternatives = isApple ? 1 : 3;
   return rec;
 }
 

@@ -39,8 +39,10 @@ import {
   detectPreviewFieldTarget,
   extractMedicineTypeSpeech,
   fetchLearnedMedicines,
+  isAppleMobileDevice,
   isSpeechRecognitionSupported,
   learnMedicineNames,
+  requestMicrophonePermission,
   normalizeDurationSpeech,
   normalizeFrequencySpeech,
   normalizeRouteSpeech,
@@ -268,7 +270,8 @@ export default function ConsultationVoiceModal({
   const [aiStatus, setAiStatus] = useState<'idle' | 'mapping' | 'mapped' | 'fallback'>('idle');
   const [aiFallbackNote, setAiFallbackNote] = useState<string | null>(null);
   const [ttsEnabled, setTtsEnabled] = useState(true);
-  const [isMicOn, setIsMicOn] = useState(true);
+  const isAppleDevice = isAppleMobileDevice();
+  const [isMicOn, setIsMicOn] = useState(!isAppleDevice);
   const [isListening, setIsListening] = useState(false);
   const [isSpeakingPrompt, setIsSpeakingPrompt] = useState(false);
   const [interimText, setInterimText] = useState('');
@@ -282,6 +285,11 @@ export default function ConsultationVoiceModal({
 
   const recognitionRef = useRef<any>(null);
   const mountedRef = useRef(false);
+  const startedFromGestureRef = useRef(false);
+  const lastErrorWasFatalRef = useRef(false);
+  const recStartedAtRef = useRef(0);
+  const gotResultInSessionRef = useRef(false);
+  const quickEndCountRef = useRef(0);
   const initializedVisitRef = useRef<string | null>(null);
   const stepIndexRef = useRef(stepIndex);
   stepIndexRef.current = stepIndex;
@@ -401,7 +409,10 @@ export default function ConsultationVoiceModal({
       window.clearTimeout(aiFlushTimerRef.current);
       aiFlushTimerRef.current = null;
     }
-    setIsMicOn(true);
+    lastErrorWasFatalRef.current = false;
+    quickEndCountRef.current = 0;
+    startedFromGestureRef.current = false;
+    setIsMicOn(!isAppleDevice);
     initializedVisitRef.current = visit?.id || '__active__';
     void fetchLearnedMedicines(visit?.clinic_id).then((names) => {
       if (mountedRef.current) knownMedicinesRef.current = names;
@@ -1003,6 +1014,10 @@ export default function ConsultationVoiceModal({
     const rec = createSpeechRecognitionInstance(voiceLang);
     if (!rec) return;
 
+    lastErrorWasFatalRef.current = false;
+    gotResultInSessionRef.current = false;
+    recStartedAtRef.current = Date.now();
+
     rec.onstart = () => {
       if (!mountedRef.current) return;
       setIsListening(true);
@@ -1011,6 +1026,8 @@ export default function ConsultationVoiceModal({
 
     rec.onresult = (event: any) => {
       if (!mountedRef.current) return;
+      gotResultInSessionRef.current = true;
+      quickEndCountRef.current = 0;
       setMicError(null);
       let interim = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -1038,34 +1055,125 @@ export default function ConsultationVoiceModal({
       if (!mountedRef.current) return;
       const errCode = event?.error;
       if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
-        setMicError('Microphone permission denied. Please allow mic access in browser settings.');
+        lastErrorWasFatalRef.current = true;
+        setMicError(
+          isAppleDevice
+            ? 'Mic permission blocked on iPad/iPhone. Allow Microphone in Safari ("aA" → Website Settings → Microphone → Allow) and turn on Settings → General → Keyboard → Enable Dictation.'
+            : 'Microphone permission denied. Please allow mic access in browser settings.'
+        );
+        setIsMicOn(false);
+        stopRecognition();
+      } else if (errCode === 'audio-capture') {
+        lastErrorWasFatalRef.current = true;
+        setMicError('No active microphone found or another app is using the mic.');
         setIsMicOn(false);
         stopRecognition();
       } else if (errCode === 'network') {
-        setMicError('Speech recognition network unavailable.');
+        setMicError('Speech recognition network unavailable. Check your internet connection.');
       }
     };
 
     rec.onend = () => {
       recognitionRef.current = null;
       setIsListening(false);
+      if (lastErrorWasFatalRef.current) {
+        lastErrorWasFatalRef.current = false;
+        return;
+      }
+      const elapsed = Date.now() - recStartedAtRef.current;
+      if (elapsed < 350 && !gotResultInSessionRef.current) {
+        quickEndCountRef.current += 1;
+      } else {
+        quickEndCountRef.current = 0;
+      }
+      if (quickEndCountRef.current >= 2 && isAppleDevice) {
+        setIsMicOn(false);
+        isMicOnRef.current = false;
+        setMicError(
+          'Tap the Mic button to speak. If blocked, allow Microphone in Safari settings and turn on Settings → General → Keyboard → Enable Dictation.'
+        );
+        return;
+      }
       if (mountedRef.current && open && isMicOnRef.current && !isSpeakingRef.current && !document.hidden) {
         window.setTimeout(() => {
           if (mountedRef.current && open && isMicOnRef.current && !isSpeakingRef.current && !document.hidden) {
             startRecognition();
           }
-        }, 160);
+        }, isAppleDevice ? 220 : 160);
       }
     };
 
     recognitionRef.current = rec;
     try {
       rec.start();
-    } catch {
+    } catch (err: any) {
       recognitionRef.current = null;
       setIsListening(false);
+      lastErrorWasFatalRef.current = true;
+      setIsMicOn(false);
+      isMicOnRef.current = false;
+      const msg = String(err?.name || err?.message || '');
+      if (/notallowed|security/i.test(msg)) {
+        setMicError(
+          isAppleDevice
+            ? 'Tap "Enable Mic" to grant access. On iPad/iPhone, check Safari → Website Settings → Microphone → Allow and Enable Dictation.'
+            : 'Microphone permission denied. Please allow mic access in browser settings.'
+        );
+      } else {
+        setMicError('Could not start voice recognition. Tap the Mic button to try again.');
+      }
     }
-  }, [open, processFinalTranscript, speechSupported, stopRecognition, voiceLang]);
+  }, [isAppleDevice, open, processFinalTranscript, speechSupported, stopRecognition, voiceLang]);
+
+  const handleToggleMic = useCallback(() => {
+    if (isMicOnRef.current) {
+      startedFromGestureRef.current = false;
+      isMicOnRef.current = false;
+      setIsMicOn(false);
+      stopVoicePrompt();
+      stopRecognition();
+      return;
+    }
+
+    setMicError(null);
+    quickEndCountRef.current = 0;
+    lastErrorWasFatalRef.current = false;
+    isMicOnRef.current = true;
+    const step = STEPS[stepIndexRef.current];
+    const shouldSpeakPrompt = ttsEnabled && (!freeSpeakModeRef.current || step.id === 'preview');
+
+    // Start speech recognition synchronously inside the tap gesture so iOS/iPadOS Safari
+    // shows the native Microphone/Dictation prompt and doesn't reject the call.
+    if (!shouldSpeakPrompt) {
+      startedFromGestureRef.current = true;
+      setIsSpeakingPrompt(false);
+      isSpeakingRef.current = false;
+      setIsMicOn(true);
+      startRecognition();
+    } else {
+      setIsMicOn(true);
+    }
+  }, [startRecognition, stopRecognition, ttsEnabled]);
+
+  const handleRetryMicPermission = useCallback(async () => {
+    setMicError(null);
+    quickEndCountRef.current = 0;
+    lastErrorWasFatalRef.current = false;
+    const perm = await requestMicrophonePermission();
+    if (!mountedRef.current) return;
+    if (!perm.granted) {
+      setMicError(perm.error || 'Microphone permission denied.');
+      setIsMicOn(false);
+      isMicOnRef.current = false;
+      return;
+    }
+    setMicError(null);
+    // Permission is now granted; invite one direct tap on iOS if needed, or start immediately
+    isMicOnRef.current = true;
+    setIsMicOn(true);
+    startedFromGestureRef.current = true;
+    startRecognition();
+  }, [startRecognition]);
 
   // Browser tab visibility recovery: pause mic cleanly when tab hides, resume seamlessly when visible again
   useEffect(() => {
@@ -1089,6 +1197,14 @@ export default function ConsultationVoiceModal({
     const activeMed = medicines[activeMedIdx];
     const spokenLine = step.getQuestion(activeMedIdx + 1, activeMed);
     const shouldSpeakPrompt = ttsEnabled && (!freeSpeakMode || step.id === 'preview');
+
+    // If recognition was just started synchronously inside a user tap gesture,
+    // keep that live session running instead of stopping and restarting via setTimeout.
+    if (isMicOn && startedFromGestureRef.current && !shouldSpeakPrompt) {
+      startedFromGestureRef.current = false;
+      return;
+    }
+    startedFromGestureRef.current = false;
 
     stopRecognition();
 
@@ -1588,14 +1704,14 @@ export default function ConsultationVoiceModal({
                 <div className="flex items-center gap-3 min-w-0">
                   <button
                     type="button"
-                    onClick={() => setIsMicOn((v) => !v)}
+                    onClick={handleToggleMic}
                     className={cn(
                       'w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all shadow-sm border',
                       isMicOn
                         ? 'bg-primary text-primary-foreground border-primary/50 animate-pulse'
                         : 'bg-muted text-muted-foreground border-border'
                     )}
-                    title={isMicOn ? 'Pause mic' : 'Resume mic'}
+                    title={isMicOn ? 'Pause mic' : 'Tap to allow mic & start'}
                   >
                     {isMicOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
                   </button>
@@ -1608,7 +1724,9 @@ export default function ConsultationVoiceModal({
                         ? `"${interimText}"`
                         : lastHeardText
                           ? `Heard: "${lastHeardText}"`
-                          : 'Say any field name to edit ("Diagnosis", "Medicine 1 dosage"), or say "Submit"'}
+                          : isAppleDevice && !isMicOn
+                            ? 'Tap the mic button to start listening'
+                            : 'Say any field name to edit ("Diagnosis", "Medicine 1 dosage"), or say "Submit"'}
                     </p>
                   </div>
                 </div>
@@ -1657,9 +1775,9 @@ export default function ConsultationVoiceModal({
               <div className="flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-card/90 border border-border/80 shadow-xs shrink-0">
                 <button
                   type="button"
-                  onClick={() => setIsMicOn((v) => !v)}
+                  onClick={handleToggleMic}
                   className="relative w-10 h-10 flex items-center justify-center focus:outline-none shrink-0"
-                  title={isMicOn ? 'Tap to pause mic' : 'Tap to resume listening'}
+                  title={isMicOn ? 'Tap to pause mic' : 'Tap to allow mic & start'}
                 >
                   <motion.div
                     animate={{
@@ -1686,23 +1804,50 @@ export default function ConsultationVoiceModal({
                 <div className="flex-1 min-w-0 text-left">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-[10px] font-black uppercase tracking-wider text-primary">
-                      {isSpeakingPrompt ? 'Asking' : isListening ? 'Listening' : isMicOn ? 'Ready' : 'Paused'}
+                      {isSpeakingPrompt
+                        ? 'Asking'
+                        : isListening
+                          ? 'Listening'
+                          : isMicOn
+                            ? 'Ready'
+                            : isAppleDevice
+                              ? 'Tap Mic to Start'
+                              : 'Paused'}
                     </span>
                     <span className="text-[10px] font-semibold text-muted-foreground">
                       · {freeSpeakMode ? 'AI Free Speak (1 → 4)' : currentStep.section}
                     </span>
-                    {micError && <span className="text-[10px] font-bold text-destructive truncate">{micError}</span>}
                   </div>
                   <p className="text-xs font-semibold text-foreground truncate">
                     {interimText
                       ? `"${interimText}"`
                       : lastHeardText
                         ? `Heard: "${lastHeardText}"`
-                        : freeSpeakMode
-                          ? 'Speak in English, Tanglish, or Japanese — auto-translated to English'
-                          : currentStep.getQuestion(activeMedIdx + 1, activeMed)}
+                        : isAppleDevice && !isMicOn
+                          ? 'Tap the microphone button to allow access and start dictating'
+                          : freeSpeakMode
+                            ? 'Speak in English, Tanglish, or Japanese — auto-translated to English'
+                            : currentStep.getQuestion(activeMedIdx + 1, activeMed)}
                   </p>
                 </div>
+              </div>
+            )}
+
+            {speechSupported && micError && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl border border-destructive/30 bg-destructive/10 text-destructive shrink-0">
+                <div className="flex items-start gap-2 min-w-0">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <p className="text-[11px] font-semibold leading-snug break-words">{micError}</p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void handleRetryMicPermission()}
+                  className="h-7 px-3 rounded-full text-[11px] font-bold border-destructive/40 text-destructive hover:bg-destructive/15 shrink-0 self-start sm:self-center gap-1"
+                >
+                  <Mic className="w-3 h-3" /> Enable Mic
+                </Button>
               </div>
             )}
 
