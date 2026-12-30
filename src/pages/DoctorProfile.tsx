@@ -223,6 +223,7 @@ export default function DoctorProfile() {
     const [newProtocolMedicines, setNewProtocolMedicines] = useState<any[]>([]);
     const [editingProtocolId, setEditingProtocolId] = useState<string | null>(null);
     const [openFreqPopoverIndex, setOpenFreqPopoverIndex] = useState<number | null>(null);
+    const [mediaDeleteConfirm, setMediaDeleteConfirm] = useState<'clinic_photo' | 'watermark' | 'avatar' | null>(null);
 
     useEffect(() => {
         if (!user?.id) {
@@ -882,16 +883,17 @@ export default function DoctorProfile() {
         }
     };
 
-    const handleDeleteClinicPhoto = async () => {
+    const handleDeleteClinicPhoto = () => {
         if (!isClinicOwner) {
             toast.error('Only the Clinic Owner can delete the clinic photo.');
             return;
         }
         if (!clinic?.id) return;
+        setMediaDeleteConfirm('clinic_photo');
+    };
 
-        const confirmDelete = window.confirm('Are you sure you want to delete the clinic photo?');
-        if (!confirmDelete) return;
-
+    const executeDeleteClinicPhoto = async () => {
+        if (!isClinicOwner || !clinic?.id) return;
         setClinicUploading(true);
         try {
             // 1. Remove all clinic-branding files from Supabase Storage avatars bucket
@@ -1005,16 +1007,17 @@ export default function DoctorProfile() {
         }
     };
 
-    const handleDeleteWatermark = async () => {
+    const handleDeleteWatermark = () => {
         if (!isClinicOwner) {
             toast.error('Only the Clinic Owner can delete the clinic watermark.');
             return;
         }
         if (!clinic?.id) return;
+        setMediaDeleteConfirm('watermark');
+    };
 
-        const confirmDelete = window.confirm('Are you sure you want to remove the watermark for all prescriptions in this clinic?');
-        if (!confirmDelete) return;
-
+    const executeDeleteWatermark = async () => {
+        if (!isClinicOwner || !clinic?.id) return;
         setWatermarkUploading(true);
         try {
             const { data: list } = await supabase.storage.from('avatars').list(clinic.id);
@@ -1163,12 +1166,13 @@ export default function DoctorProfile() {
         }
     };
 
-    const handleDeletePhoto = async () => {
+    const handleDeletePhoto = () => {
         if (!profile?.avatar_url || !user?.id) return;
+        setMediaDeleteConfirm('avatar');
+    };
 
-        const confirmDelete = window.confirm('Are you sure you want to delete your profile photo?');
-        if (!confirmDelete) return;
-
+    const executeDeletePhoto = async () => {
+        if (!profile?.avatar_url || !user?.id) return;
         setUploading(true);
         try {
             const clinicFolder = clinic?.id || profile?.clinic_id;
@@ -2443,6 +2447,54 @@ export default function DoctorProfile() {
                             className="w-full rounded-xl font-bold text-xs"
                         >
                             Cancel
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Media Removal Confirmation Dialog (Clinic Logo / Watermark / Profile Photo) */}
+            <Dialog open={Boolean(mediaDeleteConfirm)} onOpenChange={(o) => !o && setMediaDeleteConfirm(null)}>
+                <DialogContent className="sm:max-w-md rounded-3xl p-6">
+                    <DialogHeader className="space-y-2">
+                        <div className="w-11 h-11 rounded-2xl bg-red-500/15 text-red-600 flex items-center justify-center">
+                            <Trash2 className="w-5 h-5" />
+                        </div>
+                        <DialogTitle className="text-lg font-black text-foreground">
+                            {mediaDeleteConfirm === 'clinic_photo'
+                                ? 'Delete Clinic Photo?'
+                                : mediaDeleteConfirm === 'watermark'
+                                    ? 'Remove Prescription Watermark?'
+                                    : 'Delete Profile Photo?'}
+                        </DialogTitle>
+                        <DialogDescription className="text-xs leading-relaxed">
+                            {mediaDeleteConfirm === 'clinic_photo'
+                                ? 'This will remove the uploaded clinic branding logo from receipts and public booking.'
+                                : mediaDeleteConfirm === 'watermark'
+                                    ? 'This will remove the watermark from all prescriptions generated in this clinic.'
+                                    : 'This will remove your current doctor profile avatar.'}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="flex flex-row gap-2 sm:justify-end pt-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setMediaDeleteConfirm(null)}
+                            className="rounded-xl font-bold text-xs flex-1 sm:flex-none"
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            onClick={() => {
+                                const target = mediaDeleteConfirm;
+                                setMediaDeleteConfirm(null);
+                                if (target === 'clinic_photo') void executeDeleteClinicPhoto();
+                                else if (target === 'watermark') void executeDeleteWatermark();
+                                else if (target === 'avatar') void executeDeletePhoto();
+                            }}
+                            className="rounded-xl font-black text-xs bg-red-600 hover:bg-red-700 text-white flex-1 sm:flex-none"
+                        >
+                            Yes, Remove
                         </Button>
                     </DialogFooter>
                 </DialogContent>

@@ -56,6 +56,7 @@ export default function ClinicSelection() {
   const [pikoModalOpen, setPikoModalOpen] = useState(false);
   const [selectedClinicFilter, setSelectedClinicFilter] = useState<string>('all');
   const [pikoSearchTerm, setPikoSearchTerm] = useState('');
+  const [unblockConfirmClinic, setUnblockConfirmClinic] = useState<any | null>(null);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -581,10 +582,7 @@ export default function ClinicSelection() {
 
   const handleToggleBlock = (clinic: any) => {
     if (clinic.is_blocked) {
-      // Unblock directly
-      if (window.confirm(`Unblock ${clinic.name}? All users will regain access immediately.`)) {
-        toggleBlockMutation.mutate({ clinicId: clinic.id, isBlocked: false, reason: "Payment received / Manual unblock" });
-      }
+      setUnblockConfirmClinic(clinic);
     } else {
       // Open block dialog
       setBlockDialogOpen({ open: true, clinic });
@@ -1580,6 +1578,46 @@ export default function ClinicSelection() {
               })
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Unblock Clinic Confirmation Dialog */}
+      <Dialog open={Boolean(unblockConfirmClinic)} onOpenChange={(o) => !o && setUnblockConfirmClinic(null)}>
+        <DialogContent className="sm:max-w-md rounded-3xl p-6">
+          <DialogHeader className="space-y-2">
+            <DialogTitle className="text-lg font-black text-foreground">
+              Unblock {unblockConfirmClinic?.name}?
+            </DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed">
+              All owners, doctors, and staff in this clinic will regain access immediately.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex flex-row gap-2 sm:justify-end pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setUnblockConfirmClinic(null)}
+              className="rounded-xl font-bold text-xs flex-1 sm:flex-none"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                if (unblockConfirmClinic) {
+                  toggleBlockMutation.mutate({
+                    clinicId: unblockConfirmClinic.id,
+                    isBlocked: false,
+                    reason: 'Payment received / Manual unblock',
+                  });
+                }
+                setUnblockConfirmClinic(null);
+              }}
+              className="rounded-xl font-black text-xs bg-emerald-600 hover:bg-emerald-700 text-white flex-1 sm:flex-none"
+            >
+              Yes, Unblock
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

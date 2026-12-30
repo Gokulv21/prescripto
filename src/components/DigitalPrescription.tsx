@@ -404,6 +404,7 @@ export default function DigitalPrescription({
     const [snippetNameInput, setSnippetNameInput] = useState('');
     const [snippetSaveTarget, setSnippetSaveTarget] = useState<'selection' | 'current_page'>('current_page');
     const [isSavingSnippet, setIsSavingSnippet] = useState(false);
+    const [deleteSnippetTarget, setDeleteSnippetTarget] = useState<{ index: number; item: HandwrittenSnippet } | null>(null);
 
     // Load & sync snippets from Supabase strictly isolated by clinic and doctor
     useEffect(() => {
@@ -2719,9 +2720,8 @@ export default function DigitalPrescription({
                                                             title="Delete snippet"
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
-                                                                if (confirm(`Delete snippet "${p.name}"?`)) {
-                                                                    handleDeleteSnippet(i, p);
-                                                                }
+                                                                setIsDropdownOpen(false);
+                                                                setDeleteSnippetTarget({ index: i, item: p });
                                                             }}
                                                         >
                                                             <Trash2 className="w-3.5 h-3.5" />
@@ -3081,6 +3081,37 @@ export default function DigitalPrescription({
                             className="rounded-full font-black uppercase tracking-widest text-[10px] bg-red-600 hover:bg-red-700 text-white px-6"
                         >
                             Yes, Clear Page
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
+            {/* Delete Snippet Confirmation Dialog */}
+            <AlertDialog open={Boolean(deleteSnippetTarget)} onOpenChange={(o) => !o && setDeleteSnippetTarget(null)}>
+                <AlertDialogContent className="rounded-[2rem] border-none shadow-2xl z-[10000]">
+                    <AlertDialogHeader>
+                        <div className="flex items-center gap-3 text-red-600 mb-2">
+                            <Trash2 className="w-5 h-5" />
+                            <AlertDialogTitle className="text-lg font-black">Delete Snippet?</AlertDialogTitle>
+                        </div>
+                        <AlertDialogDescription className="text-slate-500 font-semibold text-xs sm:text-sm">
+                            Are you sure you want to delete &quot;{deleteSnippetTarget?.item?.name}&quot;? This cannot be undone.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter className="gap-2 sm:gap-0">
+                        <AlertDialogCancel className="rounded-full font-bold border-slate-200">
+                            Cancel
+                        </AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={() => {
+                                if (deleteSnippetTarget) {
+                                    handleDeleteSnippet(deleteSnippetTarget.index, deleteSnippetTarget.item);
+                                }
+                                setDeleteSnippetTarget(null);
+                            }}
+                            className="rounded-full font-black uppercase tracking-widest text-[10px] bg-red-600 hover:bg-red-700 text-white px-6"
+                        >
+                            Delete Snippet
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
