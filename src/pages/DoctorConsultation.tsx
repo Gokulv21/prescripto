@@ -34,6 +34,7 @@ import HistoryViewer from '@/components/consultation/HistoryViewer';
 import ConsultationForm from '@/components/consultation/ConsultationForm';
 import { useModalBackHandler } from '@/lib/backNavigation';
 import { SwipeablePrescriptionView } from '@/components/SwipeablePrescriptionView';
+import { HoldToDeleteButton } from '@/components/ui/HoldToDeleteButton';
 import type { Clinic } from '@/types/clinic';
 
 export default function DoctorConsultation() {
@@ -134,6 +135,7 @@ export default function DoctorConsultation() {
   const [loadingHistoryRx, setLoadingHistoryRx] = useState(false);
   const [currentHistoryRx, setCurrentHistoryRx] = useState<any>(null);
   const [printOnStationery, setPrintOnStationery] = useState(false);
+  const [showNoShowConfirm, setShowNoShowConfirm] = useState(false);
 
   // Mobile Back Button: close custom overlays/patient before leaving Consultation
   // (Dialog-backed modals already register useModalBackHandler inside ui/dialog.tsx)
@@ -722,7 +724,7 @@ Wishing you a quick recovery!
                     </Button>
                   </div>
                   <div className="flex items-center gap-2 shrink-0 flex-wrap justify-between lg:justify-end">
-                    <Button variant="ghost" size="sm" onClick={markAsNoShow} disabled={saving} className="h-8 px-2 text-red-500 hover:text-red-700 hover:bg-red-50 gap-1 rounded-lg">
+                    <Button variant="ghost" size="sm" onClick={() => setShowNoShowConfirm(true)} disabled={saving} className="h-8 px-2 text-red-500 hover:text-red-700 hover:bg-red-50 gap-1 rounded-lg">
                       <Trash2 className="w-3.5 h-3.5" />
                       <span className="text-[11px] font-bold">No Show</span>
                     </Button>
@@ -1454,6 +1456,57 @@ Wishing you a quick recovery!
               className="flex-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs uppercase tracking-wider shadow-md shadow-blue-500/20"
             >
               {(isClinicNameMissing || isClinicAddressMissing) ? 'Go to Settings' : 'Go to Profile'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* No Show 2-Second Hold to Delete Confirmation */}
+      <Dialog open={showNoShowConfirm} onOpenChange={(open) => !saving && setShowNoShowConfirm(open)}>
+        <DialogContent className="max-w-sm w-[92vw] rounded-3xl border border-red-500/20 bg-card/95 backdrop-blur-2xl shadow-2xl p-6">
+          <DialogHeader className="space-y-2 text-left">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-red-500/12 border border-red-500/25 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5 text-red-500" />
+              </div>
+              <div className="min-w-0">
+                <DialogTitle className="text-base font-black text-foreground">
+                  Mark as No Show?
+                </DialogTitle>
+                {selectedVisit && (
+                  <p className="text-[11px] font-bold text-red-600 dark:text-red-400 break-words">
+                    {[patient?.title, patient?.name].filter(Boolean).join(' ') || 'Patient'} · Token #{selectedVisit.token_number}
+                  </p>
+                )}
+              </div>
+            </div>
+            <DialogDescription className="text-xs text-muted-foreground leading-relaxed pt-1">
+              This will permanently remove this visit and any draft/prescription attached to it (and the patient record if they have no other visits). Hold the button below for 2 seconds to confirm.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="py-2">
+            <HoldToDeleteButton
+              durationMs={2000}
+              loading={saving}
+              idleLabel="Hold 2s to Delete Visit"
+              holdingLabel="Keep holding..."
+              onConfirm={async () => {
+                await markAsNoShow();
+                setShowNoShowConfirm(false);
+              }}
+            />
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={() => setShowNoShowConfirm(false)}
+              className="w-full rounded-xl font-bold text-xs"
+            >
+              Cancel (Go Back)
             </Button>
           </DialogFooter>
         </DialogContent>
