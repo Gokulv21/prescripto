@@ -710,7 +710,7 @@ export default function Dashboard() {
         {/* Floating Quick Entry Button (Bottom Right) */}
         <button
           onClick={() => navigate('../nurse')}
-          className="absolute -bottom-3 right-5 sm:right-6 flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-primary to-purple-600 text-white font-bold text-xs shadow-lg shadow-primary/30 hover:scale-105 active:scale-95 transition-all"
+          className="absolute -bottom-3 right-5 sm:right-6 flex items-center gap-2 px-4 py-2 rounded-full bg-primary/[0.16] dark:bg-primary/25 hover:bg-primary/[0.24] dark:hover:bg-primary/35 text-primary dark:text-white border border-primary/30 backdrop-blur-2xl font-extrabold text-xs shadow-[0_8px_22px_-6px_hsl(var(--primary)/0.3),inset_0_1px_0_rgba(255,255,255,0.7)] hover:scale-105 active:scale-95 transition-all"
         >
           <UserPlus className="w-4 h-4" />
           <span>New Patient</span>

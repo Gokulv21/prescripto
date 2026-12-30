@@ -1111,7 +1111,8 @@ export default function ClinicSelection() {
                    Cancel
                 </Button>
                 <Button 
-                   className="flex-1 h-12 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black uppercase text-xs tracking-widest shadow-lg shadow-red-500/20"
+                   variant="destructive"
+                   className="flex-1 h-12 rounded-full font-black uppercase text-xs tracking-widest"
                    disabled={toggleBlockMutation.isPending || !blockReason}
                    onClick={() => toggleBlockMutation.mutate({ 
                       clinicId: blockDialogOpen.clinic.id, 

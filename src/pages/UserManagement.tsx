@@ -458,7 +458,7 @@ export default function UserManagement() {
               <Button
                 onClick={createUser}
                 disabled={creating || isSelectedRoleAtLimit}
-                className="w-full h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs uppercase tracking-wider shadow-sm transition-all disabled:opacity-60"
+                className="w-full h-11 rounded-full font-extrabold text-xs uppercase tracking-wider disabled:opacity-60"
               >
                 {creating ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <UserPlus className="w-4 h-4 mr-2" />}
                 {isSelectedRoleAtLimit ? 'Plan Limit Reached — Upgrade to Add More' : 'Register Team Member'}

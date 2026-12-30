@@ -40,6 +40,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -822,9 +829,9 @@ export default function Appointments() {
                 variant="outline"
                 size="sm"
                 onClick={() => setQrModalOpen(true)}
-                className="h-9 rounded-xl text-xs font-bold gap-1.5"
+                className="h-9 rounded-full text-xs font-bold gap-1.5"
               >
-                <QrCode className="w-3.5 h-3.5 text-indigo-600" /> Clinic Booking QR
+                <QrCode className="w-3.5 h-3.5 text-primary" /> Clinic Booking QR
               </Button>
               <Button
                 type="button"
@@ -833,7 +840,7 @@ export default function Appointments() {
                   setBookDate(customDateFilter || todayStr);
                   setBookModalOpen(true);
                 }}
-                className="h-9 rounded-xl text-xs font-bold gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
+                className="h-9 rounded-full text-xs font-extrabold gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" /> New Appointment
               </Button>
@@ -874,18 +881,19 @@ export default function Appointments() {
                       Today &amp; Upcoming
                     </Button>
                   )}
-                  <select
-                    value={doctorFilter}
-                    onChange={(e) => setDoctorFilter(e.target.value)}
-                    className="h-9 rounded-xl border border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 px-3 text-xs font-bold"
-                  >
-                    <option value="all">All Doctors</option>
-                    {doctorsList.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.full_name}
-                      </option>
-                    ))}
-                  </select>
+                  <Select value={doctorFilter} onValueChange={setDoctorFilter}>
+                    <SelectTrigger aria-label="Filter by doctor" className="h-9 w-[160px] rounded-full px-3.5 text-xs font-bold">
+                      <SelectValue placeholder="All Doctors" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all" className="text-xs font-bold">All Doctors</SelectItem>
+                      {doctorsList.map((d) => (
+                        <SelectItem key={d.id} value={d.id} className="text-xs font-bold">
+                          {d.full_name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <Button
                   type="button"
@@ -1057,10 +1065,10 @@ export default function Appointments() {
                                                     : `Check-in is only allowed on ${appt.appointment_date}`
                                                 }
                                                 className={cn(
-                                                  'h-8 rounded-xl text-xs font-bold gap-1.5',
+                                                  'h-8 rounded-full text-xs font-bold gap-1.5 backdrop-blur-xl border',
                                                   isTodayAppt
-                                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                                                    : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                                                    ? 'bg-emerald-500/[0.14] hover:bg-emerald-500/[0.22] text-emerald-700 dark:text-emerald-300 border-emerald-500/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
+                                                    : 'bg-slate-200/70 dark:bg-slate-800/70 border-transparent text-slate-500 dark:text-slate-400 cursor-not-allowed'
                                                 )}
                                               >
                                                 <UserCheck className="w-3.5 h-3.5" />
@@ -1246,7 +1254,7 @@ export default function Appointments() {
                                                 setReviewRejectMode(false);
                                                 setReviewRemarks('');
                                               }}
-                                              className="h-8 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90"
+                                              className="h-8 rounded-full text-xs font-bold"
                                             >
                                               Review &amp; Decide
                                             </Button>
@@ -1326,10 +1334,10 @@ export default function Appointments() {
                                       type="button"
                                       onClick={() => setEditingMemberId(m.id)}
                                       className={cn(
-                                        'px-3.5 py-2 rounded-xl border text-xs font-bold transition-all active:scale-95 flex items-center gap-1.5',
+                                        'px-3.5 py-2 rounded-full border text-xs font-bold transition-all active:scale-95 flex items-center gap-1.5 backdrop-blur-md',
                                         effectiveEditMember?.id === m.id
-                                          ? 'bg-primary text-primary-foreground border-primary'
-                                          : 'bg-background border-border hover:bg-muted/50'
+                                          ? 'bg-primary/[0.15] text-primary border-primary/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
+                                          : 'bg-white/75 dark:bg-slate-900/60 border-slate-900/[0.08] dark:border-white/10 hover:bg-white dark:hover:bg-slate-800/80'
                                       )}
                                     >
                                       <Stethoscope className="w-3.5 h-3.5" />
@@ -1485,17 +1493,17 @@ export default function Appointments() {
           </DialogHeader>
 
           <form onSubmit={handleCreateAppointment} className="space-y-4">
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08] backdrop-blur-md">
               {(['phone', 'walk_in'] as const).map((src) => (
                 <button
                   key={src}
                   type="button"
                   onClick={() => setBookingSource(src)}
                   className={cn(
-                    'py-2 rounded-xl border text-xs font-bold uppercase',
+                    'py-2 rounded-full text-xs font-extrabold uppercase tracking-wide transition-all',
                     bookingSource === src
-                      ? 'bg-primary text-primary-foreground border-primary'
-                      : 'bg-background border-border'
+                      ? 'bg-white dark:bg-slate-800 text-primary shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
                   )}
                 >
                   {src === 'phone' ? 'Phone Call' : 'Walk-In Desk'}
@@ -1628,10 +1636,10 @@ export default function Appointments() {
                         setBookTime('');
                       }}
                       className={cn(
-                        'px-3 py-1.5 rounded-xl border text-xs font-bold transition-all',
+                        'px-3.5 py-1.5 rounded-full border text-xs font-bold transition-all backdrop-blur-md',
                         effectiveBookDocId === d.user_id
-                          ? 'bg-blue-600 text-white border-blue-600'
-                          : 'bg-background border-border'
+                          ? 'bg-primary/[0.15] text-primary border-primary/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]'
+                          : 'bg-white/75 dark:bg-slate-900/60 border-slate-900/[0.08] dark:border-white/10 hover:bg-white'
                       )}
                     >
                       {d.staff_name}
@@ -1648,12 +1656,12 @@ export default function Appointments() {
                         disabled={isBooked}
                         onClick={() => setBookTime(slot)}
                         className={cn(
-                          'py-1.5 rounded-lg border text-xs font-bold',
+                          'py-1.5 rounded-full border text-xs font-bold transition-all',
                           isBooked
-                            ? 'bg-muted/40 text-muted-foreground/40 line-through cursor-not-allowed'
+                            ? 'bg-muted/40 text-muted-foreground/40 line-through cursor-not-allowed border-transparent'
                             : bookTime === slot
-                              ? 'bg-emerald-600 text-white border-emerald-600'
-                              : 'bg-background border-border'
+                              ? 'bg-emerald-500/[0.15] text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
+                              : 'bg-white/75 dark:bg-slate-900/60 border-slate-900/[0.08] dark:border-white/10 hover:bg-white'
                         )}
                       >
                         {formatSlotDisplay(slot)}
@@ -1674,8 +1682,10 @@ export default function Appointments() {
                         setBookDoctorId('');
                       }}
                       className={cn(
-                        'py-1.5 rounded-lg border text-xs font-bold',
-                        bookTime === t ? 'bg-blue-600 text-white border-blue-600' : 'bg-background border-border'
+                        'py-1.5 rounded-full border text-xs font-bold transition-all',
+                        bookTime === t
+                          ? 'bg-primary/[0.15] text-primary border-primary/35'
+                          : 'bg-white/75 dark:bg-slate-900/60 border-slate-900/[0.08] dark:border-white/10 hover:bg-white'
                       )}
                     >
                       {formatSlotDisplay(t)}
@@ -1691,12 +1701,12 @@ export default function Appointments() {
                         disabled={doc.isBooked}
                         onClick={() => setBookDoctorId(doc.user_id)}
                         className={cn(
-                          'px-3 py-1.5 rounded-xl border text-xs font-bold',
+                          'px-3.5 py-1.5 rounded-full border text-xs font-bold transition-all',
                           doc.isBooked
-                            ? 'bg-muted/40 text-muted-foreground/40 line-through cursor-not-allowed'
+                            ? 'bg-muted/40 text-muted-foreground/40 line-through cursor-not-allowed border-transparent'
                             : bookDoctorId === doc.user_id
-                              ? 'bg-emerald-600 text-white border-emerald-600'
-                              : 'bg-background border-border'
+                              ? 'bg-emerald-500/[0.15] text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
+                              : 'bg-white/75 dark:bg-slate-900/60 border-slate-900/[0.08] dark:border-white/10 hover:bg-white'
                         )}
                       >
                         {doc.staff_name}
@@ -1708,7 +1718,7 @@ export default function Appointments() {
             )}
 
             <DialogFooter>
-              <Button type="submit" disabled={savingBooking || !bookTime} className="w-full rounded-xl font-bold">
+              <Button type="submit" disabled={savingBooking || !bookTime} className="w-full rounded-full font-bold">
                 {savingBooking && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
                 Save Appointment
               </Button>
@@ -1747,9 +1757,10 @@ export default function Appointments() {
                   <Button
                     type="button"
                     size="sm"
+                    variant="success"
                     disabled={checkInLoading}
                     onClick={() => checkInTarget && checkInPatientDirectlyToVitals(checkInTarget, p.id)}
-                    className="h-8 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
+                    className="h-8 rounded-full text-xs font-bold shrink-0"
                   >
                     Vitals →
                   </Button>

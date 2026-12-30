@@ -561,9 +561,9 @@ export default function PublicBooking() {
               whileTap={{ scale: 0.94 }}
               onClick={() => setShowLookupBox((v) => !v)}
               className={cn(
-                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-extrabold border transition-all shrink-0',
+                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-extrabold border transition-all shrink-0 backdrop-blur-xl',
                 showLookupBox
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                  ? 'bg-primary/[0.15] text-primary border-primary/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]'
                   : 'bg-white/75 dark:bg-slate-800/75 text-slate-800 dark:text-slate-100 border-white/80 dark:border-white/10 hover:bg-white shadow-xs'
               )}
             >
@@ -593,21 +593,21 @@ export default function PublicBooking() {
                       setSelectedTime('');
                     }}
                     className={cn(
-                      'inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] transition-all',
+                      'inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] transition-all backdrop-blur-md',
                       isSelectedDoc
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                        ? 'bg-primary/[0.15] text-primary border-primary/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]'
                         : 'bg-white/70 dark:bg-slate-800/70 border-white/80 dark:border-white/10 hover:bg-white dark:hover:bg-slate-800'
                     )}
                   >
-                    <Stethoscope className={cn('w-3 h-3 shrink-0', isSelectedDoc ? 'text-white' : 'text-blue-600')} />
+                    <Stethoscope className={cn('w-3 h-3 shrink-0', isSelectedDoc ? 'text-primary' : 'text-blue-600')} />
                     <span className="font-bold">{doc.full_name}</span>
                     {doc.qualifications && (
-                      <span className={cn('text-[10px]', isSelectedDoc ? 'text-blue-100' : 'text-muted-foreground')}>
+                      <span className="text-[10px] text-muted-foreground">
                         ({doc.qualifications})
                       </span>
                     )}
                     {docDays.length > 0 && (
-                      <span className={cn('text-[10px] font-bold', isSelectedDoc ? 'text-emerald-200' : 'text-blue-600 dark:text-blue-400')}>
+                      <span className={cn('text-[10px] font-bold', isSelectedDoc ? 'text-primary' : 'text-blue-600 dark:text-blue-400')}>
                         · {docDays.length === 7 ? 'Daily' : docDays.map((d) => DAY_SHORT[d]).join(', ')}
                       </span>
                     )}
@@ -1086,24 +1086,21 @@ export default function PublicBooking() {
                           setSelectedTime('');
                         }}
                         className={cn(
-                          'relative shrink-0 px-3.5 py-2 rounded-2xl border text-center transition-all min-w-[74px]',
+                          'relative shrink-0 px-3.5 py-2 rounded-2xl border text-center transition-all min-w-[74px] backdrop-blur-md',
                           isActive
-                            ? 'bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-600/25'
+                            ? 'bg-primary/[0.15] text-primary border-primary/35 shadow-[0_4px_14px_-4px_hsl(var(--primary)/0.25),inset_0_1px_0_rgba(255,255,255,0.65)]'
                             : 'bg-white/70 dark:bg-slate-800/70 border-white/80 dark:border-white/10 hover:bg-white'
                         )}
                       >
-                        <p className={cn('text-[11px] font-black leading-tight', isActive ? 'text-white' : 'text-foreground')}>
+                        <p className={cn('text-[11px] font-black leading-tight', isActive ? 'text-primary' : 'text-foreground')}>
                           {d.label}
                         </p>
-                        <p className={cn('text-[10px] font-semibold mt-0.5', isActive ? 'text-blue-100' : 'text-muted-foreground')}>
+                        <p className={cn('text-[10px] font-semibold mt-0.5', isActive ? 'text-primary/80' : 'text-muted-foreground')}>
                           {d.sub}
                         </p>
                         {d.hasOpen && (
                           <span
-                            className={cn(
-                              'inline-block w-1.5 h-1.5 rounded-full mt-1',
-                              isActive ? 'bg-emerald-300' : 'bg-emerald-500'
-                            )}
+                            className="inline-block w-1.5 h-1.5 rounded-full mt-1 bg-emerald-500"
                           />
                         )}
                       </motion.button>
@@ -1179,9 +1176,9 @@ export default function PublicBooking() {
                               setSelectedTime('');
                             }}
                             className={cn(
-                              'px-3.5 py-2 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-all',
+                              'px-3.5 py-2 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-all backdrop-blur-md',
                               effectiveDoctorId === d.user_id
-                                ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                                ? 'bg-primary/[0.15] text-primary border-primary/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]'
                                 : 'bg-white/75 dark:bg-slate-800/75 border-white/80 dark:border-white/10 hover:bg-white'
                             )}
                           >
@@ -1214,12 +1211,12 @@ export default function PublicBooking() {
                                       disabled={isBooked}
                                       onClick={() => setSelectedTime(slot)}
                                       className={cn(
-                                        'py-2 px-2 rounded-full border text-xs font-bold transition-all',
+                                        'py-2 px-2 rounded-full border text-xs font-bold transition-all backdrop-blur-md',
                                         isBooked
                                           ? 'bg-muted/40 text-muted-foreground/40 border-border/30 line-through cursor-not-allowed'
                                           : isPicked
-                                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-md shadow-emerald-600/25 ring-2 ring-emerald-400/40'
-                                            : 'bg-white/80 dark:bg-slate-800/75 border-white/80 dark:border-white/10 hover:border-blue-500'
+                                            ? 'bg-emerald-500/[0.16] text-emerald-700 dark:text-emerald-300 border-emerald-500/40 ring-2 ring-emerald-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]'
+                                            : 'bg-white/80 dark:bg-slate-800/75 border-white/80 dark:border-white/10 hover:border-primary/40'
                                       )}
                                     >
                                       {formatSlotDisplay(slot)}
@@ -1249,10 +1246,10 @@ export default function PublicBooking() {
                                 setSelectedDoctorId('');
                               }}
                               className={cn(
-                                'py-2 px-2 rounded-full border text-xs font-bold transition-all',
+                                'py-2 px-2 rounded-full border text-xs font-bold transition-all backdrop-blur-md',
                                 selectedTime === t
-                                  ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                                  : 'bg-white/80 dark:bg-slate-800/75 border-white/80 dark:border-white/10 hover:border-blue-500'
+                                  ? 'bg-primary/[0.15] text-primary border-primary/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]'
+                                  : 'bg-white/80 dark:bg-slate-800/75 border-white/80 dark:border-white/10 hover:border-primary/40'
                               )}
                             >
                               {formatSlotDisplay(t)}
@@ -1275,11 +1272,11 @@ export default function PublicBooking() {
                                 disabled={doc.isBooked}
                                 onClick={() => setSelectedDoctorId(doc.user_id)}
                                 className={cn(
-                                  'px-3.5 py-2 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-all',
+                                  'px-3.5 py-2 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-all backdrop-blur-md',
                                   doc.isBooked
                                     ? 'bg-muted/50 text-muted-foreground/50 line-through cursor-not-allowed'
                                     : selectedDoctorId === doc.user_id
-                                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                      ? 'bg-emerald-500/[0.16] text-emerald-700 dark:text-emerald-300 border-emerald-500/40'
                                       : 'bg-white/80 dark:bg-slate-800/75 border-white/80 dark:border-white/10 hover:border-emerald-500'
                                 )}
                               >
@@ -1333,7 +1330,7 @@ export default function PublicBooking() {
               <Button
                 type="submit"
                 disabled={submitting || !selectedTime}
-                className="w-full h-12 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-black text-sm shadow-[0_12px_28px_-6px_rgba(37,99,235,0.45)] gap-2 transition-all active:scale-[0.98]"
+                className="w-full h-12 rounded-full font-black text-sm gap-2 transition-all active:scale-[0.98]"
               >
                 {submitting ? (
                   <Loader2 className="w-4 h-4 animate-spin" />

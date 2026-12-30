@@ -17,6 +17,13 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SwipeableTabContent } from '@/components/ui/swipeable-tabs';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import PageBanner from '@/components/PageBanner';
 import { Printer, CheckCircle, Clock, RefreshCw, BellRing, Loader2, Receipt, Lock, Pencil, Search, X, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
@@ -926,15 +933,18 @@ export default function PrintQueue() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <select
+              <Select
                 value={sortOrder}
-                onChange={(e) => handleSortOrderChange(e.target.value as 'newest' | 'oldest')}
-                aria-label="Sort prescriptions"
-                className="h-8 px-2 rounded-full border border-border/60 bg-background/80 text-[11px] font-bold text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/20"
+                onValueChange={(v) => handleSortOrderChange(v as 'newest' | 'oldest')}
               >
-                <option value="newest">Newest</option>
-                <option value="oldest">Oldest</option>
-              </select>
+                <SelectTrigger aria-label="Sort prescriptions" className="h-8 w-[104px] px-3 rounded-full text-[11px] font-bold">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="newest" className="text-xs font-bold">Newest</SelectItem>
+                  <SelectItem value="oldest" className="text-xs font-bold">Oldest</SelectItem>
+                </SelectContent>
+              </Select>
               <Button
                 variant="outline"
                 size="icon"
@@ -944,8 +954,8 @@ export default function PrintQueue() {
                 className={cn(
                   "h-8 w-8 rounded-full border transition-all duration-200 active:scale-90 shadow-2xs shrink-0",
                   activeRefreshing
-                    ? "bg-primary/10 text-primary border-primary/40"
-                    : "bg-background text-foreground border-border hover:bg-muted/80"
+                    ? "bg-primary/15 text-primary border-primary/40"
+                    : ""
                 )}
               >
                 <RefreshCw className={cn("w-3.5 h-3.5 transition-transform", activeRefreshing && "animate-spin")} />

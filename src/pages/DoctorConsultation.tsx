@@ -627,7 +627,7 @@ Wishing you a quick recovery!
 
               <Button 
                 onClick={() => navigate(slug ? `/${slug}/profile` : '/profile')}
-                className="w-full py-6 rounded-2xl font-black text-sm bg-blue-600 hover:bg-blue-700 text-white shadow-xl shadow-blue-500/20 gap-2"
+                className="w-full py-6 rounded-full font-black text-sm gap-2"
               >
                 Complete Clinic & Doctor Profile Now
               </Button>
@@ -916,7 +916,7 @@ Wishing you a quick recovery!
         <DialogContent className="max-w-[950px] w-[96vw] h-[92vh] max-h-[94vh] p-0 flex flex-col overflow-hidden bg-slate-900 border-none shadow-2xl">
           <DialogHeader className="bg-white/70 dark:bg-slate-900/55 backdrop-blur-2xl p-3 sm:p-4 px-5 border-b border-slate-200 dark:border-slate-800 relative flex flex-row items-center justify-between shrink-0 z-20">
             <div className="flex items-center gap-2 z-10 flex-wrap">
-              <Button size="sm" onClick={() => printPrescription('#consultation-print-preview .print-container')} className="gap-2 h-9 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-sm">
+              <Button size="sm" onClick={() => printPrescription('#consultation-print-preview .print-container')} className="gap-2 h-9 text-xs font-bold rounded-full">
                 <Printer className="w-4 h-4" /> Print PDF
               </Button>
               <Button variant="outline" size="sm" onClick={() => shareToWhatsApp(selectedVisit, patient)} className="gap-2 border-emerald-500/30 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 h-9 text-xs font-bold rounded-xl">
@@ -979,7 +979,7 @@ Wishing you a quick recovery!
             </DialogTitle>
             <DialogDescription className="sr-only">Past visit prescription preview</DialogDescription>
             <div className="flex items-center gap-2 pr-6">
-              <Button size="sm" onClick={() => printPrescription('#history-rx-preview .print-container')} className="gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold h-9 px-4 rounded-xl shadow-sm">
+              <Button size="sm" onClick={() => printPrescription('#history-rx-preview .print-container')} className="gap-2 font-bold h-9 px-4 rounded-full">
                 <Printer className="w-4 h-4" /> <span>Print</span>
               </Button>
             </div>
@@ -1453,7 +1453,7 @@ Wishing you a quick recovery!
                     : (slug ? `/${slug}/profile` : '/profile')
                 );
               }}
-              className="flex-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs uppercase tracking-wider shadow-md shadow-blue-500/20"
+              className="flex-1 rounded-full font-black text-xs uppercase tracking-wider"
             >
               {(isClinicNameMissing || isClinicAddressMissing) ? 'Go to Settings' : 'Go to Profile'}
             </Button>

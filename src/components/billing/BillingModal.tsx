@@ -1283,10 +1283,10 @@ export default function BillingModal({
                           type="button"
                           onClick={() => setPaymentMode(mode)}
                           className={cn(
-                            "py-2 rounded-xl text-xs font-black uppercase border transition-all",
+                            "py-2 rounded-full text-xs font-black uppercase border transition-all backdrop-blur-md",
                             paymentMode === mode
-                              ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                              : "bg-card text-foreground border-border hover:bg-muted/80"
+                              ? "bg-primary/[0.15] text-primary border-primary/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]"
+                              : "bg-white/75 dark:bg-slate-900/60 text-foreground border-slate-900/[0.08] dark:border-white/10 hover:bg-white"
                           )}
                         >
                           {mode}
@@ -1357,7 +1357,7 @@ export default function BillingModal({
                       variant="outline"
                       disabled={saving}
                       onClick={() => setIsEditingExisting(false)}
-                      className="rounded-xl font-bold text-xs h-10"
+                      className="rounded-full font-bold text-xs h-10"
                     >
                       Cancel Edit
                     </Button>
@@ -1366,7 +1366,7 @@ export default function BillingModal({
                       type="button"
                       disabled={saving || items.length === 0}
                       onClick={handleSubmitRevision}
-                      className="rounded-xl font-bold text-xs h-10 gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground"
+                      className="rounded-full font-bold text-xs h-10 gap-1.5"
                     >
                       {saving ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -1385,7 +1385,7 @@ export default function BillingModal({
                       variant="outline"
                       disabled={saving || items.length === 0}
                       onClick={() => handleSaveAndPrint(false)}
-                      className="rounded-xl font-bold text-xs h-10 gap-1.5"
+                      className="rounded-full font-bold text-xs h-10 gap-1.5"
                     >
                       <span>Save Only</span>
                       <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-muted-foreground text-[10px] font-mono border border-border">F11</kbd>
@@ -1393,13 +1393,14 @@ export default function BillingModal({
                     <Button
                       ref={submitBtnRef}
                       type="button"
+                      variant="success"
                       disabled={saving || items.length === 0}
                       onClick={() => handleSaveAndPrint(true)}
-                      className="rounded-xl font-bold text-xs h-10 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                      className="rounded-full font-bold text-xs h-10 gap-1.5"
                     >
                       {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
                       <span>Save &amp; Print</span>
-                      <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono">F12</kbd>
+                      <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono">F12</kbd>
                     </Button>
                   </div>
                 )}

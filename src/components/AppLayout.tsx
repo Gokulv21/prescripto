@@ -347,15 +347,15 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                 onMouseLeave={() => setHoveredItem(null)}
                 onClick={() => navigateTab(item.path)}
                 className={cn(
-                  "w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 relative z-10",
-                  isActive ? "text-white" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  "w-full flex items-center gap-3.5 px-3 py-2.5 rounded-2xl text-xs font-bold transition-all duration-200 relative z-10",
+                  isActive ? "text-primary font-extrabold" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                 )}
               >
                 {/* Active Highlight Pill */}
                 {isActive && (
                   <motion.div
                     layoutId="sidebar-active"
-                    className="absolute inset-0 bg-primary shadow-md shadow-primary/25 rounded-xl -z-10"
+                    className="absolute inset-0 bg-primary/[0.15] dark:bg-primary/25 border border-primary/25 backdrop-blur-xl shadow-[0_4px_14px_-4px_hsl(var(--primary)/0.25),inset_0_1px_0_rgba(255,255,255,0.65)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] rounded-2xl -z-10"
                     transition={{ type: "spring", bounce: 0.2, duration: 0.4 }}
                   />
                 )}
@@ -810,7 +810,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                     <div className={cn(
                       "w-9 h-9 rounded-2xl flex items-center justify-center transition-transform shrink-0",
                       isActive
-                        ? "bg-primary text-white shadow-md scale-105"
+                        ? "bg-primary/[0.16] dark:bg-primary/25 text-primary border border-primary/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] scale-105"
                         : "bg-slate-900/[0.06] dark:bg-white/[0.08] text-slate-700 dark:text-slate-200"
                     )}>
                       <div className="w-4 h-4">{item.icon}</div>

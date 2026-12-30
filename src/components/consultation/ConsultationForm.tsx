@@ -302,7 +302,7 @@ export default function ConsultationForm({
           </div>
 
           <Button
-            variant="outline"
+            variant="default"
             size="sm"
             onClick={() => {
               if (!isWritingMode) {
@@ -315,7 +315,7 @@ export default function ConsultationForm({
               onOpenDigitalRx();
             }}
             className={cn(
-              "h-auto min-h-[2.25rem] py-2 px-3 sm:px-6 bg-blue-600 text-white hover:bg-blue-700 transition-all shadow-lg rounded-xl border-none w-full sm:w-auto justify-center",
+              "h-auto min-h-[2.25rem] py-2 px-4 sm:px-6 rounded-full w-full sm:w-auto justify-center transition-all",
               !isWritingMode && "opacity-40"
             )}
           >
@@ -438,7 +438,7 @@ export default function ConsultationForm({
                     e.preventDefault();
                     addDiagnosisTag(diagnosis);
                   }}
-                  className="h-8 px-3 rounded-lg text-xs font-bold shrink-0"
+                  className="h-8 px-3 rounded-full text-xs font-bold shrink-0"
                 >
                   + Add
                 </Button>
@@ -446,8 +446,8 @@ export default function ConsultationForm({
             </div>
 
             {showDiagnosisSuggestions && diagnosis.trim() && (
-              <div className="absolute top-full left-0 right-0 mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl z-[75] overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150">
-                 <div className="max-h-60 overflow-y-auto p-1">
+              <div className="absolute top-full left-0 right-0 mt-1.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-900/[0.08] dark:border-white/[0.12] rounded-2xl shadow-[0_18px_44px_-12px_rgba(15,23,42,0.22)] z-[75] overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]">
+                 <div className="max-h-60 overflow-y-auto no-scrollbar p-1.5">
                     {(() => {
                       const matched = getDiagnosisSuggestions(diagnosis);
                       if (matched.length === 0) {
@@ -467,13 +467,13 @@ export default function ConsultationForm({
                           }}
                           onMouseEnter={() => setSuggestionIndex(i)}
                           className={cn(
-                            "w-full text-left px-4 py-2.5 text-sm font-bold rounded-lg transition-colors flex items-center gap-2",
+                            "w-full text-left px-3.5 py-2.5 text-sm font-bold rounded-xl transition-colors flex items-center gap-2",
                             suggestionIndex === i
-                              ? "bg-blue-600 text-white"
-                              : "hover:bg-blue-50 dark:hover:bg-blue-500/10 text-slate-700 dark:text-slate-300"
+                              ? "bg-primary/[0.14] text-primary"
+                              : "hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06] text-foreground"
                           )}
                         >
-                          <Search className={cn("w-3.5 h-3.5", suggestionIndex === i ? "text-white/70" : "text-slate-400")} />
+                          <Search className={cn("w-3.5 h-3.5", suggestionIndex === i ? "text-primary" : "text-slate-400")} />
                           {h}
                         </button>
                       ));

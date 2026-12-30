@@ -683,7 +683,7 @@ export default function PatientList() {
                 <Button 
                   size="sm" 
                   onClick={() => setAddVisitOpen(true)}
-                  className="gap-1.5 font-bold shadow-sm bg-primary text-primary-foreground hover:bg-primary/90"
+                  className="gap-1.5 font-bold"
                 >
                   <Plus className="w-4 h-4" /> Add Visit
                 </Button>
@@ -945,7 +945,7 @@ export default function PatientList() {
               <Button 
                 size="sm" 
                 onClick={() => printPrescription('.print-container')} 
-                className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold h-8 sm:h-9 px-3 sm:px-4 rounded-xl shadow-sm text-xs sm:text-sm"
+                className="gap-1.5 font-bold h-8 sm:h-9 px-3 sm:px-4 rounded-full text-xs sm:text-sm"
               >
                 <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> 
                 <span>Print</span>

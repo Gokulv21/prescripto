@@ -712,7 +712,7 @@ export default function ClinicSettings() {
 
                 <Button
                   onClick={() => setTourStep(2)}
-                  className="w-full h-12 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs uppercase tracking-wider gap-2 shadow-lg"
+                  className="w-full h-12 rounded-full font-black text-xs uppercase tracking-wider gap-2"
                 >
                   Configure Identity & Prescriptions <ArrowRight className="w-4 h-4" />
                 </Button>
@@ -728,7 +728,7 @@ export default function ClinicSettings() {
                 </p>
                 <Button
                   onClick={() => setShowOnboardingTour(false)}
-                  className="w-full h-12 rounded-xl bg-slate-900 dark:bg-white dark:text-slate-900 text-white font-black text-xs uppercase tracking-wider shadow-lg"
+                  className="w-full h-12 rounded-full font-black text-xs uppercase tracking-wider"
                 >
                   Start Customizing Now
                 </Button>
@@ -756,9 +756,9 @@ export default function ClinicSettings() {
               onClick={handleSaveAllSettings}
               disabled={savingSettings || !isClinicOwner}
               className={cn(
-                "h-11 px-6 rounded-xl font-black text-xs uppercase tracking-wider transition-all gap-2",
+                "h-11 px-6 rounded-full font-black text-xs uppercase tracking-wider transition-all gap-2",
                 isClinicOwner
-                ? "shadow-sm hover:shadow"
+                ? ""
                 : "bg-amber-500/15 dark:bg-amber-500/15 text-amber-900 dark:text-amber-200 cursor-not-allowed border border-amber-500/40 disabled:opacity-100"
               )}
             >

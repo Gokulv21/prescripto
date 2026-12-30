@@ -2485,6 +2485,7 @@ export default function DoctorProfile() {
                         </Button>
                         <Button
                             type="button"
+                            variant="destructive"
                             onClick={() => {
                                 const target = mediaDeleteConfirm;
                                 setMediaDeleteConfirm(null);
@@ -2492,7 +2493,7 @@ export default function DoctorProfile() {
                                 else if (target === 'watermark') void executeDeleteWatermark();
                                 else if (target === 'avatar') void executeDeletePhoto();
                             }}
-                            className="rounded-xl font-black text-xs bg-red-600 hover:bg-red-700 text-white flex-1 sm:flex-none"
+                            className="rounded-full font-black text-xs flex-1 sm:flex-none"
                         >
                             Yes, Remove
                         </Button>

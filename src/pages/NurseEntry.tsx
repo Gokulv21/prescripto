@@ -923,7 +923,7 @@ export default function NurseEntry() {
                             <Button 
                                 onClick={handleNewPatientNext} 
                                 size="lg" 
-                                className="w-full md:w-auto h-12 sm:h-14 px-4 sm:px-10 rounded-xl font-bold text-sm sm:text-base md:text-lg shadow-xl shadow-primary/20 hover:translate-y-[-2px] hover:shadow-primary/30 active:translate-y-[0px] transition-all flex items-center justify-center gap-2 mb-2 md:mb-0"
+                                className="w-full md:w-auto h-12 sm:h-14 px-5 sm:px-10 rounded-full font-bold text-sm sm:text-base md:text-lg hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 mb-2 md:mb-0"
                             >
                                 <span>Continue — Record Vitals</span>
                                 <ChevronDown className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
@@ -1111,10 +1111,10 @@ export default function NurseEntry() {
               </div>
               
               <div className="flex flex-col md:flex-row gap-3 sm:gap-4 pt-4">
-                <Button variant="outline" size="lg" onClick={() => setStep('patient')} className="order-2 md:order-1 flex-1 h-12 sm:h-14 rounded-xl sm:rounded-2xl font-bold text-sm sm:text-base text-muted-foreground group border-border hover:bg-muted">
+                <Button variant="outline" size="lg" onClick={() => setStep('patient')} className="order-2 md:order-1 flex-1 h-12 sm:h-14 rounded-full font-bold text-sm sm:text-base text-muted-foreground group">
                     <ChevronDown className="w-4 h-4 sm:w-5 sm:h-5 mr-2 rotate-90 group-hover:-translate-x-1 transition-transform" /> Go Back
                 </Button>
-                <Button onClick={submitVisit} disabled={loading} size="lg" className="order-1 md:order-2 flex-[2] h-12 sm:h-14 rounded-xl sm:rounded-2xl font-black text-base sm:text-xl shadow-2xl shadow-primary/30">
+                <Button onClick={submitVisit} disabled={loading} size="lg" className="order-1 md:order-2 flex-[2] h-12 sm:h-14 rounded-full font-black text-base sm:text-xl">
                   {loading ? <Loader2 className="w-5 h-5 sm:w-6 sm:h-6 animate-spin mr-2 sm:mr-3 font-bold" /> : <CheckCircle className="w-5 h-5 sm:w-6 sm:h-6 mr-2 sm:mr-3" />}
                   Submit & Queue Patient
                 </Button>
