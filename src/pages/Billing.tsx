@@ -27,6 +27,7 @@ import {
   fetchClinicBillingSettings,
   fetchBillingCatalog,
   fetchClinicInvoicesToday,
+  getInvoiceCustomerDisplayName,
   updateInvoicePaymentStatus,
   fetchInvoiceRevisionRequests,
   approveInvoiceRevision,
@@ -176,7 +177,7 @@ export default function Billing() {
       ? [...invoices]
       : invoices.filter((inv) =>
           inv.invoice_number.toLowerCase().includes(q) ||
-          (inv.patients?.name || '').toLowerCase().includes(q) ||
+          getInvoiceCustomerDisplayName(inv).toLowerCase().includes(q) ||
           String(inv.visits?.token_number || '').includes(q)
         );
     list.sort((a, b) => {
@@ -605,9 +606,7 @@ export default function Billing() {
                           {inv.invoice_number}
                         </span>
                         <span className="font-bold text-base text-foreground truncate">
-                          {inv.patients
-                            ? `${inv.patients.title ? inv.patients.title + ' ' : ''}${inv.patients.name}`
-                            : 'Walk-in Patient'}
+                          {getInvoiceCustomerDisplayName(inv)}
                         </span>
                         {inv.visits?.token_number && (
                           <Badge variant="secondary" className="bg-blue-500/10 text-blue-600 border-none text-[10px] font-black">
@@ -696,9 +695,7 @@ export default function Billing() {
             <DialogDescription className="text-xs">
               Patient:{' '}
               <strong>
-                {previewRevision?.clinic_invoices?.patients
-                  ? `${previewRevision.clinic_invoices.patients.title ? previewRevision.clinic_invoices.patients.title + ' ' : ''}${previewRevision.clinic_invoices.patients.name}`
-                  : 'Walk-in Patient'}
+                {getInvoiceCustomerDisplayName(previewRevision?.clinic_invoices)}
               </strong>{' '}
               · Requested by {previewRevision?.requested_by_name || 'Staff'} · Status:{' '}
               <strong>{previewRevision?.status?.toUpperCase()}</strong>

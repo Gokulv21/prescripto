@@ -20,9 +20,12 @@ import { useAuth } from '@/lib/auth';
 import { printPrescription } from '@/lib/printPrescription';
 import {
   createClinicInvoice,
+  encodeWalkInInvoiceNotes,
+  getInvoiceCustomerDisplayName,
   resolveConsultationFeeForVisit,
   reviseClinicInvoice,
   requestInvoiceRevision,
+  splitWalkInInvoiceNotes,
 } from '@/lib/billingService';
 import type {
   BillingCatalogItem,
@@ -87,6 +90,7 @@ export default function BillingModal({
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('paid');
   const [splitCash, setSplitCash] = useState<string>('0');
   const [splitUpi, setSplitUpi] = useState<string>('0');
+  const [walkInCustomerName, setWalkInCustomerName] = useState('');
   const [notes, setNotes] = useState('');
   const [customName, setCustomName] = useState('');
   const [customPrice, setCustomPrice] = useState('');
@@ -199,7 +203,9 @@ export default function BillingModal({
         setPaymentStatus((existingInvoice.payment_status as PaymentStatus) || 'paid');
         setSplitCash(String(existingInvoice.cash_amount || 0));
         setSplitUpi(String(existingInvoice.upi_amount || 0));
-        setNotes(existingInvoice.notes || '');
+        const { customerName, cleanNotes } = splitWalkInInvoiceNotes(existingInvoice.notes);
+        setWalkInCustomerName(customerName);
+        setNotes(cleanNotes);
         setIsEditingExisting(true);
       } else {
         setIsEditingExisting(false);
@@ -222,6 +228,7 @@ export default function BillingModal({
           setPaymentStatus((parsed.paymentStatus as PaymentStatus) || 'paid');
           setSplitCash(String(parsed.splitCash ?? '0'));
           setSplitUpi(String(parsed.splitUpi ?? '0'));
+          setWalkInCustomerName(String(parsed.walkInCustomerName || ''));
           setNotes(String(parsed.notes || ''));
           setCustomName(String(parsed.customName || ''));
           setCustomPrice(String(parsed.customPrice || ''));
@@ -238,6 +245,7 @@ export default function BillingModal({
     setPaymentStatus('paid');
     setSplitCash('0');
     setSplitUpi('0');
+    setWalkInCustomerName('');
     setNotes('');
     setCustomName('');
     setCustomPrice('');
@@ -318,6 +326,7 @@ export default function BillingModal({
           paymentStatus,
           splitCash,
           splitUpi,
+          walkInCustomerName,
           notes,
           customName,
           customPrice,
@@ -337,6 +346,7 @@ export default function BillingModal({
     paymentStatus,
     splitCash,
     splitUpi,
+    walkInCustomerName,
     notes,
     customName,
     customPrice,
@@ -504,7 +514,9 @@ export default function BillingModal({
     setPaymentStatus((activeReceipt.payment_status as PaymentStatus) || 'paid');
     setSplitCash(String(activeReceipt.cash_amount || 0));
     setSplitUpi(String(activeReceipt.upi_amount || 0));
-    setNotes(activeReceipt.notes || '');
+    const { customerName, cleanNotes } = splitWalkInInvoiceNotes(activeReceipt.notes);
+    setWalkInCustomerName(customerName);
+    setNotes(cleanNotes);
     setIsEditingExisting(true);
   };
 
@@ -519,6 +531,11 @@ export default function BillingModal({
 
     setSaving(true);
     try {
+      const encodedNotes =
+        !activeReceipt.patients?.id && !patient?.id
+          ? encodeWalkInInvoiceNotes(notes, walkInCustomerName)
+          : notes;
+
       const payload = {
         clinicId: clinic.id,
         invoiceId: activeReceipt.id,
@@ -531,7 +548,7 @@ export default function BillingModal({
         paymentStatus,
         cashAmount: cashAmt,
         upiAmount: upiAmt,
-        notes,
+        notes: encodedNotes,
       };
 
       if (isClinicOwner) {
@@ -578,6 +595,11 @@ export default function BillingModal({
     }
 
     setSaving(true);
+    const encodedNotes =
+      !visit?.id && !patient?.id
+        ? encodeWalkInInvoiceNotes(notes, walkInCustomerName)
+        : notes;
+
     try {
       const inv = await createClinicInvoice({
         clinicId: clinic.id,
@@ -591,7 +613,7 @@ export default function BillingModal({
         paymentMode,
         cashAmount: cashAmt,
         upiAmount: upiAmt,
-        notes,
+        notes: encodedNotes,
         createdBy: userId,
         prefix: settings.invoice_prefix,
       });
@@ -623,11 +645,11 @@ export default function BillingModal({
     }
   };
 
-  // Keyboard shortcuts inside Billing Dialog: F11 = Save Only, F12 = Save & Print (or Reprint receipt)
+  // Keyboard shortcuts inside Billing Dialog: F6 = Save Only, F7 = Save & Print (or Reprint receipt)
   const billingShortcutRef = useRef<(e: KeyboardEvent) => void>(() => {});
   billingShortcutRef.current = (e: KeyboardEvent) => {
     if (!open) return;
-    if (e.key === 'F11' && !activeReceipt && !isEditingExisting) {
+    if (e.key === 'F6' && !activeReceipt && !isEditingExisting) {
       e.preventDefault();
       e.stopPropagation();
       if (!saving && items.length > 0) {
@@ -637,7 +659,7 @@ export default function BillingModal({
       }
       return;
     }
-    if (e.key === 'F12') {
+    if (e.key === 'F7') {
       e.preventDefault();
       e.stopPropagation();
       if (!activeReceipt && !isEditingExisting) {
@@ -659,11 +681,13 @@ export default function BillingModal({
     return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
   }, [open]);
 
-  const patientDisplayName = activeReceipt?.patients
-    ? `${activeReceipt.patients.title ? activeReceipt.patients.title + ' ' : ''}${activeReceipt.patients.name}`
+  const isWalkInEditor = !visit?.id && !patient?.id && !activeReceipt?.patients?.id;
+
+  const patientDisplayName = activeReceipt
+    ? getInvoiceCustomerDisplayName(activeReceipt)
     : patient
       ? `${patient.title ? patient.title + ' ' : ''}${patient.name}`
-      : 'Walk-in Patient';
+      : walkInCustomerName.trim() || 'Walk-in Patient';
 
   const receiptItems: InvoiceLineItem[] = activeReceipt?.clinic_invoice_items || items;
 
@@ -738,7 +762,7 @@ export default function BillingModal({
                   size="sm"
                 >
                   <Printer className="w-4 h-4" /> Print Receipt ({settings.receipt_format === 'thermal' ? '80mm' : 'A4'})
-                  <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono">F12</kbd>
+                  <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono">F7</kbd>
                 </Button>
               </div>
             </div>
@@ -907,6 +931,28 @@ export default function BillingModal({
         ) : (
           /* ── BILL DRAFTING & CHECKOUT FORM ── */
           <div className="p-6 space-y-5">
+            {isWalkInEditor && (
+              <div className="space-y-1.5">
+                <Label htmlFor="walkin-customer-name" className="text-[11px] font-black uppercase tracking-wider text-muted-foreground">
+                  Patient / Customer Name <span className="font-normal normal-case">(Optional)</span>
+                </Label>
+                <Input
+                  id="walkin-customer-name"
+                  value={walkInCustomerName}
+                  onChange={(e) => setWalkInCustomerName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      customNameRef.current?.focus();
+                    }
+                  }}
+                  maxLength={80}
+                  placeholder="Enter patient or customer name (leave blank for Walk-in Patient)"
+                  className="h-10 rounded-xl text-sm"
+                />
+              </div>
+            )}
+
             {/* Quick Add from Owner Catalog (Top 5 Frequently Used + Expand) */}
             {quickCatalogItems.length > 0 && (
               <div className="space-y-2">
@@ -968,26 +1014,32 @@ export default function BillingModal({
                         setPaymentStatus('paid');
                         setSplitCash('0');
                         setSplitUpi('0');
+                        setWalkInCustomerName('');
                         setNotes('');
                         setCustomName('');
                         setCustomPrice('');
-                        const effectiveDocId = doctorId || visit?.assigned_doctor_id || null;
-                        const { amount, isFollowup: followup } = await resolveConsultationFeeForVisit({
-                          clinicId: clinic.id,
-                          patientId: patient?.id,
-                          visitId: visit?.id,
-                          doctorId: effectiveDocId,
-                          settings,
-                          catalog,
-                        });
-                        setIsFollowup(followup);
-                        setItems([{
-                          item_name: followup ? 'Follow-Up Consultation' : 'Consultation Fee',
-                          category: 'consultation',
-                          quantity: 1,
-                          unit_price: amount,
-                          line_total: amount,
-                        }]);
+                        if (!visit?.id && !patient?.id) {
+                          setIsFollowup(false);
+                          setItems([]);
+                        } else {
+                          const effectiveDocId = doctorId || visit?.assigned_doctor_id || null;
+                          const { amount, isFollowup: followup } = await resolveConsultationFeeForVisit({
+                            clinicId: clinic.id,
+                            patientId: patient?.id,
+                            visitId: visit?.id,
+                            doctorId: effectiveDocId,
+                            settings,
+                            catalog,
+                          });
+                          setIsFollowup(followup);
+                          setItems([{
+                            item_name: followup ? 'Follow-Up Consultation' : 'Consultation Fee',
+                            category: 'consultation',
+                            quantity: 1,
+                            unit_price: amount,
+                            line_total: amount,
+                          }]);
+                        }
                         toast.info('Draft cleared');
                       }}
                       className="text-[10px] font-bold text-rose-600 hover:underline"
@@ -1322,7 +1374,7 @@ export default function BillingModal({
                       className="rounded-xl font-bold text-xs h-10 gap-1.5"
                     >
                       <span>Save Only</span>
-                      <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-muted-foreground text-[10px] font-mono border border-border">F11</kbd>
+                      <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-muted-foreground text-[10px] font-mono border border-border">F6</kbd>
                     </Button>
                     <Button
                       ref={submitBtnRef}
@@ -1333,7 +1385,7 @@ export default function BillingModal({
                     >
                       {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
                       <span>Save &amp; Print</span>
-                      <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono">F12</kbd>
+                      <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono">F7</kbd>
                     </Button>
                   </div>
                 )}

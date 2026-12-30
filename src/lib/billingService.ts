@@ -25,6 +25,46 @@ export function getDefaultBillingSettings(clinicId: string): ClinicBillingSettin
   };
 }
 
+const WALKIN_NAME_PREFIX = '[Walk-In:';
+
+export function splitWalkInInvoiceNotes(rawNotes?: string | null): {
+  customerName: string;
+  cleanNotes: string;
+} {
+  const text = (rawNotes || '').trim();
+  if (!text.startsWith(WALKIN_NAME_PREFIX)) {
+    return { customerName: '', cleanNotes: text };
+  }
+  const closeIdx = text.indexOf(']');
+  if (closeIdx === -1) {
+    return { customerName: '', cleanNotes: text };
+  }
+  const customerName = text.slice(WALKIN_NAME_PREFIX.length, closeIdx).trim();
+  const rest = text
+    .slice(closeIdx + 1)
+    .replace(/^\s*[-—·|]+\s*/, '')
+    .trim();
+  return { customerName, cleanNotes: rest };
+}
+
+export function encodeWalkInInvoiceNotes(notes?: string | null, customerName?: string | null): string | undefined {
+  const cleanName = (customerName || '').replace(/[\[\]]/g, '').trim();
+  const cleanNote = splitWalkInInvoiceNotes(notes).cleanNotes;
+  if (!cleanName) return cleanNote || undefined;
+  return cleanNote ? `${WALKIN_NAME_PREFIX} ${cleanName}] — ${cleanNote}` : `${WALKIN_NAME_PREFIX} ${cleanName}]`;
+}
+
+export function getInvoiceCustomerDisplayName(inv?: {
+  patients?: { title?: string | null; name?: string | null } | null;
+  notes?: string | null;
+} | null): string {
+  if (inv?.patients?.name) {
+    return `${inv.patients.title ? `${inv.patients.title} ` : ''}${inv.patients.name}`.trim();
+  }
+  const { customerName } = splitWalkInInvoiceNotes(inv?.notes);
+  return customerName || 'Walk-in Patient';
+}
+
 export function isBillingSchemaMissing(error: any): boolean {
   const code = String(error?.code || '').toUpperCase();
   const msg = String(error?.message || '').toLowerCase();
