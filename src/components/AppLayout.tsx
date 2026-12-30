@@ -1,6 +1,6 @@
 import { ReactNode, useState, useRef, useEffect } from 'react';
 import { useAuth, AppRole } from '@/lib/auth';
-import { useNavigate, useLocation, useParams } from 'react-router-dom';
+import { useNavigate, useLocation, useParams, useNavigationType } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import {
   Stethoscope, ClipboardPlus, Printer, BarChart3, Users, LogOut, Home, Menu, HelpCircle, Sun, Moon, Monitor, ChevronDown, Info, Tv, User, LayoutGrid, Building2, Mail, Settings, X, Receipt, Calendar
@@ -12,7 +12,7 @@ import logo from '@/assets/logo.png';
 import { motion, AnimatePresence } from 'framer-motion';
 import NotificationCenter from './NotificationCenter';
 import { PrescriptoPiko } from './piko/PrescriptoPiko';
-import { useModalBackHandler, wasHandledByModalBack } from '@/lib/backNavigation';
+import { useModalBackHandler, wasHandledByModalBack, clearModalHistoryMarker } from '@/lib/backNavigation';
 import { isProFeatureUnlocked } from '@/lib/subscriptionService';
 import { RubberBandContainer } from './RubberBandScroll';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -50,8 +50,10 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const scrollRef = useRef<HTMLDivElement>(null);
   const navDirectionRef = useRef<'forward' | 'back' | 'tab'>('tab');
+  const hasMountedRef = useRef(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
 
   const enablePullToRefresh = /\/(dashboard|appointments|nurse|consultation|print|billing|patients|analytics)(\/|$)/i.test(
@@ -70,9 +72,12 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
   );
 
   useEffect(() => {
+    hasMountedRef.current = true;
     if (scrollRef.current) {
       scrollRef.current.scrollTop = 0;
     }
+    // Reset explicit direction after the route transition has mounted
+    navDirectionRef.current = 'tab';
   }, [location.pathname]);
 
   const { slug } = useParams();
@@ -89,11 +94,6 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
     location.pathname === '/' ||
     location.pathname.endsWith('/dashboard');
 
-  const isCurrentlyDashboardRef = useRef(isCurrentlyDashboard);
-  useEffect(() => {
-    isCurrentlyDashboardRef.current = isCurrentlyDashboard;
-  }, [isCurrentlyDashboard]);
-
   const isMobileMenuOpenRef = useRef(isMobileMenuOpen);
   useEffect(() => {
     isMobileMenuOpenRef.current = isMobileMenuOpen;
@@ -107,9 +107,11 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
       if (isCurrentlyDashboard) {
         sessionStorage.setItem(`prescripto_nav_root_${slug}`, 'true');
       } else if (!hasHistoryRoot) {
+        // Capture the current URL BEFORE replaceState overwrites window.location.pathname
+        const currentUrl = window.location.pathname + window.location.search;
         const fullDashboardUrl = `/prescripto/${slug}/dashboard`;
         window.history.replaceState({ isRoot: true }, '', fullDashboardUrl);
-        window.history.pushState(null, '', window.location.pathname + window.location.search);
+        window.history.pushState({ isTab: true }, '', currentUrl);
         sessionStorage.setItem(`prescripto_nav_root_${slug}`, 'true');
       }
     } catch (e) {
@@ -125,7 +127,11 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
   // This keeps the stack clean as [..., Dashboard, CurrentTab].
   // When Back is pressed from any tab, it pops directly to Dashboard!
   const navigateTab = (targetPath: string) => {
-    const isSittingOnModalEntry = Boolean((window.history.state as any)?.__prescriptoModalId);
+    const isSittingOnModalEntry = Boolean((window.history.state as { __prescriptoModalId?: string } | null)?.__prescriptoModalId);
+    if (isSittingOnModalEntry) {
+      // Clear marker synchronously so closing the drawer/modal won't fire an errant history.back()
+      clearModalHistoryMarker();
+    }
     if (isMobileMenuOpen) {
       setIsMobileMenuOpen(false);
     }
@@ -151,11 +157,11 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
   // Instagram-style Back Button listener:
   // Catches Android back button, mobile browser back, or swipe gestures.
   // If an overlay/modal (like a prescription preview or menu sheet) was open, only that overlay closes.
-  // Otherwise, whichever secondary page the user was on, pressing Back jumps directly to Home (Dashboard).
+  // Otherwise, whichever secondary page the user was on, pressing Back lands cleanly on Dashboard.
   useEffect(() => {
-    const handlePopState = () => {
-      // 1. If a modal/overlay/menu just handled this Back press, stay on the current page
-      if (wasHandledByModalBack()) {
+    const handlePopState = (event: PopStateEvent) => {
+      // 1. If a modal/overlay/menu handled this Back press, stay on the current page
+      if (wasHandledByModalBack(event)) {
         return;
       }
 
@@ -165,13 +171,19 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
         return;
       }
 
-      // 3. Flat Hub-and-Spoke Back Navigation:
-      // From any secondary tab, Back / Back-swipe always goes directly to Dashboard (no history tree).
-      if (!isCurrentlyDashboardRef.current) {
-        navDirectionRef.current = 'back';
+      // 3. Always animate browser/hardware Back from the left.
+      navDirectionRef.current = 'back';
+
+      // Check the ACTUAL popped URL instead of the stale pre-render ref so we don't
+      // fire a duplicate navigate() when the browser already popped onto Dashboard.
+      const poppedPath = window.location.pathname;
+      const alreadyAtDashboard =
+        poppedPath === '/' ||
+        poppedPath === `/prescripto${dashboardPath}` ||
+        poppedPath.endsWith('/dashboard');
+
+      if (!alreadyAtDashboard) {
         navigate(dashboardPath, { replace: true });
-      } else {
-        navDirectionRef.current = 'back';
       }
     };
 
@@ -541,14 +553,14 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
               <motion.div
                 key={location.pathname}
                 initial={
-                  navDirectionRef.current === 'back'
-                    ? { opacity: 0.4, x: -56 }
+                  navDirectionRef.current === 'back' || (hasMountedRef.current && navigationType === 'POP')
+                    ? { opacity: 0.25, x: -40 }
                     : navDirectionRef.current === 'forward'
-                      ? { opacity: 0.4, x: 44 }
-                      : { opacity: 0, y: 8 }
+                      ? { opacity: 0.25, x: 40 }
+                      : { opacity: 0, y: 10 }
                 }
                 animate={{ opacity: 1, x: 0, y: 0 }}
-                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                 style={{ willChange: 'transform, opacity' }}
               >
                 {children}
@@ -673,16 +685,12 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
       <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
         <SheetContent
           side="bottom"
-          className="z-[70] p-0 border-0 bg-transparent shadow-none overflow-visible [&>button.absolute]:hidden"
+          className="z-[70] p-0 border-0 bg-transparent shadow-none overflow-visible [&>button.absolute]:hidden data-[state=open]:duration-300 data-[state=closed]:duration-200"
           style={{ height: 'auto', maxHeight: '90dvh' }}
         >
           <SheetTitle className="sr-only">All Modules Launcher</SheetTitle>
           <SheetDescription className="sr-only">Access all clinic tools and pages</SheetDescription>
-          <motion.div
-            initial={{ y: "100%", opacity: 0.5, scale: 0.97 }}
-            animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={{ y: "100%", opacity: 0, scale: 0.97 }}
-            transition={{ type: "spring", damping: 28, stiffness: 350 }}
+          <div
             className="mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] max-h-[85dvh] overflow-y-auto rounded-[2rem] border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_-15px_45px_rgba(15,23,42,0.22),inset_0_1.5px_1px_rgba(255,255,255,0.85)] dark:shadow-[0_-15px_45px_rgba(0,0,0,0.65)] bg-white/75 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200"
           >
             {/* Grab Handle */}
@@ -803,7 +811,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                 <span>Sign Out</span>
               </button>
             </div>
-          </motion.div>
+          </div>
         </SheetContent>
       </Sheet>
 

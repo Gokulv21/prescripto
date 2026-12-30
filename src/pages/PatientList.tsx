@@ -101,14 +101,9 @@ export default function PatientList() {
   // Vitals input refs for Enter key navigation
   const weightRef = useRef<HTMLInputElement>(null);
 
-  // Mobile Back Button: close topmost open modal (Prescription -> Add Visit -> Patient Detail) instead of leaving the page
-  useModalBackHandler(!!selectedPatient, () => {
-    setSelectedPatient(null);
-    setEditing(false);
-  });
+  // Mobile Back Button: exit inline Edit mode before closing the Patient Detail dialog
+  // (Dialog-backed modals already register useModalBackHandler inside ui/dialog.tsx)
   useModalBackHandler(editing, () => setEditing(false));
-  useModalBackHandler(addVisitOpen, () => setAddVisitOpen(false));
-  useModalBackHandler(!!viewingRx, () => setViewingRx(null));
   const bpRef = useRef<HTMLInputElement>(null);
   const pulseRef = useRef<HTMLInputElement>(null);
   const spo2Ref = useRef<HTMLInputElement>(null);

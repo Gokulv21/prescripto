@@ -135,13 +135,23 @@ export default function DoctorConsultation() {
   const [currentHistoryRx, setCurrentHistoryRx] = useState<any>(null);
   const [printOnStationery, setPrintOnStationery] = useState(false);
 
-  // Mobile Back Button: close open overlay/canvas/preview/patient before leaving Consultation
+  // Mobile Back Button: close custom overlays/patient before leaving Consultation
+  // (Dialog-backed modals already register useModalBackHandler inside ui/dialog.tsx)
   useModalBackHandler(Boolean(selectedVisit), () => exitConsultation());
   useModalBackHandler(showDigitalRx, () => setShowDigitalRx(false));
-  useModalBackHandler(showPreview, () => setShowPreview(false));
-  useModalBackHandler(!!viewingHistoryRx, () => setViewingHistoryRx(null));
-  useModalBackHandler(showVitalsEdit, () => setShowVitalsEdit(false));
-  useModalBackHandler(showPatientEdit, () => setShowPatientEdit(false));
+
+  const [isMobileView, setIsMobileView] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobileView(e.matches);
+    setIsMobileView(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   // Initialize Patient Edit values when modal opens
   useEffect(() => {
@@ -421,96 +431,117 @@ Wishing you a quick recovery!
   };
 
   return (
-    <div className="flex flex-col md:flex-row h-[calc(100vh-64px)] md:h-[calc(100vh-84px)] overflow-hidden bg-transparent">
+    <div className="relative flex flex-col md:flex-row h-[calc(100vh-64px)] md:h-[calc(100vh-84px)] overflow-hidden bg-transparent">
       
       {/* ── Left Dock: Top-right rounded, full bottom height, internal token scroll with hidden scrollbar ── */}
-      <AnimatePresence mode="popLayout" initial={false}>
-        {selectedVisit ? (
-          <motion.div
-            key="consult-token-rail"
-            initial={{ x: -24, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: -24, opacity: 0, transition: { duration: 0.15, ease: [0.22, 1, 0.36, 1] } }}
-            transition={{ type: "spring", stiffness: 420, damping: 34 }}
-            style={{ willChange: 'transform, opacity' }}
-            className="hidden md:flex relative h-[calc(100vh-116px)] w-[76px] mt-3 mb-2 ml-0 mr-1 flex-col items-start pt-3.5 pb-3.5 shrink-0 z-30"
-          >
-            {/* Molded Frosted Glass Rail Surface (56px wide, top-right & bottom-right rounded, aligned to Sign Out) */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-0 w-[56px] rounded-r-[22px] rounded-l-none border border-l-0 border-white/85 dark:border-white/[0.08] bg-white/75 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200 shadow-[10px_14px_34px_-12px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[10px_16px_38px_-12px_rgba(0,0,0,0.65)]"
-            />
-            <div className="relative z-10 w-[56px] flex flex-col items-center pb-2.5 border-b border-slate-900/[0.06] dark:border-white/[0.06] shrink-0">
-              <div className="w-9 h-9 rounded-[12px] bg-primary/12 flex items-center justify-center border border-primary/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]">
-                <Users className="w-4 h-4 text-primary" />
+      <AnimatePresence mode={isMobileView ? "sync" : "popLayout"} initial={false}>
+        {!isMobileView ? (
+          selectedVisit ? (
+            <motion.div
+              key="consult-token-rail"
+              initial={{ x: -24, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: -24, opacity: 0, transition: { duration: 0.15, ease: [0.22, 1, 0.36, 1] } }}
+              transition={{ type: "spring", stiffness: 420, damping: 34 }}
+              style={{ willChange: 'transform, opacity' }}
+              className="hidden md:flex relative h-[calc(100vh-116px)] w-[76px] mt-3 mb-2 ml-0 mr-1 flex-col items-start pt-3.5 pb-3.5 shrink-0 z-30"
+            >
+              {/* Molded Frosted Glass Rail Surface (56px wide, top-right & bottom-right rounded, aligned to Sign Out) */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 w-[56px] rounded-r-[22px] rounded-l-none border border-l-0 border-white/85 dark:border-white/[0.08] bg-white/75 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200 shadow-[10px_14px_34px_-12px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[10px_16px_38px_-12px_rgba(0,0,0,0.65)]"
+              />
+              <div className="relative z-10 w-[56px] flex flex-col items-center pb-2.5 border-b border-slate-900/[0.06] dark:border-white/[0.06] shrink-0">
+                <div className="w-9 h-9 rounded-[12px] bg-primary/12 flex items-center justify-center border border-primary/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]">
+                  <Users className="w-4 h-4 text-primary" />
+                </div>
+                <span className="mt-1 text-[9px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  {queue.length} {queue.length === 1 ? 'Pt' : 'Pts'}
+                </span>
               </div>
-              <span className="mt-1 text-[9px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                {queue.length} {queue.length === 1 ? 'Pt' : 'Pts'}
-              </span>
-            </div>
-            <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto overflow-x-hidden no-scrollbar py-3 w-full">
-              {queue.map((v, idx) => {
-                const isActive = selectedVisit.id === v.id;
-                return (
-                  <div key={v.id} className="relative w-full h-10 flex items-center pl-[10px] shrink-0">
-                    {isActive && (
-                      <motion.div
-                        layoutId="consult-active-ear"
-                        initial={false}
-                        transition={{ type: "spring", stiffness: 420, damping: 28 }}
-                        aria-hidden="true"
-                        className="pointer-events-none absolute left-[54px] -top-[16px] w-[22px] h-[72px] z-0"
-                        style={{ filter: 'drop-shadow(6px 4px 10px rgba(15, 23, 42, 0.12))' }}
-                      >
-                        <svg viewBox="0 0 22 72" className="w-full h-full overflow-visible">
-                          <path
-                            d="M 0,0 C 0,15 20,16 20,36 C 20,56 0,57 0,72 Z"
-                            className="fill-white/80 dark:fill-slate-900/75"
-                          />
-                          <path
-                            d="M 1.5,0 C 1.5,15 20,16 20,36 C 20,56 1.5,57 1.5,72"
-                            fill="none"
-                            strokeWidth="1.2"
-                            className="stroke-white/90 dark:stroke-white/15"
-                          />
-                        </svg>
-                      </motion.div>
-                    )}
-                    <motion.button
-                      type="button"
-                      onClick={() => handleSelectVisit(v)}
-                      initial={{ opacity: 0, x: -10, scale: 0.92 }}
-                      animate={{
-                        opacity: 1,
-                        x: isActive ? 10 : 0,
-                        scale: isActive ? 1.08 : 1,
-                      }}
-                      whileHover={{ x: isActive ? 11 : 3, scale: isActive ? 1.1 : 1.04 }}
-                      whileTap={{ scale: 0.94 }}
-                      transition={{ type: "spring", stiffness: 420, damping: 28, delay: Math.min(idx * 0.02, 0.1) }}
-                      className={cn(
-                        "relative z-10 w-9 h-9 rounded-[12px] font-black text-xs tabular-nums flex items-center justify-center transition-colors shrink-0",
-                        isActive
-                          ? "bg-primary text-primary-foreground shadow-[0_6px_16px_-3px_rgba(0,0,0,0.28)] ring-2 ring-white/90 dark:ring-slate-900/90"
-                          : "bg-slate-900/[0.04] dark:bg-white/[0.05] text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 hover:text-primary border border-slate-900/[0.05] dark:border-white/[0.06] hover:border-primary/25"
+              <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto overflow-x-hidden no-scrollbar py-3 w-full">
+                {queue.map((v, idx) => {
+                  const isActive = selectedVisit.id === v.id;
+                  return (
+                    <div key={v.id} className="relative w-full h-10 flex items-center pl-[10px] shrink-0">
+                      {isActive && (
+                        <motion.div
+                          layoutId="consult-active-ear"
+                          initial={false}
+                          transition={{ type: "spring", stiffness: 420, damping: 28 }}
+                          aria-hidden="true"
+                          className="pointer-events-none absolute left-[54px] -top-[16px] w-[22px] h-[72px] z-0"
+                          style={{ filter: 'drop-shadow(6px 4px 10px rgba(15, 23, 42, 0.12))' }}
+                        >
+                          <svg viewBox="0 0 22 72" className="w-full h-full overflow-visible">
+                            <path
+                              d="M 0,0 C 0,15 20,16 20,36 C 20,56 0,57 0,72 Z"
+                              className="fill-white/80 dark:fill-slate-900/75"
+                            />
+                            <path
+                              d="M 1.5,0 C 1.5,15 20,16 20,36 C 20,56 1.5,57 1.5,72"
+                              fill="none"
+                              strokeWidth="1.2"
+                              className="stroke-white/90 dark:stroke-white/15"
+                            />
+                          </svg>
+                        </motion.div>
                       )}
-                    >
-                      {v.token_number}
-                    </motion.button>
-                  </div>
-                );
-              })}
-            </div>
-          </motion.div>
-        ) : (
+                      <motion.button
+                        type="button"
+                        onClick={() => handleSelectVisit(v)}
+                        initial={{ opacity: 0, x: -10, scale: 0.92 }}
+                        animate={{
+                          opacity: 1,
+                          x: isActive ? 10 : 0,
+                          scale: isActive ? 1.08 : 1,
+                        }}
+                        whileHover={{ x: isActive ? 11 : 3, scale: isActive ? 1.1 : 1.04 }}
+                        whileTap={{ scale: 0.94 }}
+                        transition={{ type: "spring", stiffness: 420, damping: 28, delay: Math.min(idx * 0.02, 0.1) }}
+                        className={cn(
+                          "relative z-10 w-9 h-9 rounded-[12px] font-black text-xs tabular-nums flex items-center justify-center transition-colors shrink-0",
+                          isActive
+                            ? "bg-primary text-primary-foreground shadow-[0_6px_16px_-3px_rgba(0,0,0,0.28)] ring-2 ring-white/90 dark:ring-slate-900/90"
+                            : "bg-slate-900/[0.04] dark:bg-white/[0.05] text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 hover:text-primary border border-slate-900/[0.05] dark:border-white/[0.06] hover:border-primary/25"
+                        )}
+                      >
+                        {v.token_number}
+                      </motion.button>
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="consult-queue-panel"
+              initial={{ x: -20, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: -28, opacity: 0, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
+              transition={{ type: "spring", stiffness: 380, damping: 32 }}
+              style={{ willChange: 'transform, opacity' }}
+              className="w-full md:w-[340px] lg:w-[360px] xl:w-[380px] md:pl-2 shrink-0 h-full block"
+            >
+              <QueuePanel
+                queue={queue}
+                isLoadingQueue={isLoadingQueue}
+                refetchQueue={refetchQueue}
+                selectedVisit={selectedVisit}
+                selectVisit={handleSelectVisit}
+                onCallPatient={handleCallPatient}
+              />
+            </motion.div>
+          )
+        ) : !selectedVisit ? (
           <motion.div
-            key="consult-queue-panel"
-            initial={{ x: -20, opacity: 0 }}
+            key="mobile-queue-panel"
+            initial={{ x: -32, opacity: 0.2 }}
             animate={{ x: 0, opacity: 1 }}
-            exit={{ x: -28, opacity: 0, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
-            transition={{ type: "spring", stiffness: 380, damping: 32 }}
+            exit={{ x: -36, opacity: 0, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             style={{ willChange: 'transform, opacity' }}
-            className="w-full md:w-[340px] lg:w-[360px] xl:w-[380px] md:pl-2 shrink-0 h-full block"
+            className="absolute inset-0 w-full h-full z-10"
           >
             <QueuePanel
               queue={queue}
@@ -521,11 +552,24 @@ Wishing you a quick recovery!
               onCallPatient={handleCallPatient}
             />
           </motion.div>
-        )}
+        ) : null}
       </AnimatePresence>
 
       {/* ── Active Consultation Area ── */}
-      <div className={cn("flex-1 min-w-0 overflow-auto bg-muted/10 h-full", !selectedVisit ? "hidden md:block" : "block")}>
+      <AnimatePresence mode="sync" initial={false}>
+        {(!isMobileView || selectedVisit) && (
+          <motion.div
+            key="active-consultation-pane"
+            initial={isMobileView ? { x: 40, opacity: 0.2 } : false}
+            animate={{ x: 0, opacity: 1 }}
+            exit={isMobileView ? { x: 48, opacity: 0, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } } : undefined}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            style={isMobileView ? { willChange: 'transform, opacity' } : undefined}
+            className={cn(
+              "overflow-auto bg-muted/10 h-full",
+              isMobileView ? "absolute inset-0 w-full z-20" : "flex-1 min-w-0"
+            )}
+          >
         {isBillingOffNotice && !isConsultationBlocked && (
           <div className="mx-4 mt-3 mb-1 rounded-xl border border-amber-300/70 dark:border-amber-700/50 bg-amber-50/90 dark:bg-amber-950/30 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950 dark:text-amber-100">
             <div className="flex items-center gap-2">
@@ -831,7 +875,9 @@ Wishing you a quick recovery!
 
           </div>
         )}
-      </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ── OVERLAYS & MODALS ── */}
 

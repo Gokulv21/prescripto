@@ -10,13 +10,13 @@ interface ModalEntry {
 const modalStack: ModalEntry[] = [];
 let activeDummyHistoryCount = 0;
 let ignoreNextPopCount = 0;
-let lastModalPopTimestamp = 0;
+let lastHandledPopEvent: Event | null = null;
 let listenerAttached = false;
 
-function handleGlobalPopState() {
+function handleGlobalPopState(event: PopStateEvent) {
   if (ignoreNextPopCount > 0) {
     ignoreNextPopCount--;
-    lastModalPopTimestamp = Date.now();
+    lastHandledPopEvent = event;
     return;
   }
 
@@ -26,7 +26,7 @@ function handleGlobalPopState() {
     if (activeDummyHistoryCount > 0) {
       activeDummyHistoryCount--;
     }
-    lastModalPopTimestamp = Date.now();
+    lastHandledPopEvent = event;
     try {
       top.onClose();
     } catch (err) {
@@ -43,11 +43,30 @@ function ensureListener() {
 }
 
 /**
- * Returns true if a modal/overlay was just closed by the hardware/browser Back button
- * or if an ignore-pop is currently in flight, so route-level popstate handlers don't jump away.
+ * Returns true if a modal/overlay was just closed by this exact Back PopStateEvent,
+ * a modal is currently open, or an internal dummy-history pop is in flight.
  */
-export function wasHandledByModalBack(): boolean {
-  return ignoreNextPopCount > 0 || modalStack.length > 0 || (Date.now() - lastModalPopTimestamp < 500);
+export function wasHandledByModalBack(event?: PopStateEvent): boolean {
+  if (ignoreNextPopCount > 0 || modalStack.length > 0) return true;
+  return Boolean(event && lastHandledPopEvent === event);
+}
+
+/**
+ * Clears the active dummy modal marker from history.state when navigating away
+ * directly (e.g. tapping a route inside a drawer), preventing modal cleanup from
+ * firing an errant history.back().
+ */
+export function clearModalHistoryMarker() {
+  if (typeof window === 'undefined') return;
+  const state = window.history.state as Record<string, unknown> | null;
+  if (state && '__prescriptoModalId' in state) {
+    try {
+      const { __prescriptoModalId: _removed, ...rest } = state;
+      window.history.replaceState(rest, '');
+    } catch {
+      // Ignore history restrictions in restricted frames
+    }
+  }
 }
 
 /**
@@ -90,7 +109,7 @@ export function useModalBackHandler(isOpen: boolean, onClose: () => void) {
         // Only pop our dummy history entry if it is STILL the active history state.
         // If the user navigated to a new route while closing (e.g. clicking a drawer menu item),
         // history.state no longer matches modalKey, so we must NOT call history.back().
-        const currentModalKey = (window.history.state as any)?.__prescriptoModalId;
+        const currentModalKey = (window.history.state as { __prescriptoModalId?: string } | null)?.__prescriptoModalId;
         if (currentModalKey === modalKey) {
           ignoreNextPopCount++;
           try {
