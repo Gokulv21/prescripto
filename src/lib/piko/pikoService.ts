@@ -690,15 +690,6 @@ ${clinicContextText}`;
       };
     }
 
-    if (false) {
-    } else if (canViewClinicAnalytics && (lowerAi.includes('analytics') || lowerQuery.includes('analytic') || lowerQuery.includes('nethu') || lowerQuery.includes('yesterday') || lowerQuery.includes('report'))) {
-      actionLink = { label: prefersTamil ? 'அனலிட்டிக்ஸ் பக்கம்' : 'Open Analytics Page', path: prefixPath('/analytics') };
-    } else if (lowerAi.includes('print') || lowerQuery.includes('print')) {
-      actionLink = { label: prefersTamil ? 'பிரிண்ட் வரிசைக்கு செல்' : 'Open Print Queue', path: prefixPath('/print') };
-    } else if (lowerAi.includes('tv') || lowerQuery.includes('tv') || lowerAi.includes('display')) {
-      actionLink = { label: prefersTamil ? 'டிவி காட்சியை திற' : 'Open TV Display', path: prefixPath('/display') };
-    }
-
     geminiFailureReason = aiResult.error || 'Gemini AI request failed';
   }
 

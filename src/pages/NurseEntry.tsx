@@ -17,6 +17,7 @@ import { toast } from 'sonner';
 import { Search, UserPlus, History, CheckCircle, ArrowRight, User, Phone, MapPin, X, AlertCircle, ChevronDown, Loader2, QrCode } from 'lucide-react';
 import PatientQRScannerModal from '@/components/PatientQRScannerModal';
 import { sanitizeText, validatePhone, validateNumericRange } from '@/lib/security-sanitize';
+import { updateAppointmentStatus } from '@/lib/appointmentService';
 import type { Clinic } from '@/types/clinic';
 import patientEntryImg from '@/assets/PatientEntry.png';
 
@@ -55,6 +56,8 @@ export default function NurseEntry() {
   const [ageUnit, setAgeUnit] = useState<'years' | 'months' | 'days'>('years');
   const [tokenNumber, setTokenNumber] = useState<number | null>(null);
   const [assignedDoctorId, setAssignedDoctorId] = useState<string>("general");
+  const [onboardingApptId, setOnboardingApptId] = useState<string | null>(null);
+  const [onboardingDocParam, setOnboardingDocParam] = useState<string | null>(null);
   const { clinic } = useOutletContext<{ clinic: Clinic }>();
   const { profile, user, roles, hasRole } = useAuth();
   const queryClient = useQueryClient();
@@ -117,14 +120,19 @@ export default function NurseEntry() {
     const preName = params.get('prefillName');
     const prePhone = params.get('prefillPhone');
     const docId = params.get('doctorId');
+    const apptId = params.get('apptId');
 
-    if (docId) setSelectedDoctorId(docId);
+    if (apptId) setOnboardingApptId(apptId);
+    if (docId) {
+      setOnboardingDocParam(docId);
+      setAssignedDoctorId(docId);
+    }
 
     if (preName || prePhone) {
-      setForm((f) => ({
+      setPatient((f) => ({
         ...f,
         name: preName || f.name,
-        phone: prePhone || f.phone,
+        phone: prePhone ? prePhone.replace(/\D/g, '').slice(0, 10) : f.phone,
       }));
     }
 
@@ -137,7 +145,7 @@ export default function NurseEntry() {
         .maybeSingle()
         .then(({ data }) => {
           if (data) {
-            setSelectedPatient(data);
+            selectOldPatient(data);
             setTimeout(() => weightRef.current?.focus(), 150);
           }
         });
@@ -182,6 +190,17 @@ export default function NurseEntry() {
         return true;
       });
   }, [doctors]);
+
+  // Align URL ?doctorId (often auth user_id from Appointments) to doctorOptions assignId
+  useEffect(() => {
+    if (!onboardingDocParam || doctorOptions.length === 0) return;
+    const match = doctorOptions.find(
+      (d: any) => d.assignId === onboardingDocParam || d.user_id === onboardingDocParam || d.id === onboardingDocParam
+    );
+    if (match) {
+      setAssignedDoctorId(match.assignId);
+    }
+  }, [onboardingDocParam, doctorOptions]);
 
   const searchPatients = async (query: string = searchQuery) => {
     const trimmed = query.trim();
@@ -436,9 +455,21 @@ export default function NurseEntry() {
         clinic_id: clinic?.id,
         created_by: user?.id
       };
-      const { error: visitError } = await supabase.from('visits').insert(visitPayload);
+      const { data: insertedVisit, error: visitError } = await supabase
+        .from('visits')
+        .insert(visitPayload)
+        .select('id')
+        .single();
 
       if (visitError) throw visitError;
+
+      if (onboardingApptId) {
+        try {
+          await updateAppointmentStatus(onboardingApptId, 'checked_in', insertedVisit?.id || null, patientId);
+          queryClient.invalidateQueries({ queryKey: ['clinicAppointments'] });
+        } catch {}
+        setOnboardingApptId(null);
+      }
 
       queryClient.invalidateQueries({ queryKey: ['visitQueue'] });
       setTokenNumber(token);

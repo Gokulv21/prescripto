@@ -8,9 +8,10 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
   Receipt, Plus, Printer, Search, RefreshCw, Loader2,
-  Banknote, Smartphone, Clock, CheckCircle2, Settings, AlertTriangle, Eye, ShieldCheck, X, Pencil, BarChart3
+  Banknote, Smartphone, Clock, CheckCircle2, Settings, AlertTriangle, Eye, ShieldCheck, X, Pencil, BarChart3, Trash2, Archive
 } from 'lucide-react';
 import {
   Dialog,
@@ -18,16 +19,20 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
+  DialogFooter,
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import BillingModal from '@/components/billing/BillingModal';
 import BillingAnalyticsTab from '@/components/billing/BillingAnalyticsTab';
 import {
+  cancelOrDeleteClinicInvoice,
+  extractCancelledBillReason,
   fetchClinicBillingSettings,
   fetchBillingCatalog,
-  fetchClinicInvoicesToday,
+  fetchClinicInvoices,
   getInvoiceCustomerDisplayName,
+  requestInvoiceDeletion,
   updateInvoicePaymentStatus,
   fetchInvoiceRevisionRequests,
   approveInvoiceRevision,
@@ -43,10 +48,14 @@ export default function Billing() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { user, roles } = useAuth();
+  const { user, profile, roles } = useAuth();
 
   const isOwnerOrAdmin = roles.includes('owner') || roles.includes('superadmin') || clinic?.owner_id === user?.id;
   const isClinicOwnerOnly = roles.includes('owner') || clinic?.owner_id === user?.id;
+  const [deskScope, setDeskScope] = useState<'today' | 'saved' | 'deleted'>('today');
+  const [cancelTargetInvoice, setCancelTargetInvoice] = useState<ClinicInvoice | null>(null);
+  const [cancelBillReason, setCancelBillReason] = useState('');
+  const [submittingCancelBill, setSubmittingCancelBill] = useState(false);
 
   useEffect(() => {
     document.title = `Billing Ledger${clinic?.name ? ` — ${clinic.name}` : ''} | Prescripto`;
@@ -66,9 +75,17 @@ export default function Billing() {
   });
 
   const { data: invoices = [], isLoading: loadingInvoices, isFetching, refetch } = useQuery({
-    queryKey: ['clinicInvoicesToday', clinic?.id],
+    queryKey: ['clinicInvoices', clinic?.id, deskScope === 'today' ? 'today' : 'all'],
     enabled: !!clinic?.id && Boolean(settingsRes?.settings?.is_enabled),
-    queryFn: () => fetchClinicInvoicesToday(clinic?.id),
+    queryFn: () => fetchClinicInvoices(clinic?.id, deskScope === 'today' ? 'today' : 'all'),
+    staleTime: 10000,
+  });
+
+  // Always keep Today's invoices synced separately for the Top Shift Summary strip
+  const { data: todayShiftInvoices = [], refetch: refetchTodayShift } = useQuery({
+    queryKey: ['clinicInvoicesTodayShift', clinic?.id],
+    enabled: !!clinic?.id && Boolean(settingsRes?.settings?.is_enabled),
+    queryFn: () => fetchClinicInvoices(clinic?.id, 'today'),
     staleTime: 10000,
   });
 
@@ -158,7 +175,8 @@ export default function Billing() {
     let digitalTotal = 0;
     let pendingTotal = 0;
 
-    invoices.forEach((inv) => {
+    todayShiftInvoices.forEach((inv) => {
+      if (inv.payment_status === 'cancelled') return;
       if (inv.payment_status === 'paid') {
         totalCollected += Number(inv.total_amount || 0);
         cashTotal += Number(inv.cash_amount || 0);
@@ -169,13 +187,18 @@ export default function Billing() {
     });
 
     return { totalCollected, cashTotal, digitalTotal, pendingTotal };
-  }, [invoices]);
+  }, [todayShiftInvoices]);
 
   const filteredInvoices = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
+    const scoped = invoices.filter((inv) =>
+      deskScope === 'deleted'
+        ? inv.payment_status === 'cancelled'
+        : inv.payment_status !== 'cancelled'
+    );
     const list = !q
-      ? [...invoices]
-      : invoices.filter((inv) =>
+      ? [...scoped]
+      : scoped.filter((inv) =>
           inv.invoice_number.toLowerCase().includes(q) ||
           getInvoiceCustomerDisplayName(inv).toLowerCase().includes(q) ||
           String(inv.visits?.token_number || '').includes(q)
@@ -186,11 +209,11 @@ export default function Billing() {
       return sortOrder === 'newest' ? tb - ta : ta - tb;
     });
     return list;
-  }, [invoices, searchTerm, sortOrder]);
+  }, [invoices, deskScope, searchTerm, sortOrder]);
 
   const billedVisitIds = useMemo(
-    () => new Set(invoices.map(i => i.visit_id).filter(Boolean)),
-    [invoices]
+    () => new Set(todayShiftInvoices.filter(i => i.payment_status !== 'cancelled').map(i => i.visit_id).filter(Boolean)),
+    [todayShiftInvoices]
   );
 
   const unbilledVisits = useMemo(
@@ -371,7 +394,7 @@ export default function Billing() {
               )}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              Bill Edit Approvals
+              Bill Edit &amp; Delete Approvals
               {pendingRevisionsCount > 0 && (
                 <Badge className="bg-amber-500 text-white text-[10px] px-1.5 py-0 h-4 border-none">
                   {pendingRevisionsCount}
@@ -403,9 +426,9 @@ export default function Billing() {
               ) : (
                 revisionRequests.map((req: any) => {
                   const inv = req.clinic_invoices;
-                  const pName = inv?.patients
-                    ? `${inv.patients.title ? inv.patients.title + ' ' : ''}${inv.patients.name}`
-                    : 'Patient';
+                  const pName = getInvoiceCustomerDisplayName(inv);
+                  const isDeleteRequest = req.proposed_payment_status === 'cancelled';
+                  const delReason = isDeleteRequest ? extractCancelledBillReason(req.proposed_notes) : null;
                   return (
                     <Card key={req.id} className="rounded-[22px]">
                       <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -415,6 +438,11 @@ export default function Billing() {
                               {inv?.invoice_number || 'Invoice'}
                             </span>
                             <span className="text-xs font-bold text-muted-foreground">· {pName}</span>
+                            {isDeleteRequest && (
+                              <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[10px] font-black uppercase">
+                                Cancel / Delete Request
+                              </Badge>
+                            )}
                             <Badge
                               variant="secondary"
                               className={cn(
@@ -430,7 +458,17 @@ export default function Billing() {
                             </Badge>
                           </div>
                           <p className="text-xs text-muted-foreground">
-                            Requested by <strong>{req.requested_by_name || 'Staff'}</strong> · Original: ₹{Number(inv?.total_amount || 0).toFixed(2)} → Proposed: <strong className="text-foreground">₹{Number(req.proposed_total).toFixed(2)}</strong>
+                            Requested by <strong>{req.requested_by_name || 'Staff'}</strong> ·{' '}
+                            {isDeleteRequest ? (
+                              <>
+                                Cancel &amp; archive bill (<strong className="text-rose-600 dark:text-rose-400">₹{Number(inv?.total_amount || 0).toFixed(2)}</strong>)
+                                {delReason ? ` · Reason: ${delReason}` : ''}
+                              </>
+                            ) : (
+                              <>
+                                Original: ₹{Number(inv?.total_amount || 0).toFixed(2)} → Proposed: <strong className="text-foreground">₹{Number(req.proposed_total).toFixed(2)}</strong>
+                              </>
+                            )}
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -452,7 +490,7 @@ export default function Billing() {
                                   setActionRevisionId(req.id);
                                   try {
                                     await rejectInvoiceRevision(req.id);
-                                    toast.info('Revision rejected');
+                                    toast.info('Request rejected');
                                     refetchRevisions();
                                   } catch (err: any) {
                                     toast.error(err?.message || 'Failed to reject');
@@ -471,19 +509,23 @@ export default function Billing() {
                                   setActionRevisionId(req.id);
                                   try {
                                     await approveInvoiceRevision(req.id);
-                                    toast.success('Bill revision approved & saved!');
+                                    toast.success(isDeleteRequest ? 'Bill cancelled & saved to archive!' : 'Bill revision approved & saved!');
                                     refetchRevisions();
                                     refetch();
+                                    refetchTodayShift();
                                   } catch (err: any) {
                                     toast.error(err?.message || 'Failed to approve');
                                   } finally {
                                     setActionRevisionId(null);
                                   }
                                 }}
-                                className="h-8 gap-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                                className={cn(
+                                  "h-8 gap-1.5 rounded-xl text-xs font-bold text-white",
+                                  isDeleteRequest ? "bg-rose-600 hover:bg-rose-700" : "bg-emerald-600 hover:bg-emerald-700"
+                                )}
                               >
                                 {actionRevisionId === req.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                                Approve &amp; Save
+                                {isDeleteRequest ? 'Approve Cancel / Delete' : 'Approve & Save'}
                               </Button>
                             </>
                           )}
@@ -496,6 +538,36 @@ export default function Billing() {
             </div>
           ) : (
             <>
+          {/* Saved Ledger Scope Filter (Today / All Saved Generated Bills / Deleted & Cancelled Archive) */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.04] dark:border-white/[0.06]">
+              {(
+                [
+                  { id: 'today', label: "Today's Bills" },
+                  { id: 'saved', label: 'All Saved Bills' },
+                  { id: 'deleted', label: 'Deleted / Cancelled' },
+                ] as const
+              ).map((tabOpt) => (
+                <button
+                  key={tabOpt.id}
+                  type="button"
+                  onClick={() => setDeskScope(tabOpt.id)}
+                  className={cn(
+                    "px-3.5 py-1.5 rounded-full text-[11px] font-black transition-all flex items-center gap-1.5",
+                    deskScope === tabOpt.id
+                      ? tabOpt.id === 'deleted'
+                        ? "bg-rose-600 text-white shadow-xs"
+                        : "bg-white dark:bg-slate-800 text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {tabOpt.id === 'deleted' && <Archive className="w-3 h-3" />}
+                  {tabOpt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Actions & Search Bar */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
@@ -591,21 +663,32 @@ export default function Billing() {
             ) : filteredInvoices.length === 0 ? (
               <Card className="rounded-3xl border-dashed border-border p-12 text-center space-y-2">
                 <Receipt className="w-8 h-8 mx-auto text-muted-foreground/40" />
-                <h3 className="font-bold text-base text-foreground">No Bills Generated Today</h3>
+                <h3 className="font-bold text-base text-foreground">
+                  {deskScope === 'deleted'
+                    ? 'No Deleted or Cancelled Bills Yet'
+                    : deskScope === 'saved'
+                      ? 'No Saved Bills Found'
+                      : 'No Bills Generated Today'}
+                </h3>
                 <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                  Generate bills directly from Print Queue or click "Unbilled Tokens" / "Walk-In Bill" above.
+                  {deskScope === 'deleted'
+                    ? 'Cancelled or deleted bills approved by the Clinic Owner stay permanently archived here.'
+                    : 'Generate bills directly from Print Queue or click "Unbilled Tokens" / "Walk-In Bill" above.'}
                 </p>
               </Card>
             ) : (
-              filteredInvoices.map((inv) => (
-                <Card key={inv.id} className="rounded-[22px] overflow-hidden">
+              filteredInvoices.map((inv) => {
+                const isCancelledBill = inv.payment_status === 'cancelled';
+                const cancelReasonText = isCancelledBill ? extractCancelledBillReason(inv.notes) : null;
+                return (
+                <Card key={inv.id} className={cn("rounded-[22px] overflow-hidden", isCancelledBill && "opacity-90 border-rose-300/60 dark:border-rose-900/50")}>
                   <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-black text-xs px-2 py-0.5 rounded-lg bg-muted text-foreground font-mono">
                           {inv.invoice_number}
                         </span>
-                        <span className="font-bold text-base text-foreground truncate">
+                        <span className={cn("font-bold text-base text-foreground truncate", isCancelledBill && "line-through text-muted-foreground")}>
                           {getInvoiceCustomerDisplayName(inv)}
                         </span>
                         {inv.visits?.token_number && (
@@ -617,28 +700,34 @@ export default function Billing() {
                           variant="secondary"
                           className={cn(
                             "border-none text-[10px] font-black uppercase gap-1",
-                            inv.payment_status === 'paid'
-                              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                              : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                            isCancelledBill
+                              ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                              : inv.payment_status === 'paid'
+                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
                           )}
                         >
                           {inv.payment_status === 'paid' && <CheckCircle2 className="w-3 h-3" />}
-                          {inv.payment_status} ({inv.payment_mode})
+                          {isCancelledBill ? 'Cancelled / Archived' : `${inv.payment_status} (${inv.payment_mode})`}
                         </Badge>
                       </div>
                       <p className="text-xs text-muted-foreground">
+                        {new Date(inv.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} ·{' '}
                         {new Date(inv.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         {inv.clinic_invoice_items && inv.clinic_invoice_items.length > 0 && (
                           <span> · {inv.clinic_invoice_items.map(i => i.item_name).join(', ')}</span>
                         )}
+                        {cancelReasonText && (
+                          <span className="text-rose-600 dark:text-rose-400 font-semibold"> · {cancelReasonText}</span>
+                        )}
                       </p>
                     </div>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
-                      <span className="font-black text-lg text-foreground tabular-nums mr-1">
+                    <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0">
+                      <span className={cn("font-black text-lg tabular-nums mr-1", isCancelledBill ? "line-through text-muted-foreground" : "text-foreground")}>
                         ₹{Number(inv.total_amount).toFixed(0)}
                       </span>
-                      {inv.payment_status !== 'paid' && (
+                      {!isCancelledBill && inv.payment_status !== 'paid' && (
                         <div className="flex items-center gap-1">
                           <Button size="sm" variant="outline" onClick={() => handleMarkPaid(inv, 'cash')} className="h-8 text-[11px] font-bold rounded-xl">
                             Paid Cash
@@ -661,23 +750,39 @@ export default function Billing() {
                       >
                         <Printer className="w-3.5 h-3.5" /> Receipt
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setSelectedInvoice(inv);
-                          setOpenInEditMode(true);
-                          setSelectedVisitForBill(null);
-                          setModalOpen(true);
-                        }}
-                        className="h-8 gap-1.5 rounded-xl font-bold text-xs text-blue-600 hover:text-blue-700"
-                      >
-                        <Pencil className="w-3.5 h-3.5" /> Edit
-                      </Button>
+                      {!isCancelledBill && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setSelectedInvoice(inv);
+                              setOpenInEditMode(true);
+                              setSelectedVisitForBill(null);
+                              setModalOpen(true);
+                            }}
+                            className="h-8 gap-1.5 rounded-xl font-bold text-xs text-blue-600 hover:text-blue-700"
+                          >
+                            <Pencil className="w-3.5 h-3.5" /> Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setCancelBillReason('');
+                              setCancelTargetInvoice(inv);
+                            }}
+                            className="h-8 gap-1.5 rounded-xl font-bold text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Cancel
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
-              ))
+                );
+              })
             )}
           </div>
             </>
@@ -742,39 +847,66 @@ export default function Billing() {
                   </div>
                 </div>
 
-                {/* Proposed Bill */}
-                <div className="rounded-2xl border-2 border-blue-500/30 bg-blue-50/40 dark:bg-blue-950/20 p-3.5 space-y-2">
-                  <p className="font-black uppercase text-[10px] text-blue-600 dark:text-blue-400 tracking-wider">
-                    Proposed Revised Bill
+                {/* Proposed Bill or Cancel/Delete Action */}
+                <div className={cn(
+                  "rounded-2xl border-2 p-3.5 space-y-2",
+                  previewRevision.proposed_payment_status === 'cancelled'
+                    ? "border-rose-500/35 bg-rose-50/50 dark:bg-rose-950/20"
+                    : "border-blue-500/30 bg-blue-50/40 dark:bg-blue-950/20"
+                )}>
+                  <p className={cn(
+                    "font-black uppercase text-[10px] tracking-wider",
+                    previewRevision.proposed_payment_status === 'cancelled'
+                      ? "text-rose-600 dark:text-rose-400"
+                      : "text-blue-600 dark:text-blue-400"
+                  )}>
+                    {previewRevision.proposed_payment_status === 'cancelled'
+                      ? 'Proposed Action: Cancel / Delete & Archive Bill'
+                      : 'Proposed Revised Bill'}
                   </p>
-                  {(Array.isArray(previewRevision.proposed_items) ? previewRevision.proposed_items : []).map((it: any, idx: number) => (
-                    <div key={idx} className="flex justify-between gap-2">
-                      <span className="font-semibold">{it.item_name} × {it.quantity}</span>
-                      <span className="font-bold tabular-nums">₹{Number(it.line_total).toFixed(2)}</span>
+                  {previewRevision.proposed_payment_status === 'cancelled' ? (
+                    <div className="space-y-2 text-xs">
+                      <p className="font-semibold text-foreground leading-relaxed">
+                        Approving this request will mark <strong>{previewRevision?.clinic_invoices?.invoice_number}</strong> as <strong>Cancelled / Archived</strong>, exclude it from active collections, and preserve the bill record permanently under <strong>Deleted / Cancelled</strong> bills.
+                      </p>
+                      {extractCancelledBillReason(previewRevision.proposed_notes) && (
+                        <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 px-3 py-2 text-rose-800 dark:text-rose-200 font-semibold">
+                          Reason: {extractCancelledBillReason(previewRevision.proposed_notes)}
+                        </div>
+                      )}
                     </div>
-                  ))}
-                  <div className="border-t border-blue-200/60 dark:border-blue-800/40 pt-2 space-y-1 text-[11px] text-muted-foreground">
-                    <div className="flex justify-between">
-                      <span>Subtotal</span>
-                      <span className="tabular-nums">₹{Number(previewRevision.proposed_subtotal || 0).toFixed(2)}</span>
-                    </div>
-                    {Number(previewRevision.proposed_discount_amount || 0) > 0 && (
-                      <div className="flex justify-between text-emerald-600 font-semibold">
-                        <span>Discount</span>
-                        <span className="tabular-nums">-₹{Number(previewRevision.proposed_discount_amount).toFixed(2)}</span>
+                  ) : (
+                    <>
+                      {(Array.isArray(previewRevision.proposed_items) ? previewRevision.proposed_items : []).map((it: any, idx: number) => (
+                        <div key={idx} className="flex justify-between gap-2">
+                          <span className="font-semibold">{it.item_name} × {it.quantity}</span>
+                          <span className="font-bold tabular-nums">₹{Number(it.line_total).toFixed(2)}</span>
+                        </div>
+                      ))}
+                      <div className="border-t border-blue-200/60 dark:border-blue-800/40 pt-2 space-y-1 text-[11px] text-muted-foreground">
+                        <div className="flex justify-between">
+                          <span>Subtotal</span>
+                          <span className="tabular-nums">₹{Number(previewRevision.proposed_subtotal || 0).toFixed(2)}</span>
+                        </div>
+                        {Number(previewRevision.proposed_discount_amount || 0) > 0 && (
+                          <div className="flex justify-between text-emerald-600 font-semibold">
+                            <span>Discount</span>
+                            <span className="tabular-nums">-₹{Number(previewRevision.proposed_discount_amount).toFixed(2)}</span>
+                          </div>
+                        )}
+                        {Number(previewRevision.proposed_tax_amount || 0) > 0 && (
+                          <div className="flex justify-between">
+                            <span>Tax</span>
+                            <span className="tabular-nums">₹{Number(previewRevision.proposed_tax_amount).toFixed(2)}</span>
+                          </div>
+                        )}
                       </div>
-                    )}
-                    {Number(previewRevision.proposed_tax_amount || 0) > 0 && (
-                      <div className="flex justify-between">
-                        <span>Tax</span>
-                        <span className="tabular-nums">₹{Number(previewRevision.proposed_tax_amount).toFixed(2)}</span>
+                      <div className="border-t border-blue-300/60 dark:border-blue-800/60 pt-2 flex justify-between font-black text-sm text-foreground">
+                        <span>Total ({previewRevision.proposed_payment_status} · {previewRevision.proposed_payment_mode})</span>
+                        <span className="tabular-nums">₹{Number(previewRevision.proposed_total).toFixed(2)}</span>
                       </div>
-                    )}
-                  </div>
-                  <div className="border-t border-blue-300/60 dark:border-blue-800/60 pt-2 flex justify-between font-black text-sm text-foreground">
-                    <span>Total ({previewRevision.proposed_payment_status} · {previewRevision.proposed_payment_mode})</span>
-                    <span className="tabular-nums">₹{Number(previewRevision.proposed_total).toFixed(2)}</span>
-                  </div>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -824,22 +956,162 @@ export default function Billing() {
                         setActionRevisionId(previewRevision.id);
                         try {
                           await approveInvoiceRevision(previewRevision.id);
-                          toast.success('Bill revision approved & saved!');
+                          toast.success(
+                            previewRevision.proposed_payment_status === 'cancelled'
+                              ? 'Bill cancelled & saved to archive!'
+                              : 'Bill revision approved & saved!'
+                          );
                           setPreviewRevision(null);
                           refetchRevisions();
                           refetch();
+                          refetchTodayShift();
                         } finally {
                           setActionRevisionId(null);
                         }
                       }}
-                      className="rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                      className={cn(
+                        "rounded-xl font-bold text-white",
+                        previewRevision.proposed_payment_status === 'cancelled'
+                          ? "bg-rose-600 hover:bg-rose-700"
+                          : "bg-emerald-600 hover:bg-emerald-700"
+                      )}
                     >
-                      Approve &amp; Save
+                      {previewRevision.proposed_payment_status === 'cancelled' ? 'Approve Cancel / Delete' : 'Approve & Save'}
                     </Button>
                   </>
                 )}
               </div>
             </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Cancel / Delete Bill Confirmation Dialog (Direct Archive for Owner, Approval Request for Staff) */}
+      <Dialog
+        open={Boolean(cancelTargetInvoice)}
+        onOpenChange={(o) => {
+          if (!o && !submittingCancelBill) {
+            setCancelTargetInvoice(null);
+            setCancelBillReason('');
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md rounded-3xl p-6">
+          {cancelTargetInvoice && (
+            <>
+              <DialogHeader className="space-y-2 text-left">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
+                    <Trash2 className="w-5 h-5 text-rose-600 dark:text-rose-400" />
+                  </div>
+                  <div>
+                    <DialogTitle className="text-base font-black text-foreground">
+                      {isClinicOwnerOnly ? 'Cancel & Archive Bill?' : 'Request Bill Cancel / Delete?'}
+                    </DialogTitle>
+                    <p className="text-xs font-bold text-rose-600 dark:text-rose-400">
+                      {cancelTargetInvoice.invoice_number} · {getInvoiceCustomerDisplayName(cancelTargetInvoice)} · ₹{Number(cancelTargetInvoice.total_amount).toFixed(0)}
+                    </p>
+                  </div>
+                </div>
+                <DialogDescription className="text-xs text-muted-foreground leading-relaxed pt-1">
+                  {isClinicOwnerOnly
+                    ? 'This bill will be cancelled and permanently saved in Deleted / Cancelled Bills for audit history.'
+                    : 'Your Clinic Owner must approve this request before the bill is cancelled and moved to Deleted / Cancelled Bills.'}
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-2 py-1">
+                <Label htmlFor="bill-cancel-reason" className="text-xs font-bold text-foreground">
+                  Reason for Cancel / Delete <span className="text-muted-foreground font-normal">(Optional)</span>
+                </Label>
+                <Input
+                  id="bill-cancel-reason"
+                  value={cancelBillReason}
+                  onChange={(e) => setCancelBillReason(e.target.value)}
+                  disabled={submittingCancelBill}
+                  maxLength={160}
+                  placeholder="e.g. Wrong patient, duplicate bill, amount error..."
+                  className="h-10 rounded-xl text-xs"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {['Duplicate bill', 'Wrong patient', 'Amount entered by mistake', 'Procedure cancelled'].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      disabled={submittingCancelBill}
+                      onClick={() => setCancelBillReason(preset)}
+                      className={cn(
+                        'px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors',
+                        cancelBillReason === preset
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : 'bg-muted/60 text-muted-foreground border-border hover:bg-rose-50 dark:hover:bg-rose-950/30'
+                      )}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <DialogFooter className="flex flex-row gap-2 sm:justify-end pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={submittingCancelBill}
+                  onClick={() => {
+                    setCancelTargetInvoice(null);
+                    setCancelBillReason('');
+                  }}
+                  className="rounded-xl font-bold text-xs flex-1 sm:flex-none"
+                >
+                  Keep Bill
+                </Button>
+                <Button
+                  type="button"
+                  disabled={submittingCancelBill}
+                  onClick={async () => {
+                    if (!cancelTargetInvoice || !clinic?.id) return;
+                    setSubmittingCancelBill(true);
+                    const actorName = profile?.full_name || user?.email?.split('@')[0] || 'Staff';
+                    try {
+                      if (isClinicOwnerOnly) {
+                        await cancelOrDeleteClinicInvoice({
+                          clinicId: clinic.id,
+                          invoiceId: cancelTargetInvoice.id,
+                          reason: cancelBillReason,
+                          actorUserId: user?.id,
+                          actorName,
+                          existingNotes: cancelTargetInvoice.notes,
+                        });
+                        toast.success(`Bill ${cancelTargetInvoice.invoice_number} cancelled & saved to Deleted Bills`);
+                        refetch();
+                        refetchTodayShift();
+                      } else {
+                        await requestInvoiceDeletion({
+                          invoice: cancelTargetInvoice,
+                          reason: cancelBillReason,
+                          requestedByUserId: user?.id || '',
+                          requestedByName: actorName,
+                          clinicOwnerId: clinic.owner_id,
+                        });
+                        toast.success('Cancel / Delete approval sent to Clinic Owner!');
+                        refetchRevisions();
+                      }
+                      setCancelTargetInvoice(null);
+                      setCancelBillReason('');
+                    } catch (err: any) {
+                      toast.error(err?.message || 'Could not process bill cancellation');
+                    } finally {
+                      setSubmittingCancelBill(false);
+                    }
+                  }}
+                  className="rounded-xl font-black text-xs bg-rose-600 hover:bg-rose-700 text-white flex-1 sm:flex-none"
+                >
+                  {submittingCancelBill && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />}
+                  {isClinicOwnerOnly ? 'Cancel & Save Archive' : 'Send Delete Approval'}
+                </Button>
+              </DialogFooter>
+            </>
           )}
         </DialogContent>
       </Dialog>
@@ -862,7 +1134,8 @@ export default function Billing() {
           visit={selectedVisitForBill || null}
           doctorId={selectedVisitForBill?.assigned_doctor_id || null}
           onInvoiceCreated={() => {
-            queryClient.invalidateQueries({ queryKey: ['clinicInvoicesToday', clinic?.id] });
+            queryClient.invalidateQueries({ queryKey: ['clinicInvoices', clinic?.id] });
+            queryClient.invalidateQueries({ queryKey: ['clinicInvoicesTodayShift', clinic?.id] });
             setShowVisitPicker(false);
           }}
         />

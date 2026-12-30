@@ -736,26 +736,40 @@ export default function BillingModal({
         {activeReceipt && !isEditingExisting ? (
           /* ── RECEIPT PREVIEW & PRINT VIEW ── */
           <div className="p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 px-4 py-3 rounded-2xl">
-              <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+            <div className={cn(
+              "flex flex-wrap items-center justify-between gap-3 border px-4 py-3 rounded-2xl",
+              activeReceipt.payment_status === 'cancelled'
+                ? "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/60"
+                : "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60"
+            )}>
+              <div className={cn(
+                "flex items-center gap-2 text-xs font-bold",
+                activeReceipt.payment_status === 'cancelled'
+                  ? "text-rose-700 dark:text-rose-300"
+                  : "text-emerald-700 dark:text-emerald-300"
+              )}>
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>
-                  {activeReceipt.payment_status === 'paid'
-                    ? `Paid via ${activeReceipt.payment_mode.toUpperCase()} — ₹${Number(activeReceipt.total_amount).toFixed(2)}`
-                    : `Pending Payment — ₹${Number(activeReceipt.total_amount).toFixed(2)}`}
+                  {activeReceipt.payment_status === 'cancelled'
+                    ? `Cancelled / Deleted Archive — Original ₹${Number(activeReceipt.total_amount).toFixed(2)}`
+                    : activeReceipt.payment_status === 'paid'
+                      ? `Paid via ${activeReceipt.payment_mode.toUpperCase()} — ₹${Number(activeReceipt.total_amount).toFixed(2)}`
+                      : `Pending Payment — ₹${Number(activeReceipt.total_amount).toFixed(2)}`}
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={startEditingExisting}
-                  className="gap-1.5 rounded-xl font-bold h-9 px-3"
-                  title="Edit Bill"
-                >
-                  <Pencil className="w-3.5 h-3.5" /> Edit
-                </Button>
+                {activeReceipt.payment_status !== 'cancelled' && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={startEditingExisting}
+                    className="gap-1.5 rounded-xl font-bold h-9 px-3"
+                    title="Edit Bill"
+                  >
+                    <Pencil className="w-3.5 h-3.5" /> Edit
+                  </Button>
+                )}
                 <Button
                   onClick={() => printPrescription('#billing-receipt-print .print-container')}
                   className="gap-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold h-9 px-4"

@@ -26,12 +26,17 @@ export function getDefaultBillingSettings(clinicId: string): ClinicBillingSettin
 }
 
 const WALKIN_NAME_PREFIX = '[Walk-In:';
+const CANCEL_BILL_PREFIX = '[Bill Cancelled:';
 
 export function splitWalkInInvoiceNotes(rawNotes?: string | null): {
   customerName: string;
   cleanNotes: string;
 } {
-  const text = (rawNotes || '').trim();
+  let text = (rawNotes || '').trim();
+  const cancelIdx = text.indexOf(CANCEL_BILL_PREFIX);
+  if (cancelIdx !== -1) {
+    text = text.slice(0, cancelIdx).trim();
+  }
   if (!text.startsWith(WALKIN_NAME_PREFIX)) {
     return { customerName: '', cleanNotes: text };
   }
@@ -45,6 +50,30 @@ export function splitWalkInInvoiceNotes(rawNotes?: string | null): {
     .replace(/^\s*[-—·|]+\s*/, '')
     .trim();
   return { customerName, cleanNotes: rest };
+}
+
+export function extractCancelledBillReason(rawNotes?: string | null): string | null {
+  const text = (rawNotes || '').trim();
+  const idx = text.indexOf(CANCEL_BILL_PREFIX);
+  if (idx === -1) return null;
+  const after = text.slice(idx + CANCEL_BILL_PREFIX.length);
+  const closeIdx = after.indexOf(']');
+  const val = (closeIdx !== -1 ? after.slice(0, closeIdx) : after).trim();
+  return val || null;
+}
+
+export function encodeCancelledBillNotes(
+  existingNotes?: string | null,
+  reason?: string | null,
+  actorName?: string | null
+): string {
+  const base = (existingNotes || '').split(CANCEL_BILL_PREFIX)[0].trim();
+  const cleanReason = (reason || '').replace(/[\[\]]/g, '').trim();
+  const who = (actorName || 'Clinic').replace(/[\[\]]/g, '').trim();
+  const tag = cleanReason
+    ? `${CANCEL_BILL_PREFIX} ${who} · ${cleanReason}]`
+    : `${CANCEL_BILL_PREFIX} Cancelled by ${who}]`;
+  return base ? `${base} ${tag}` : tag;
 }
 
 export function encodeWalkInInvoiceNotes(notes?: string | null, customerName?: string | null): string | undefined {
@@ -339,24 +368,129 @@ export async function createClinicInvoice(params: {
   return invoice;
 }
 
-export async function fetchClinicInvoicesToday(clinicId?: string): Promise<ClinicInvoice[]> {
+export async function fetchClinicInvoices(
+  clinicId?: string,
+  scope: 'today' | 'all' = 'today'
+): Promise<ClinicInvoice[]> {
   if (!clinicId) return [];
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
 
-  const { data, error } = await (supabase as any)
+  let q = (supabase as any)
     .from('clinic_invoices')
     .select('*, patients(id, title, name, registration_id, phone), visits(id, token_number, created_at), clinic_invoice_items(*)')
     .eq('clinic_id', clinicId)
-    .gte('created_at', todayStart.toISOString())
     .order('created_at', { ascending: false });
 
+  if (scope === 'today') {
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    q = q.gte('created_at', todayStart.toISOString());
+  } else {
+    q = q.limit(500);
+  }
+
+  const { data, error } = await q;
   if (error) {
     if (isBillingSchemaMissing(error)) return [];
     throw error;
   }
 
   return data || [];
+}
+
+export async function fetchClinicInvoicesToday(clinicId?: string): Promise<ClinicInvoice[]> {
+  return fetchClinicInvoices(clinicId, 'today');
+}
+
+/** Owner / SuperAdmin: directly cancel/soft-delete an invoice while preserving it in archive */
+export async function cancelOrDeleteClinicInvoice(params: {
+  clinicId: string;
+  invoiceId: string;
+  reason?: string;
+  actorUserId?: string | null;
+  actorName?: string | null;
+  existingNotes?: string | null;
+}): Promise<void> {
+  const { clinicId, invoiceId, reason, actorUserId, actorName, existingNotes } = params;
+  const archivedNotes = encodeCancelledBillNotes(existingNotes, reason, actorName);
+
+  const { error } = await (supabase as any)
+    .from('clinic_invoices')
+    .update({
+      payment_status: 'cancelled',
+      cash_amount: 0,
+      upi_amount: 0,
+      card_amount: 0,
+      notes: archivedNotes,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', invoiceId);
+
+  if (error) throw error;
+
+  try {
+    await (supabase as any).from('clinic_audit_logs').insert({
+      clinic_id: clinicId,
+      actor_id: actorUserId || null,
+      action: 'invoice_cancelled_archived',
+      entity_type: 'invoice',
+      entity_id: invoiceId,
+      metadata: { reason: reason?.trim() || null, actor_name: actorName || null },
+    });
+  } catch {}
+}
+
+/** Staff / Doctor: request Clinic Owner approval to cancel/delete a generated bill */
+export async function requestInvoiceDeletion(params: {
+  invoice: ClinicInvoice;
+  reason?: string;
+  requestedByUserId: string;
+  requestedByName: string;
+  clinicOwnerId?: string | null;
+}): Promise<void> {
+  const { invoice, reason, requestedByUserId, requestedByName, clinicOwnerId } = params;
+  const proposedNotes = encodeCancelledBillNotes(invoice.notes, reason, requestedByName);
+
+  const { error } = await (supabase as any)
+    .from('clinic_invoice_revision_requests')
+    .insert({
+      clinic_id: invoice.clinic_id,
+      invoice_id: invoice.id,
+      requested_by: requestedByUserId,
+      requested_by_name: requestedByName,
+      proposed_items: invoice.clinic_invoice_items || [],
+      proposed_subtotal: Number(invoice.subtotal) || 0,
+      proposed_discount: Number(invoice.discount_amount) || 0,
+      proposed_tax: Number(invoice.tax_amount) || 0,
+      proposed_total: Number(invoice.total_amount) || 0,
+      proposed_payment_mode: invoice.payment_mode || 'cash',
+      proposed_payment_status: 'cancelled',
+      proposed_notes: proposedNotes,
+      status: 'pending',
+    });
+
+  if (error) throw error;
+
+  if (clinicOwnerId) {
+    try {
+      const title = `Bill Cancel / Delete Approval (${invoice.invoice_number})`;
+      const reasonSuffix = reason?.trim() ? ` Reason: ${reason.trim()}` : '';
+      const msgBody = `${requestedByName} requested to cancel/delete bill ₹${Number(invoice.total_amount).toFixed(2)}.${reasonSuffix} Open Billing → Approvals to review.`;
+      await (supabase as any).from('notifications').insert({
+        user_id: clinicOwnerId,
+        clinic_id: invoice.clinic_id,
+        title,
+        message: msgBody,
+        type: 'billing_approval',
+        is_read: false,
+      });
+      void sendWebPushToUsers({
+        userIds: [clinicOwnerId],
+        title,
+        body: msgBody,
+        tag: `prescripto-bill-del-${invoice.id}`,
+      });
+    } catch {}
+  }
 }
 
 export async function updateInvoicePaymentStatus(
@@ -495,7 +629,7 @@ export async function fetchInvoiceRevisionRequests(clinicId?: string): Promise<a
   if (!clinicId) return [];
   const { data, error } = await (supabase as any)
     .from('clinic_invoice_revision_requests')
-    .select('*, clinic_invoices(id, invoice_number, total_amount, subtotal, discount_amount, tax_amount, payment_mode, payment_status, created_at, patients(id, title, name, registration_id), clinic_invoice_items(*))')
+    .select('*, clinic_invoices(id, invoice_number, total_amount, subtotal, discount_amount, tax_amount, payment_mode, payment_status, notes, created_at, patients(id, title, name, registration_id), clinic_invoice_items(*))')
     .eq('clinic_id', clinicId)
     .order('created_at', { ascending: false })
     .limit(50);

@@ -127,10 +127,10 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
 
   const analytics = useMemo(() => {
     const activeInvoices = currentInvoices.filter(
-      (i) => i.payment_status !== 'void' && i.payment_status !== 'refunded'
+      (i) => i.payment_status !== 'cancelled' && !['void', 'refunded'].includes(String(i.payment_status))
     );
     const prevActive = previousInvoices.filter(
-      (i) => i.payment_status !== 'void' && i.payment_status !== 'refunded'
+      (i) => i.payment_status !== 'cancelled' && !['void', 'refunded'].includes(String(i.payment_status))
     );
 
     let totalBilled = 0;
