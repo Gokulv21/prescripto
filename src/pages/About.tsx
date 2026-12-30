@@ -402,7 +402,7 @@ export default function About() {
           </div>
 
           {/* Minimal Version Pill */}
-          <div className="inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <div className="inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-white/70 dark:bg-slate-900/55 backdrop-blur-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300">
@@ -430,7 +430,7 @@ export default function About() {
                 <AccordionItem
                   key={feat.id}
                   value={feat.id}
-                  className="w-full rounded-[24px] border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl overflow-hidden shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] transition-all"
+                  className="w-full rounded-[24px] border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl overflow-hidden shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] transition-all"
                 >
                   <AccordionTrigger className="w-full min-w-0 px-4 sm:px-5 py-3.5 sm:py-4 gap-3 hover:no-underline transition-colors [&>svg]:shrink-0">
                     <div className="flex flex-1 items-center gap-3 sm:gap-3.5 text-left min-w-0">
@@ -536,7 +536,7 @@ export default function About() {
                   key={release.version}
                   value={`version-${release.version}`}
                   className={cn(
-                    'rounded-[24px] border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl overflow-hidden shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] transition-all',
+                    'rounded-[24px] border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl overflow-hidden shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] transition-all',
                     isCurrent
                       ? 'border-blue-200 dark:border-blue-800/60 shadow-blue-500/10 shadow-lg'
                       : 'border-border'

@@ -2285,7 +2285,7 @@ export default function DigitalPrescription({
                                     <span className="hidden xl:inline">{BRUSH_SPECS[activeBrush].label}</span>
                                 </Button>
                                 {isBrushPanelOpen && (
-                                    <div className="absolute top-full left-0 mt-2 w-64 rounded-2xl border border-white/80 dark:border-white/15 bg-white/65 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.25),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-3 z-[120] space-y-3 animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
+                                    <div className="absolute top-full left-0 mt-2 w-64 rounded-2xl border border-white/80 dark:border-white/15 bg-white/70 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.25),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-3 z-[120] space-y-3 animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
                                         <div>
                                             <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Brushes</p>
                                             <div className="grid grid-cols-3 gap-1">
@@ -2404,7 +2404,7 @@ export default function DigitalPrescription({
                                           <Settings2 className="w-4 h-4" />
                                       </Button>
                                       {isActionsMenuOpen && (
-                                          <div className="absolute top-full left-0 mt-1.5 w-44 bg-white/65 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200 border border-white/80 dark:border-white/15 rounded-2xl shadow-[0_16px_40px_-10px_rgba(15,23,42,0.24),inset_0_1px_1px_rgba(255,255,255,0.9)] p-2 z-[101] animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
+                                          <div className="absolute top-full left-0 mt-1.5 w-44 bg-white/70 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200 border border-white/80 dark:border-white/15 rounded-2xl shadow-[0_16px_40px_-10px_rgba(15,23,42,0.24),inset_0_1px_1px_rgba(255,255,255,0.9)] p-2 z-[101] animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
                                               <button 
                                                   onClick={() => { duplicateSelection(); setIsActionsMenuOpen(false); }} 
                                                   className="w-full text-left px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg flex items-center gap-2"
@@ -2518,7 +2518,7 @@ export default function DigitalPrescription({
                                             aria-hidden="true"
                                         />
                                         {isColorPanelOpen && (
-                                            <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-56 rounded-2xl border border-white/80 dark:border-white/15 bg-white/85 dark:bg-slate-900/90 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-3 z-[120] space-y-2.5 animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
+                                            <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-56 rounded-2xl border border-white/80 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-3 z-[120] space-y-2.5 animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
                                                 <div className="flex items-center justify-between">
                                                     <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Ink Colors</p>
                                                     <button

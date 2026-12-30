@@ -1822,7 +1822,7 @@ export default function ConsultationVoiceModal({
       >
         {/* 1. Top Control Header */}
         <div className="w-full max-w-5xl mx-auto shrink-0 space-y-1.5 sm:space-y-2">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2.5 px-3.5 py-2 rounded-[22px] bg-white/65 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_10px_30px_-10px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_34px_-10px_rgba(0,0,0,0.6)]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2.5 px-3.5 py-2 rounded-[22px] bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_10px_30px_-10px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_34px_-10px_rgba(0,0,0,0.6)]">
             <div className="flex items-center justify-between gap-2 min-w-0">
               <div className="flex items-center gap-2 min-w-0">
                 <div className="min-w-0">
@@ -1971,7 +1971,7 @@ export default function ConsultationVoiceModal({
           </div>
 
           {/* 2. Clinical Parity Strip: Multi-line Wrapping (All Vitals & Actions visible in one view without horizontal scroll) */}
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2 rounded-[22px] bg-white/65 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_30px_-10px_rgba(0,0,0,0.6)]">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2 rounded-[22px] bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_30px_-10px_rgba(0,0,0,0.6)]">
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               {patient && (
                 <span className="font-bold text-muted-foreground mr-0.5 whitespace-nowrap">
@@ -2223,7 +2223,7 @@ export default function ConsultationVoiceModal({
               </div>
             ) : isPreviewStep ? (
               /* Compact Slim Mic Header on Preview so 75%+ screen is devoted to Full Prescription */
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-[22px] bg-white/65 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-sm shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-[22px] bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-sm shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
                   <button
                     type="button"
@@ -2325,7 +2325,7 @@ export default function ConsultationVoiceModal({
               <motion.div
                 layout
                 transition={{ type: 'spring', stiffness: 260, damping: 26 }}
-                className="flex items-center gap-2.5 px-3 py-1.5 rounded-[22px] bg-white/65 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.12)] shrink-0"
+                className="flex items-center gap-2.5 px-3 py-1.5 rounded-[22px] bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.12)] shrink-0"
               >
                 <motion.button
                   layoutId="voice-mic-orb"
@@ -2578,7 +2578,7 @@ export default function ConsultationVoiceModal({
                         'rounded-[20px] border p-3.5 space-y-2 transition-all duration-300 backdrop-blur-xl',
                         activeEditSection === 'diagnosis'
                           ? 'border-primary/70 ring-2 ring-primary/35 bg-primary/[0.06] shadow-[0_0_24px_-6px_rgba(59,130,246,0.3)]'
-                          : 'border-slate-900/[0.06] dark:border-white/[0.05] bg-white/75 dark:bg-slate-800/65 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]'
+                          : 'border-slate-900/[0.06] dark:border-white/[0.05] bg-white/75 dark:bg-slate-800/70 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]'
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -2705,7 +2705,7 @@ export default function ConsultationVoiceModal({
                         'rounded-[20px] border p-3.5 space-y-2 transition-all duration-300 backdrop-blur-xl',
                         activeEditSection === 'notes'
                           ? 'border-primary/70 ring-2 ring-primary/35 bg-primary/[0.06] shadow-[0_0_24px_-6px_rgba(59,130,246,0.3)]'
-                          : 'border-slate-900/[0.06] dark:border-white/[0.05] bg-white/75 dark:bg-slate-800/65 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]'
+                          : 'border-slate-900/[0.06] dark:border-white/[0.05] bg-white/75 dark:bg-slate-800/70 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]'
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -2756,7 +2756,7 @@ export default function ConsultationVoiceModal({
                         'rounded-[20px] border p-3.5 space-y-3 transition-all duration-300 backdrop-blur-xl',
                         activeEditSection === 'medicines'
                           ? 'border-primary/70 ring-2 ring-primary/35 bg-primary/[0.06] shadow-[0_0_24px_-6px_rgba(59,130,246,0.3)]'
-                          : 'border-slate-900/[0.06] dark:border-white/[0.05] bg-white/75 dark:bg-slate-800/65 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]'
+                          : 'border-slate-900/[0.06] dark:border-white/[0.05] bg-white/75 dark:bg-slate-800/70 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]'
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -2968,7 +2968,7 @@ export default function ConsultationVoiceModal({
                         'rounded-[20px] border p-3.5 space-y-2 transition-all duration-300 backdrop-blur-xl',
                         activeEditSection === 'advice'
                           ? 'border-primary/70 ring-2 ring-primary/35 bg-primary/[0.06] shadow-[0_0_24px_-6px_rgba(59,130,246,0.3)]'
-                          : 'border-slate-900/[0.06] dark:border-white/[0.05] bg-white/75 dark:bg-slate-800/65 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]'
+                          : 'border-slate-900/[0.06] dark:border-white/[0.05] bg-white/75 dark:bg-slate-800/70 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]'
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -3424,7 +3424,7 @@ export default function ConsultationVoiceModal({
 
           {/* Right / Collapsible Visit History Side Drawer */}
           {showHistoryDrawer && (
-            <aside className="rounded-[26px] bg-white/65 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.05] shadow-[0_14px_40px_-12px_rgba(15,23,42,0.16)] p-4 flex flex-col min-h-0 overflow-hidden">
+            <aside className="rounded-[26px] bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.05] shadow-[0_14px_40px_-12px_rgba(15,23,42,0.16)] p-4 flex flex-col min-h-0 overflow-hidden">
               <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-border">
                 <div className="flex items-center gap-2">
                   <History className="w-4 h-4 text-primary" />

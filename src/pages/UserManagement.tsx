@@ -312,7 +312,7 @@ export default function UserManagement() {
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-800 dark:text-slate-100">
               Team & Access Control
             </h1>
-            <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl px-3 py-1 rounded-full border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+            <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground bg-white/70 dark:bg-slate-900/55 backdrop-blur-2xl px-3 py-1 rounded-full border border-slate-200/80 dark:border-slate-800 shadow-2xs">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span>Active Clinic: <b>{clinic?.name || 'Clinic'}</b></span>
             </div>
@@ -342,7 +342,7 @@ export default function UserManagement() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4 }}
-            className="relative overflow-hidden rounded-[26px] border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)]"
+            className="relative overflow-hidden rounded-[26px] border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)]"
           >
             <div className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600" />
             
@@ -471,7 +471,7 @@ export default function UserManagement() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.1 }}
-            className="rounded-[26px] border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] overflow-hidden"
+            className="rounded-[26px] border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] overflow-hidden"
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
               <div className="flex items-center gap-2.5">
@@ -642,7 +642,7 @@ export default function UserManagement() {
 
         {/* Right Column: Role Privileges & Staff Governance Guide (5 cols) */}
         <div className="lg:col-span-5 sticky top-20 space-y-6">
-          <div className="rounded-[26px] border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl p-6 sm:p-7 shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] space-y-5">
+          <div className="rounded-[26px] border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl p-6 sm:p-7 shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
                 <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600">

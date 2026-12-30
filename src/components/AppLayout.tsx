@@ -17,6 +17,7 @@ import { useModalBackHandler, wasHandledByModalBack, clearModalHistoryMarker } f
 import { isProFeatureUnlocked } from '@/lib/subscriptionService';
 import { RubberBandContainer } from './RubberBandScroll';
 import { ErrorBoundary } from './ErrorBoundary';
+import ClinicVectorBackdrop from './ClinicVectorBackdrop';
 
 interface NavItem {
   label: string;
@@ -254,6 +255,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
 
   return (
     <div className="h-screen overflow-hidden flex skynex-mesh-bg font-jakarta-sans relative">
+      <ClinicVectorBackdrop />
       {/* ── Desktop Floating Liquid Glass Sidebar ── */}
       <motion.aside
         initial={false}

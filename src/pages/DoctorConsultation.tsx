@@ -451,7 +451,7 @@ Wishing you a quick recovery!
               {/* Molded Frosted Glass Rail Surface (56px wide, top-right & bottom-right rounded, aligned to Sign Out) */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 w-[56px] rounded-r-[22px] rounded-l-none border border-l-0 border-white/85 dark:border-white/[0.08] bg-white/75 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200 shadow-[10px_14px_34px_-12px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[10px_16px_38px_-12px_rgba(0,0,0,0.65)]"
+                className="pointer-events-none absolute inset-y-0 left-0 w-[56px] rounded-r-[22px] rounded-l-none border border-l-0 border-white/90 dark:border-white/[0.08] bg-white/75 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200 shadow-[10px_14px_34px_-12px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[10px_16px_38px_-12px_rgba(0,0,0,0.65)]"
               />
               <div className="relative z-10 w-[56px] flex flex-col items-center pb-2.5 border-b border-slate-900/[0.06] dark:border-white/[0.06] shrink-0">
                 <div className="w-9 h-9 rounded-[12px] bg-primary/12 flex items-center justify-center border border-primary/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]">
@@ -693,7 +693,7 @@ Wishing you a quick recovery!
           <div className="max-w-6xl mx-auto p-4 md:p-6 space-y-6 animate-in fade-in slide-in-from-bottom-6 duration-300 pb-40">
             
             {/* Patient Header Card */}
-            <Card className="border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] rounded-[24px]">
+            <Card className="border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] rounded-[24px]">
               <CardHeader className="pb-3 px-4 sm:px-6">
                 <CardTitle className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-4">
                   <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
@@ -914,7 +914,7 @@ Wishing you a quick recovery!
       {/* 2. Prescription Preview Dialogue */}
       <Dialog open={showPreview} onOpenChange={setShowPreview}>
         <DialogContent className="max-w-[950px] w-[96vw] h-[92vh] max-h-[94vh] p-0 flex flex-col overflow-hidden bg-slate-900 border-none shadow-2xl">
-          <DialogHeader className="bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl p-3 sm:p-4 px-5 border-b border-slate-200 dark:border-slate-800 relative flex flex-row items-center justify-between shrink-0 z-20">
+          <DialogHeader className="bg-white/70 dark:bg-slate-900/55 backdrop-blur-2xl p-3 sm:p-4 px-5 border-b border-slate-200 dark:border-slate-800 relative flex flex-row items-center justify-between shrink-0 z-20">
             <div className="flex items-center gap-2 z-10 flex-wrap">
               <Button size="sm" onClick={() => printPrescription('#consultation-print-preview .print-container')} className="gap-2 h-9 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-sm">
                 <Printer className="w-4 h-4" /> Print PDF
@@ -973,7 +973,7 @@ Wishing you a quick recovery!
       {/* 3. Past Visit Rx Preview Dialogue */}
       <Dialog open={!!viewingHistoryRx} onOpenChange={open => !open && setViewingHistoryRx(null)}>
         <DialogContent className="max-w-[950px] w-[96vw] h-[92vh] max-h-[94vh] p-0 flex flex-col overflow-hidden bg-slate-900 border-none shadow-2xl">
-          <DialogHeader className="p-4 px-5 border-b border-slate-200 dark:border-slate-800 bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl flex flex-row items-center justify-between shrink-0 z-20">
+          <DialogHeader className="p-4 px-5 border-b border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/55 backdrop-blur-2xl flex flex-row items-center justify-between shrink-0 z-20">
             <DialogTitle className="text-sm font-bold text-slate-900 dark:text-white">
               Visit Details — {viewingHistoryRx && new Date(viewingHistoryRx.created_at).toLocaleDateString()}
             </DialogTitle>

@@ -217,7 +217,7 @@ export default function DiagnosisVennCard({
     null;
 
   return (
-    <Card className={cn('rounded-[26px] border border-white/70 dark:border-white/[0.08] bg-white/65 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 shadow-lg overflow-hidden', className)}>
+    <Card className={cn('rounded-[26px] border border-white/70 dark:border-white/[0.08] bg-white/70 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 shadow-lg overflow-hidden', className)}>
       <CardHeader className="pb-3 flex flex-row items-start justify-between gap-3 space-y-0">
         <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2">

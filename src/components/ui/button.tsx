@@ -10,11 +10,14 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-[linear-gradient(135deg,hsl(var(--primary))_0%,color-mix(in_srgb,hsl(var(--primary))_78%,#0f172a)_100%)] text-primary-foreground shadow-[0_6px_18px_-5px_hsl(var(--primary)/0.45),inset_0_1px_0_0_rgba(255,255,255,0.28)] hover:brightness-105 hover:shadow-[0_8px_22px_-4px_hsl(var(--primary)/0.55)]",
-        destructive: "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
-        outline: "border border-white/60 dark:border-white/15 bg-white/60 dark:bg-slate-900/50 backdrop-blur-md text-foreground hover:bg-muted/80 hover:text-foreground active:bg-muted active:text-foreground shadow-sm",
-        secondary: "bg-secondary/80 backdrop-blur-md text-secondary-foreground hover:bg-secondary",
-        ghost: "hover:bg-muted/80 hover:text-foreground active:bg-muted active:text-foreground",
+          "bg-primary/[0.14] dark:bg-primary/25 text-primary dark:text-white border border-primary/25 dark:border-primary/40 backdrop-blur-xl shadow-[0_4px_14px_-4px_hsl(var(--primary)/0.25),inset_0_1px_0_0_rgba(255,255,255,0.55)] dark:shadow-[0_4px_16px_-4px_rgba(0,0,0,0.45),inset_0_1px_0_0_rgba(255,255,255,0.14)] hover:bg-primary/[0.22] dark:hover:bg-primary/35 hover:border-primary/40",
+        destructive:
+          "bg-rose-500/[0.12] dark:bg-rose-500/20 text-rose-600 dark:text-rose-300 border border-rose-500/25 backdrop-blur-xl shadow-xs hover:bg-rose-500/20 dark:hover:bg-rose-500/30",
+        outline:
+          "border border-slate-900/10 dark:border-white/10 bg-white/75 dark:bg-slate-900/60 backdrop-blur-xl text-foreground hover:bg-white/95 dark:hover:bg-slate-800/80 hover:text-foreground active:bg-white shadow-xs",
+        secondary:
+          "bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.06] dark:border-white/[0.08] backdrop-blur-md text-foreground hover:bg-slate-900/[0.10] dark:hover:bg-white/[0.14]",
+        ghost: "hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] hover:text-foreground active:bg-slate-900/[0.10] dark:active:bg-white/[0.12]",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

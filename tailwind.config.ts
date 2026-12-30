@@ -114,8 +114,8 @@ export default {
         },
       },
       animation: {
-        "accordion-down": "accordion-down 0.38s cubic-bezier(0.42, 0, 0.2, 1)",
-        "accordion-up": "accordion-up 0.32s cubic-bezier(0.42, 0, 0.2, 1)",
+        "accordion-down": "accordion-down 0.36s cubic-bezier(0.22, 1, 0.36, 1)",
+        "accordion-up": "accordion-up 0.28s cubic-bezier(0.22, 1, 0.36, 1)",
         "slide-in": "slide-in 0.3s ease-out",
         "fade-in": "fade-in 0.3s ease-out",
         "pulse-soft": "pulse-soft 2s ease-in-out infinite",

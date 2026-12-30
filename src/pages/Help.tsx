@@ -234,7 +234,7 @@ export default function Help() {
           </p>
 
           <div className="pt-6 space-y-4">
-            <div className="p-5 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl rounded-[24px] border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] space-y-2">
+            <div className="p-5 bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl rounded-[24px] border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] space-y-2">
               <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest mb-1">Official Support Email</p>
               <a
                 href="mailto:contact.zevox@gmail.com"
@@ -253,7 +253,7 @@ export default function Help() {
               <AccordionItem
                 key={idx}
                 value={`section-${idx}`}
-                className="rounded-[24px] border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] overflow-hidden px-6"
+                className="rounded-[24px] border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] overflow-hidden px-6"
               >
                 <AccordionTrigger className="hover:no-underline py-5 group">
                   <div className="flex items-center gap-4 text-left">

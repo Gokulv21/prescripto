@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { addDays, format } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
+import { AppleDisclosure } from '@/components/ui/apple-disclosure';
 import {
   AlertTriangle,
   ArrowRight,
@@ -52,6 +53,7 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { resolveClinicLogoUrl } from '@/lib/clinicLogo';
 import QrCameraScannerModal from '@/components/QrCameraScannerModal';
+import ClinicVectorBackdrop from '@/components/ClinicVectorBackdrop';
 import {
   ClinicStaffSchedule,
   DAY_SHORT,
@@ -503,12 +505,7 @@ export default function PublicBooking() {
 
   return (
     <div className="min-h-screen skynex-mesh-bg relative overflow-x-clip py-5 sm:py-8 px-3.5 sm:px-4 font-jakarta-sans">
-      {/* Subtle Ambient Floating Color Orbs to make Glassmorphism shine */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden -z-0">
-        <div className="absolute -top-20 -left-16 w-72 h-72 rounded-full bg-sky-400/25 dark:bg-sky-500/10 blur-3xl" />
-        <div className="absolute top-1/3 -right-20 w-80 h-80 rounded-full bg-indigo-400/20 dark:bg-indigo-500/10 blur-3xl" />
-        <div className="absolute -bottom-24 left-1/4 w-72 h-72 rounded-full bg-teal-400/20 dark:bg-teal-500/10 blur-3xl" />
-      </div>
+      <ClinicVectorBackdrop />
 
       <div className="relative z-10 max-w-xl mx-auto space-y-4 sm:space-y-5">
         {/* Clinic Hero Glass Header (Shows uploaded clinic pic ONLY if present) */}
@@ -521,7 +518,7 @@ export default function PublicBooking() {
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
               {clinicLogoUrl && (
-                <div className="w-16 h-16 rounded-2xl bg-white/85 dark:bg-slate-800/80 border border-white/80 dark:border-white/10 shadow-md flex items-center justify-center shrink-0 overflow-hidden p-1.5">
+                <div className="w-16 h-16 rounded-2xl bg-white/90 dark:bg-slate-800/80 border border-white/80 dark:border-white/10 shadow-md flex items-center justify-center shrink-0 overflow-hidden p-1.5">
                   <img
                     src={clinicLogoUrl}
                     alt={clinic.name}
@@ -621,15 +618,7 @@ export default function PublicBooking() {
           )}
 
           {/* Expandable Mobile Lookup Drawer */}
-          <AnimatePresence initial={false}>
-            {showLookupBox && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="overflow-hidden"
-              >
+          <AppleDisclosure open={showLookupBox} autoScroll={false}>
                 <div className="pt-3 border-t border-slate-900/[0.06] dark:border-white/[0.08] flex flex-col sm:flex-row gap-2">
                   <div className="relative flex-1">
                     <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -655,9 +644,7 @@ export default function PublicBooking() {
                     Find Booking
                   </Button>
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          </AppleDisclosure>
         </motion.div>
 
         {/* Email-Style Appointment Pass Cards (When rescanning QR or right after booking) */}
@@ -1102,7 +1089,7 @@ export default function PublicBooking() {
                           'relative shrink-0 px-3.5 py-2 rounded-2xl border text-center transition-all min-w-[74px]',
                           isActive
                             ? 'bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-600/25'
-                            : 'bg-white/70 dark:bg-slate-800/65 border-white/80 dark:border-white/10 hover:bg-white'
+                            : 'bg-white/70 dark:bg-slate-800/70 border-white/80 dark:border-white/10 hover:bg-white'
                         )}
                       >
                         <p className={cn('text-[11px] font-black leading-tight', isActive ? 'text-white' : 'text-foreground')}>
@@ -1364,7 +1351,7 @@ export default function PublicBooking() {
 
       {/* Patient Cancellation Warning Confirmation Overlay */}
       <Dialog open={Boolean(cancelWarningAppt)} onOpenChange={(open) => !open && !cancelling && setCancelWarningAppt(null)}>
-        <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl shadow-2xl p-6">
+        <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl shadow-2xl p-6">
           {cancelWarningAppt && (
             <>
               <DialogHeader className="space-y-2.5 text-left">

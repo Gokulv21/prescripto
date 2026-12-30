@@ -12,7 +12,7 @@ export default function HistoryViewer({ history, onViewRx }: HistoryViewerProps)
   if (history.length === 0) return null;
 
   return (
-    <Card className="border border-slate-900/[0.06] dark:border-white/12 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_36px_-10px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.06)] rounded-[24px]">
+    <Card className="border border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_36px_-10px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.06)] rounded-[24px]">
       <CardHeader className="pb-3 px-6">
         <CardTitle className="text-base flex items-center gap-2">
           <History className="w-4 h-4 text-primary" />

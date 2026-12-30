@@ -73,7 +73,7 @@ export default function QueuePanel({
 
   return (
     <div className="h-full p-2.5 sm:p-3 pb-24 md:pb-3 flex flex-col min-h-0">
-      <div className="h-full max-h-full flex flex-col rounded-[26px] overflow-hidden bg-white/65 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_14px_40px_-12px_rgba(15,23,42,0.16)] dark:shadow-[0_16px_44px_-12px_rgba(0,0,0,0.65)]">
+      <div className="h-full max-h-full flex flex-col rounded-[26px] overflow-hidden bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_14px_40px_-12px_rgba(15,23,42,0.16)] dark:shadow-[0_16px_44px_-12px_rgba(0,0,0,0.65)]">
         {/* Header */}
         <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-3 min-w-0">

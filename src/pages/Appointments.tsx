@@ -3,6 +3,7 @@ import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { addDays, format } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
+import { AppleDisclosure } from '@/components/ui/apple-disclosure';
 import QRCode from 'qrcode';
 import {
   AlertTriangle,
@@ -914,7 +915,7 @@ export default function Appointments() {
                       key={section.dateStr}
                       id={`appt-date-group-${section.dateStr}`}
                       className={cn(
-                        'rounded-[24px] border bg-white/65 dark:bg-slate-900/55 backdrop-blur-xl transition-all overflow-hidden',
+                        'rounded-[24px] border bg-white/70 dark:bg-slate-900/55 backdrop-blur-xl transition-all overflow-hidden',
                         highlightedDate === section.dateStr
                           ? 'border-blue-500 ring-2 ring-blue-500/30 shadow-md'
                           : 'border-slate-900/[0.07] dark:border-white/10'
@@ -931,11 +932,13 @@ export default function Appointments() {
                         className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.04] transition-colors text-left"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          {isExpanded ? (
-                            <ChevronDown className="w-4 h-4 text-primary shrink-0" />
-                          ) : (
-                            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
-                          )}
+                          <motion.span
+                            animate={{ rotate: isExpanded ? 180 : 0 }}
+                            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                            className="flex items-center justify-center shrink-0"
+                          >
+                            <ChevronDown className={cn('w-4 h-4 transition-colors', isExpanded ? 'text-primary' : 'text-muted-foreground')} />
+                          </motion.span>
                           <div className="min-w-0 flex flex-wrap items-baseline gap-x-2">
                             <span className="text-sm font-black text-foreground">
                               {section.label}
@@ -967,17 +970,9 @@ export default function Appointments() {
                         </div>
                       </button>
 
-                      <AnimatePresence initial={false}>
-                        {isExpanded && (
-                          <motion.div
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: 'auto', opacity: 1 }}
-                            exit={{ height: 0, opacity: 0 }}
-                            transition={{ duration: 0.22 }}
-                            className="overflow-hidden border-t border-slate-900/[0.05] dark:border-white/[0.06]"
-                          >
-                            <div className="p-3 sm:p-4 space-y-2.5">
-                              {section.items.length === 0 ? (
+                      <AppleDisclosure open={isExpanded} className="border-t border-slate-900/[0.05] dark:border-white/[0.06]">
+                        <div className="p-3 sm:p-4 space-y-2.5">
+                          {section.items.length === 0 ? (
                                 <div className="py-7 px-4 text-center text-muted-foreground space-y-1.5">
                                   <Calendar className="w-7 h-7 mx-auto opacity-30" />
                                   <p className="text-xs font-bold">
@@ -1096,9 +1091,7 @@ export default function Appointments() {
                                 })
                               )}
                             </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
+                      </AppleDisclosure>
                     </div>
                   );
                 })}
@@ -1147,7 +1140,7 @@ export default function Appointments() {
                 ).filter((g) => g.items.length > 0);
 
                 return (
-                  <Card className="rounded-3xl border-slate-900/[0.06] dark:border-white/10 bg-white/65 dark:bg-slate-900/50 backdrop-blur-xl">
+                  <Card className="rounded-3xl border-slate-900/[0.06] dark:border-white/10 bg-white/70 dark:bg-slate-900/50 backdrop-blur-xl">
                     <CardHeader className="pb-2.5">
                       <CardTitle className="text-sm font-black flex items-center justify-between gap-2">
                         <span className="flex items-center gap-2">
@@ -1178,11 +1171,13 @@ export default function Appointments() {
                               className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.04] transition-colors text-left"
                             >
                               <div className="flex items-center gap-2 min-w-0">
-                                {isGroupOpen ? (
-                                  <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
-                                ) : (
-                                  <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
-                                )}
+                                <motion.span
+                                  animate={{ rotate: isGroupOpen ? 180 : 0 }}
+                                  transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                                  className="flex items-center justify-center shrink-0"
+                                >
+                                  <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                                </motion.span>
                                 <span className={cn('w-2 h-2 rounded-full shrink-0', group.dotClass)} />
                                 <span className="text-xs font-black text-foreground truncate">
                                   {group.label}
@@ -1196,20 +1191,12 @@ export default function Appointments() {
                               </Badge>
                             </button>
 
-                            <AnimatePresence initial={false}>
-                              {isGroupOpen && (
-                                <motion.div
-                                  initial={{ height: 0, opacity: 0 }}
-                                  animate={{ height: 'auto', opacity: 1 }}
-                                  exit={{ height: 0, opacity: 0 }}
-                                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                                  className="overflow-hidden border-t border-slate-900/[0.05] dark:border-white/[0.06]"
-                                >
-                                  <div className="p-2.5 space-y-2">
-                                    {group.items.map((req) => (
+                            <AppleDisclosure open={isGroupOpen} className="border-t border-slate-900/[0.05] dark:border-white/[0.06]">
+                              <div className="p-2.5 space-y-2">
+                                {group.items.map((req) => (
                                       <div
                                         key={req.id}
-                                        className="p-3 rounded-[18px] border border-slate-900/[0.06] dark:border-white/10 bg-white/85 dark:bg-slate-900/75 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                                        className="p-3 rounded-[18px] border border-slate-900/[0.06] dark:border-white/10 bg-white/90 dark:bg-slate-900/75 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                                       >
                                         <div className="space-y-0.5 text-xs min-w-0">
                                           <p className="font-black text-foreground flex flex-wrap items-center gap-1.5">
@@ -1268,9 +1255,7 @@ export default function Appointments() {
                                       </div>
                                     ))}
                                   </div>
-                                </motion.div>
-                              )}
-                            </AnimatePresence>
+                            </AppleDisclosure>
                           </div>
                         );
                       })}
@@ -1317,7 +1302,13 @@ export default function Appointments() {
                             className="w-full px-3.5 py-2 flex items-center justify-between text-xs font-black text-foreground hover:bg-muted/40 transition-colors"
                           >
                             <span className="flex items-center gap-2">
-                              {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                              <motion.span
+                                animate={{ rotate: isExpanded ? 180 : 0 }}
+                                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                                className="flex items-center justify-center shrink-0"
+                              >
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              </motion.span>
                               {group.label}
                               <Badge variant="secondary" className="text-[10px] font-bold px-1.5 py-0">
                                 {membersInRole.length}
@@ -1327,17 +1318,9 @@ export default function Appointments() {
                               {isExpanded ? 'Collapse' : 'Expand'}
                             </span>
                           </button>
-                          <AnimatePresence initial={false}>
-                            {isExpanded && (
-                              <motion.div
-                                initial={{ height: 0, opacity: 0 }}
-                                animate={{ height: 'auto', opacity: 1 }}
-                                exit={{ height: 0, opacity: 0 }}
-                                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                                className="overflow-hidden"
-                              >
-                                <div className="px-3 pb-3 pt-1 flex flex-wrap gap-2">
-                                  {membersInRole.map((m) => (
+                          <AppleDisclosure open={isExpanded}>
+                            <div className="px-3 pb-3 pt-1 flex flex-wrap gap-2">
+                              {membersInRole.map((m) => (
                                     <button
                                       key={m.id}
                                       type="button"
@@ -1354,9 +1337,7 @@ export default function Appointments() {
                                     </button>
                                   ))}
                                 </div>
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
+                          </AppleDisclosure>
                         </div>
                       );
                     })}
@@ -2284,7 +2265,7 @@ export default function Appointments() {
           }
         }}
       >
-        <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl shadow-2xl p-6">
+        <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl shadow-2xl p-6">
           {cancelTargetAppt && (
             <>
               <DialogHeader className="space-y-2.5 text-left">

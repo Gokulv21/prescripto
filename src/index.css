@@ -146,20 +146,20 @@
   .skynex-mesh-bg {
     background-color: #eef2ff;
     background-image:
-      radial-gradient(at 8% 6%, rgba(56, 189, 248, 0.28) 0px, transparent 48%),
-      radial-gradient(at 92% 10%, rgba(192, 132, 252, 0.26) 0px, transparent 46%),
-      radial-gradient(at 82% 86%, rgba(45, 212, 191, 0.22) 0px, transparent 50%),
-      radial-gradient(at 14% 88%, rgba(129, 140, 248, 0.24) 0px, transparent 50%);
+      radial-gradient(at 8% 6%, var(--accent-glow, rgba(56, 189, 248, 0.28)) 0px, transparent 48%),
+      radial-gradient(at 92% 10%, rgba(192, 132, 252, 0.22) 0px, transparent 46%),
+      radial-gradient(at 82% 86%, rgba(45, 212, 191, 0.20) 0px, transparent 50%),
+      radial-gradient(at 14% 88%, rgba(129, 140, 248, 0.22) 0px, transparent 50%);
     background-attachment: fixed;
   }
 
   .dark .skynex-mesh-bg {
-    background-color: #131416;
+    background-color: #0e1014;
     background-image:
-      radial-gradient(at 10% 6%, rgba(255, 255, 255, 0.025) 0px, transparent 50%),
-      radial-gradient(at 90% 10%, rgba(255, 255, 255, 0.018) 0px, transparent 48%),
-      radial-gradient(at 80% 88%, rgba(255, 255, 255, 0.018) 0px, transparent 52%),
-      radial-gradient(at 16% 90%, rgba(255, 255, 255, 0.015) 0px, transparent 52%);
+      radial-gradient(at 12% 8%, color-mix(in srgb, var(--primary-hex, #3b82f6) 14%, transparent) 0px, transparent 46%),
+      radial-gradient(at 88% 12%, rgba(99, 102, 241, 0.08) 0px, transparent 48%),
+      radial-gradient(at 80% 88%, rgba(45, 212, 191, 0.06) 0px, transparent 52%),
+      radial-gradient(at 16% 90%, rgba(255, 255, 255, 0.025) 0px, transparent 52%);
     background-attachment: fixed;
   }
 
@@ -177,13 +177,15 @@
 
   @media screen {
     .bg-card {
-      background-color: rgba(255, 255, 255, 0.72);
-      backdrop-filter: blur(12px) saturate(140%);
-      -webkit-backdrop-filter: blur(12px) saturate(140%);
+      background-color: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
     }
 
     .dark .bg-card {
-      background-color: rgba(29, 30, 33, 0.78);
+      background-color: rgba(24, 26, 31, 0.74);
+      backdrop-filter: blur(22px) saturate(150%);
+      -webkit-backdrop-filter: blur(22px) saturate(150%);
     }
   }
 
@@ -324,21 +326,32 @@
   }
 }
 
-/* Neutralize the blue cast of Tailwind's slate surfaces in dark theme only.
-   Keep semantic colors (alerts, charts, and the selected accent) untouched. */
-.dark [class*="dark:bg-slate-950"] {
+/* Neutralize the blue cast of Tailwind's slate surfaces in dark theme while preserving glass translucency. */
+.dark [class*="dark:bg-slate-950"]:not([class*="dark:bg-slate-950/"]) {
   background-color: hsl(var(--background)) !important;
 }
 
-.dark [class*="dark:bg-slate-900"] {
+.dark [class*="dark:bg-slate-950/"] {
+  background-color: hsl(var(--background) / 0.78) !important;
+}
+
+.dark [class*="dark:bg-slate-900"]:not([class*="dark:bg-slate-900/"]) {
   background-color: hsl(var(--card)) !important;
 }
 
-.dark [class*="dark:bg-slate-800"] {
+.dark [class*="dark:bg-slate-900/"] {
+  background-color: hsl(var(--card) / 0.72) !important;
+}
+
+.dark [class*="dark:bg-slate-800"]:not([class*="dark:bg-slate-800/"]) {
   background-color: hsl(var(--secondary)) !important;
 }
 
-.dark [class*="dark:bg-slate-700"] {
+.dark [class*="dark:bg-slate-800/"] {
+  background-color: hsl(var(--secondary) / 0.72) !important;
+}
+
+.dark [class*="dark:bg-slate-700"]:not([class*="dark:bg-slate-700/"]) {
   background-color: hsl(var(--muted)) !important;
 }
 
@@ -358,6 +371,15 @@
 .gradient-sidebar {
   background: hsl(var(--sidebar-background));
   border-right: 1px solid hsl(var(--sidebar-border));
+}
+
+select {
+  transition: border-color 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+}
+
+select option {
+  background-color: hsl(var(--popover));
+  color: hsl(var(--popover-foreground));
 }
 
 /* ── Prescription Template Styles ── */

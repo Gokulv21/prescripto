@@ -22,6 +22,7 @@ import { Printer, CheckCircle, Clock, RefreshCw, BellRing, Loader2, Receipt, Loc
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
+import { AppleDisclosure } from '@/components/ui/apple-disclosure';
 import PrescriptionTemplate, { prefetchPrescriptionMetadata } from '@/components/PrescriptionTemplate';
 import { printPrescription as renderAndPrintPrescription } from '@/lib/printPrescription';
 import BillingModal from '@/components/billing/BillingModal';
@@ -770,7 +771,7 @@ export default function PrintQueue() {
       )}
 
       {/* Single-Line Compact Status & Billing Strip (Prioritizes Patient List Below) */}
-      <div className="mb-3 rounded-full border border-slate-900/[0.06] dark:border-white/15 bg-white/65 dark:bg-slate-900/60 backdrop-blur-xl px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] shadow-2xs overflow-x-auto scrollbar-none">
+      <div className="mb-3 rounded-full border border-slate-900/[0.06] dark:border-white/15 bg-white/70 dark:bg-slate-900/60 backdrop-blur-xl px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] shadow-2xs overflow-x-auto scrollbar-none">
         <div className="flex items-center gap-2 shrink-0">
           <span className={cn(
             "inline-flex items-center gap-1.5 font-bold",
@@ -1004,26 +1005,35 @@ export default function PrintQueue() {
                 )}
               </div>
 
-              {printedRxList.length > 0 && (
+              {printedRxList.length > 0 && (() => {
+                const isPrintedOpen = showPrintedHistory || Boolean(searchQuery.trim());
+                return (
                 <div className="pt-1">
                   <button
                     type="button"
                     onClick={() => setShowPrintedHistory((v) => !v)}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-muted/50 hover:bg-muted/80 border border-border/60 text-xs font-bold text-muted-foreground transition-colors"
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-white/70 dark:bg-slate-900/55 hover:bg-white/90 dark:hover:bg-slate-900/75 backdrop-blur-xl border border-slate-900/[0.06] dark:border-white/10 text-xs font-bold text-muted-foreground transition-all active:scale-[0.99] shadow-2xs"
                   >
-                    <span className="flex items-center gap-1.5">
+                    <span className="flex items-center gap-1.5 text-foreground">
                       <CheckCircle className="w-3.5 h-3.5 text-emerald-500" />
                       Printed Today ({printedRxList.length})
                     </span>
-                    <ChevronDown className={cn("w-4 h-4 transition-transform", (showPrintedHistory || pendingRxList.length === 0 || Boolean(searchQuery.trim())) && "rotate-180")} />
+                    <motion.span
+                      animate={{ rotate: isPrintedOpen ? 180 : 0 }}
+                      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                      className="flex items-center justify-center"
+                    >
+                      <ChevronDown className="w-4 h-4" />
+                    </motion.span>
                   </button>
-                  {(showPrintedHistory || pendingRxList.length === 0 || Boolean(searchQuery.trim())) && (
-                    <div className="grid grid-cols-1 gap-2.5 w-full mt-2.5">
+                  <AppleDisclosure open={isPrintedOpen}>
+                    <div className="grid grid-cols-1 gap-2.5 w-full pt-2.5">
                       {printedRxList.map(renderRxPrintCard)}
                     </div>
-                  )}
+                  </AppleDisclosure>
                 </div>
-              )}
+                );
+              })()}
             </>
           )}
         </TabsContent>
@@ -1099,26 +1109,35 @@ export default function PrintQueue() {
                 )}
               </div>
 
-              {billedTodayList.length > 0 && (
+              {billedTodayList.length > 0 && (() => {
+                const isBilledOpen = showBilledHistory || Boolean(searchQuery.trim());
+                return (
                 <div className="pt-1">
                   <button
                     type="button"
                     onClick={() => setShowBilledHistory((v) => !v)}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-muted/50 hover:bg-muted/80 border border-border/60 text-xs font-bold text-muted-foreground transition-colors"
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-white/70 dark:bg-slate-900/55 hover:bg-white/90 dark:hover:bg-slate-900/75 backdrop-blur-xl border border-slate-900/[0.06] dark:border-white/10 text-xs font-bold text-muted-foreground transition-all active:scale-[0.99] shadow-2xs"
                   >
-                    <span className="flex items-center gap-1.5">
+                    <span className="flex items-center gap-1.5 text-foreground">
                       <Receipt className="w-3.5 h-3.5 text-emerald-500" />
                       Billed Today ({billedTodayList.length})
                     </span>
-                    <ChevronDown className={cn("w-4 h-4 transition-transform", (showBilledHistory || pendingBillList.length === 0 || Boolean(searchQuery.trim())) && "rotate-180")} />
+                    <motion.span
+                      animate={{ rotate: isBilledOpen ? 180 : 0 }}
+                      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                      className="flex items-center justify-center"
+                    >
+                      <ChevronDown className="w-4 h-4" />
+                    </motion.span>
                   </button>
-                  {(showBilledHistory || pendingBillList.length === 0 || Boolean(searchQuery.trim())) && (
-                    <div className="grid grid-cols-1 gap-2.5 w-full mt-2.5">
+                  <AppleDisclosure open={isBilledOpen}>
+                    <div className="grid grid-cols-1 gap-2.5 w-full pt-2.5">
                       {billedTodayList.map(renderBillingCard)}
                     </div>
-                  )}
+                  </AppleDisclosure>
                 </div>
-              )}
+                );
+              })()}
             </>
           )}
         </TabsContent>

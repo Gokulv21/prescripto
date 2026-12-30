@@ -704,7 +704,7 @@ export default function Billing() {
                         setSelectedVisitForBill(v);
                         setModalOpen(true);
                       }}
-                      className="px-3 py-2 rounded-xl bg-white/82 dark:bg-slate-900/65 border border-slate-900/[0.06] dark:border-white/12 hover:border-primary/40 text-left text-xs transition-all shadow-xs"
+                      className="px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-slate-900/[0.06] dark:border-white/12 hover:border-primary/40 text-left text-xs transition-all shadow-xs"
                     >
                       <span className="font-black text-primary mr-1.5">#{v.token_number}</span>
                       <span className="font-bold text-foreground">

@@ -62,7 +62,7 @@ export default function ClinicAuditReportCard({ clinicId }: ClinicAuditReportCar
     action.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
   return (
-    <Card className="mt-8 w-full rounded-[26px] border border-slate-900/[0.06] dark:border-white/12 bg-white/82 dark:bg-slate-900/72 backdrop-blur-2xl saturate-150 shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_12px_38px_-10px_rgba(0,0,0,0.62),inset_0_1px_0_0_rgba(255,255,255,0.12)] overflow-hidden">
+    <Card className="mt-8 w-full rounded-[26px] border border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl saturate-150 shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_12px_38px_-10px_rgba(0,0,0,0.62),inset_0_1px_0_0_rgba(255,255,255,0.12)] overflow-hidden">
       <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3">
         <div className="flex items-start sm:items-center gap-2.5 min-w-0">
           <div className="p-2 rounded-xl bg-primary/10 text-primary shrink-0">
