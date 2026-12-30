@@ -2208,7 +2208,7 @@ export default function DigitalPrescription({
             {/* ── Floating Draggable Canvas Toolbar (Ultra-Slim Single-Row Liquid Glass Capsule) ── */}
             <div 
                 ref={toolbarRef}
-                className="hidden md:flex fixed w-fit max-w-[calc(100vw-1rem)] flex-nowrap justify-start bg-white/75 dark:bg-slate-900/75 backdrop-blur-xl border border-white/80 dark:border-white/20 px-1.5 py-1 rounded-full items-center gap-1 shadow-[0_10px_28px_-8px_rgba(15,23,42,0.2),inset_0_1px_1px_rgba(255,255,255,0.9)] z-50 select-none touch-manipulation"
+                className="hidden md:flex fixed w-fit max-w-[calc(100vw-1rem)] flex-nowrap justify-start bg-white/90 dark:bg-slate-900/90 border border-white/80 dark:border-white/20 px-1.5 py-1 rounded-full items-center gap-1 shadow-[0_10px_28px_-8px_rgba(15,23,42,0.2),inset_0_1px_1px_rgba(255,255,255,0.9)] z-50 select-none touch-manipulation"
                 style={{
                     transform: `translate3d(calc(-50% + ${toolbarPos.x}px), ${toolbarPos.y}px, 0) rotate(${toolbarTilt.toFixed(2)}deg)`,
                     transition: isDraggingToolbarRef.current ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
@@ -2285,7 +2285,7 @@ export default function DigitalPrescription({
                                     <span className="hidden xl:inline">{BRUSH_SPECS[activeBrush].label}</span>
                                 </Button>
                                 {isBrushPanelOpen && (
-                                    <div className="absolute top-full left-0 mt-2 w-64 rounded-2xl border border-white/80 dark:border-white/15 bg-white/70 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.25),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-3 z-[120] space-y-3 animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
+                                    <div className="absolute top-full left-0 mt-2 w-64 rounded-2xl border border-white/80 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.25),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-3 z-[120] space-y-3 animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
                                         <div>
                                             <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Brushes</p>
                                             <div className="grid grid-cols-3 gap-1">
@@ -2404,7 +2404,7 @@ export default function DigitalPrescription({
                                           <Settings2 className="w-4 h-4" />
                                       </Button>
                                       {isActionsMenuOpen && (
-                                          <div className="absolute top-full left-0 mt-1.5 w-44 bg-white/70 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200 border border-white/80 dark:border-white/15 rounded-2xl shadow-[0_16px_40px_-10px_rgba(15,23,42,0.24),inset_0_1px_1px_rgba(255,255,255,0.9)] p-2 z-[101] animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
+                                          <div className="absolute top-full left-0 mt-1.5 w-44 bg-white/90 dark:bg-slate-900/90 border border-white/80 dark:border-white/15 rounded-2xl shadow-[0_16px_40px_-10px_rgba(15,23,42,0.24),inset_0_1px_1px_rgba(255,255,255,0.9)] p-2 z-[101] animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
                                               <button 
                                                   onClick={() => { duplicateSelection(); setIsActionsMenuOpen(false); }} 
                                                   className="w-full text-left px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg flex items-center gap-2"
@@ -2518,7 +2518,7 @@ export default function DigitalPrescription({
                                             aria-hidden="true"
                                         />
                                         {isColorPanelOpen && (
-                                            <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-56 rounded-2xl border border-white/80 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-3 z-[120] space-y-2.5 animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
+                                            <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-56 rounded-2xl border border-white/80 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-3 z-[120] space-y-2.5 animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
                                                 <div className="flex items-center justify-between">
                                                     <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Ink Colors</p>
                                                     <button
@@ -2670,7 +2670,7 @@ export default function DigitalPrescription({
                                   )}
                                 </Button>
                                 {isDropdownOpen && (
-                                    <div className="absolute top-full right-0 sm:left-0 sm:right-auto mt-1.5 w-64 max-w-[calc(100vw-2rem)] bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl backdrop-saturate-200 border border-slate-200/90 dark:border-white/15 rounded-2xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.32),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-2 z-[100] max-h-80 overflow-y-auto animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
+                                    <div className="absolute top-full right-0 sm:left-0 sm:right-auto mt-1.5 w-64 max-w-[calc(100vw-2rem)] bg-white/95 dark:bg-slate-900/95 border border-slate-200/90 dark:border-white/15 rounded-2xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.32),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-2 z-[100] max-h-80 overflow-y-auto animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
                                         {/* Action to save current page or selection */}
                                         <div className="pb-2 border-b border-border space-y-1">
                                             <Button
@@ -2919,7 +2919,7 @@ export default function DigitalPrescription({
                     variant="secondary" 
                     size="icon" 
                     onClick={safeClose} 
-                    className="h-12 w-12 rounded-full shadow-2xl bg-background/90 backdrop-blur border border-border"
+                    className="h-12 w-12 rounded-full shadow-2xl bg-background/90 border border-border"
                 >
                     <X className="w-6 h-6 text-foreground" />
                 </Button>
@@ -2932,7 +2932,7 @@ export default function DigitalPrescription({
                     <Save className="w-6 h-6 text-white" />
                 </Button>
                 {pages.length > 1 && (
-                    <div className="h-12 w-12 rounded-full bg-background/90 backdrop-blur border border-border flex items-center justify-center text-xs font-black shadow-lg">
+                    <div className="h-12 w-12 rounded-full bg-background/90 border border-border flex items-center justify-center text-xs font-black shadow-lg">
                         {currentPageIndex + 1}/{pages.length}
                     </div>
                 )}
@@ -2940,7 +2940,7 @@ export default function DigitalPrescription({
 
             {/* ── Pagination Bottom Bar (Hidden on Mobile) */}
             <div
-                className="hidden md:flex bg-background/90 dark:bg-slate-900/95 backdrop-blur border-t border-border px-6 py-4 items-center justify-between shrink-0 rounded-b-xl shadow-2xl"
+                className="hidden md:flex bg-background/90 dark:bg-slate-900/95 border-t border-border px-6 py-4 items-center justify-between shrink-0 rounded-b-xl shadow-2xl"
                 style={{
                     WebkitUserSelect: 'none',
                     userSelect: 'none',

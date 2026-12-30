@@ -129,7 +129,7 @@ export const RichMarkdownContent: React.FC<RichMarkdownContentProps> = ({ conten
           return (
             <div
               key={bIdx}
-              className="my-2.5 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-900/70 shadow-xs backdrop-blur-xs"
+              className="my-2.5 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 shadow-xs"
             >
               <table className="w-full text-left text-[11px] border-collapse">
                 {headerRow && (

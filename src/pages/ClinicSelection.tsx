@@ -604,7 +604,7 @@ export default function ClinicSelection() {
     <div className="min-h-screen skynex-mesh-bg font-jakarta-sans relative">
       <ClinicVectorBackdrop />
       {/* Header */}
-      <header className="border-b border-slate-900/[0.06] dark:border-white/[0.08] bg-white/75 dark:bg-slate-900/70 backdrop-blur-2xl sticky top-0 z-50">
+      <header className="border-b border-slate-900/[0.06] dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/90 sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/20">
@@ -882,7 +882,7 @@ export default function ClinicSelection() {
                 >
                   <Card
                     className={cn(
-                      "group relative border border-slate-900/[0.06] dark:border-white/[0.08] shadow-sm hover:shadow-2xl hover:-translate-y-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl overflow-hidden cursor-pointer",
+"group relative border border-slate-900/[0.06] dark:border-white/[0.08] shadow-sm hover:shadow-2xl hover:-translate-y-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] bg-white/80 dark:bg-slate-900/90 overflow-hidden cursor-pointer",
                       clinic.is_blocked && "ring-2 ring-red-500/50"
                     )}
                     onClick={() => {

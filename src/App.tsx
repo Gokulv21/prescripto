@@ -327,7 +327,7 @@ function ClinicWrapper() {
   if (subSnapshot.isExpired && !roles.includes('superadmin')) {
     return (
       <div className="flex flex-col justify-center items-center min-h-screen space-y-6 p-8 text-center skynex-mesh-bg font-jakarta-sans">
-        <div className="max-w-md w-full rounded-3xl border border-white/70 dark:border-white/10 bg-white/75 dark:bg-slate-900/75 backdrop-blur-xl p-8 shadow-2xl space-y-5">
+        <div className="max-w-md w-full rounded-3xl border border-white/70 dark:border-white/10 bg-white/95 dark:bg-slate-900/95 p-8 shadow-2xl space-y-5">
           <div className="w-16 h-16 rounded-2xl bg-amber-500/15 text-amber-600 flex items-center justify-center mx-auto">
             <ShieldAlert className="w-8 h-8" />
           </div>

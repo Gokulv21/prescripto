@@ -256,18 +256,17 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
   return (
     <div className="h-screen overflow-hidden flex skynex-mesh-bg font-jakarta-sans relative">
       <ClinicVectorBackdrop />
-      {/* ── Desktop Floating Liquid Glass Sidebar ── */}
-      <motion.aside
-        initial={false}
-        animate={{ width: isSidebarExpanded ? 250 : 84 }}
-        transition={{ type: "spring", stiffness: 320, damping: 30 }}
+      {/* ── Desktop Floating Liquid Glass Sidebar (Fixed Spacer Prevents Main Reflow on Hover) ── */}
+      <div className="hidden md:block w-[84px] ml-3 shrink-0" aria-hidden="true" />
+      <aside
         onMouseEnter={() => setIsSidebarExpanded(true)}
         onMouseLeave={() => setIsSidebarExpanded(false)}
-        className="hidden md:flex flex-col bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 sticky top-3 h-[calc(100vh-1.5rem)] my-3 ml-3 rounded-[28px] z-50 border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_12px_40px_-10px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_40px_-10px_rgba(0,0,0,0.65)] select-none overflow-hidden will-change-[width]"
+        style={{ width: isSidebarExpanded ? 250 : 84 }}
+        className="hidden md:flex flex-col bg-white/86 dark:bg-slate-900/86 backdrop-blur-md fixed left-3 top-3 h-[calc(100vh-1.5rem)] rounded-[28px] z-50 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_12px_36px_-10px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_36px_-10px_rgba(0,0,0,0.65)] select-none overflow-hidden transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
       >
         <div
           className={cn(
-            "border-b border-slate-200/50 dark:border-slate-800/50 flex items-center transition-all duration-300 overflow-hidden relative px-4 py-4 h-[80px]",
+            "border-b border-slate-200/50 dark:border-slate-800/50 flex items-center overflow-hidden relative px-4 py-4 h-[80px]",
             isSidebarExpanded ? "justify-start gap-3.5" : "justify-center"
           )}
         >
@@ -275,25 +274,18 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
             <div className="w-10 h-10 rounded-2xl bg-white dark:bg-slate-900 shadow-md flex items-center justify-center border border-slate-200/60 dark:border-slate-800 overflow-hidden">
               <img src={logo} className="w-7 h-7 object-contain" alt="Logo" />
             </div>
-            <AnimatePresence>
-              {isSidebarExpanded && (
-                <motion.div
-                  initial={{ opacity: 0, x: -8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -8 }}
-                  className="whitespace-nowrap"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <h2 className="font-extrabold text-slate-900 dark:text-white text-base tracking-tight leading-none">PreScripto</h2>
-                    <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20">
-                      <ZevoxLogo size={11} showText={false} />
-                      <span>by Zevox</span>
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-muted-foreground font-bold mt-1 truncate">{profile?.full_name}</p>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {isSidebarExpanded && (
+              <div className="whitespace-nowrap">
+                <div className="flex items-center gap-1.5">
+                  <h2 className="font-extrabold text-slate-900 dark:text-white text-base tracking-tight leading-none">PreScripto</h2>
+                  <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20">
+                    <ZevoxLogo size={11} showText={false} />
+                    <span>by Zevox</span>
+                  </span>
+                </div>
+                <p className="text-[10px] text-muted-foreground font-bold mt-1 truncate">{profile?.full_name}</p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -303,28 +295,21 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
             <button
               onClick={() => navigate('/')}
               className={cn(
-                "w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 border border-primary/30 bg-primary/10 hover:bg-primary hover:text-white text-primary shadow-xs group"
+                "w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-colors duration-150 border border-primary/30 bg-primary/10 hover:bg-primary hover:text-white text-primary shadow-xs group"
               )}
               title="All Clinics Dashboard & Add Clinic (Super Admin)"
             >
               <div className="shrink-0 w-5 flex justify-center">
                 <Building2 className="w-4 h-4 text-primary group-hover:text-white transition-colors" />
               </div>
-              <AnimatePresence>
-                {isSidebarExpanded && (
-                  <motion.div
-                    initial={{ opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -8 }}
-                    className="flex items-center justify-between flex-1 truncate"
-                  >
-                    <span className="font-bold tracking-tight">All Clinics</span>
-                    <span className="text-[9px] font-black uppercase bg-primary/20 group-hover:bg-white/20 px-1.5 py-0.5 rounded-full">
-                      Switch
-                    </span>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              {isSidebarExpanded && (
+                <div className="flex items-center justify-between flex-1 truncate">
+                  <span className="font-bold tracking-tight">All Clinics</span>
+                  <span className="text-[9px] font-black uppercase bg-primary/20 group-hover:bg-white/20 px-1.5 py-0.5 rounded-full">
+                    Switch
+                  </span>
+                </div>
+              )}
             </button>
           </div>
         )}
@@ -347,40 +332,29 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                 onMouseLeave={() => setHoveredItem(null)}
                 onClick={() => navigateTab(item.path)}
                 className={cn(
-                  "w-full flex items-center gap-3.5 px-3 py-2.5 rounded-2xl text-xs font-bold transition-all duration-200 relative z-10",
+                  "w-full flex items-center gap-3.5 px-3 py-2.5 rounded-2xl text-xs font-bold transition-colors duration-150 relative z-10",
                   isActive ? "text-primary font-extrabold" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                 )}
               >
-                {/* Active Highlight Pill */}
+                {/* Active Highlight Pill (no nested backdrop-blur!) */}
                 {isActive && (
                   <motion.div
                     layoutId="sidebar-active"
-                    className="absolute inset-0 bg-primary/[0.15] dark:bg-primary/25 border border-primary/25 backdrop-blur-xl shadow-[0_4px_14px_-4px_hsl(var(--primary)/0.25),inset_0_1px_0_rgba(255,255,255,0.65)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] rounded-2xl -z-10"
-                    transition={{ type: "spring", bounce: 0.2, duration: 0.4 }}
+                    className="absolute inset-0 bg-primary/[0.15] dark:bg-primary/25 border border-primary/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] rounded-2xl -z-10"
+                    transition={{ type: "spring", bounce: 0.15, duration: 0.28 }}
                   />
                 )}
 
                 <div className="shrink-0 w-5 flex justify-center">{item.icon}</div>
 
-                <AnimatePresence>
-                  {isSidebarExpanded && (
-                    <motion.span
-                      initial={{ opacity: 0, x: -8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: -8 }}
-                      className="font-bold tracking-tight"
-                    >
-                      {item.label}
-                    </motion.span>
-                  )}
-                </AnimatePresence>
+                {isSidebarExpanded && (
+                  <span className="font-bold tracking-tight whitespace-nowrap">
+                    {item.label}
+                  </span>
+                )}
 
                 {hoveredItem === item.path && !isActive && (
-                  <motion.div
-                    layoutId="sidebar-hover"
-                    className="absolute inset-0 bg-slate-100 dark:bg-white/5 rounded-xl -z-20"
-                    transition={{ type: "spring", bounce: 0, duration: 0.2 }}
-                  />
+                  <div className="absolute inset-0 bg-slate-100/90 dark:bg-white/5 rounded-xl -z-20" />
                 )}
               </button>
             );
@@ -431,12 +405,12 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
             </div>
           )}
         </div>
-      </motion.aside>
+      </aside>
 
       {/* ── Main Viewport (Pinned Header + Independent Rubber-Band Scroll Area) ── */}
       <main className="flex-1 flex flex-col h-screen overflow-hidden relative">
         {/* ── Floating Liquid Glass Header (Always Pinned) ── */}
-        <header className="flex items-center justify-between gap-2 px-4 sm:px-6 py-2.5 mx-3 sm:mx-5 mt-3 rounded-2xl bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_8px_30px_-8px_rgba(15,23,42,0.1)] dark:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.55),inset_0_1px_0_0_rgba(255,255,255,0.1)] shrink-0 z-40">
+        <header className="flex items-center justify-between gap-2 px-4 sm:px-6 py-2.5 mx-3 sm:mx-5 mt-3 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.10)] dark:shadow-[0_8px_24px_-8px_rgba(0,0,0,0.55),inset_0_1px_0_0_rgba(255,255,255,0.08)] shrink-0 z-40">
           <div className="flex items-center gap-2 min-w-0">
             <div className="md:hidden w-8 h-8 rounded-xl bg-white dark:bg-slate-900 shadow-xs border border-slate-200/60 dark:border-slate-800 flex items-center justify-center overflow-hidden shrink-0">
               <img src={logo} className="w-6 h-6 object-contain" alt="Logo" />
@@ -543,7 +517,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
           )}
         >
           {shouldPromptClinicEmail && (
-            <div className="mb-4 rounded-2xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50/90 dark:bg-amber-950/40 backdrop-blur-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+            <div className="mb-4 rounded-2xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50/95 dark:bg-amber-950/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
                   <Mail className="w-4 h-4" />
@@ -583,14 +557,13 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                 key={location.pathname}
                 initial={
                   navDirectionRef.current === 'back' || (hasMountedRef.current && navigationType === 'POP')
-                    ? { opacity: 0.25, x: -40 }
+                    ? { opacity: 0.35, x: -24 }
                     : navDirectionRef.current === 'forward'
-                      ? { opacity: 0.25, x: 40 }
-                      : { opacity: 0, y: 10 }
+                      ? { opacity: 0.35, x: 24 }
+                      : { opacity: 0, y: 6 }
                 }
                 animate={{ opacity: 1, x: 0, y: 0 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                style={{ willChange: 'transform, opacity' }}
+                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                 className="flex-1 min-h-0 h-full flex flex-col overflow-hidden"
               >
                 {children}
@@ -603,14 +576,13 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                   key={location.pathname}
                   initial={
                     navDirectionRef.current === 'back' || (hasMountedRef.current && navigationType === 'POP')
-                      ? { opacity: 0.25, x: -40 }
+                      ? { opacity: 0.35, x: -24 }
                       : navDirectionRef.current === 'forward'
-                        ? { opacity: 0.25, x: 40 }
-                        : { opacity: 0, y: 10 }
+                        ? { opacity: 0.35, x: 24 }
+                        : { opacity: 0, y: 6 }
                   }
                   animate={{ opacity: 1, x: 0, y: 0 }}
-                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  style={{ willChange: 'transform, opacity' }}
+                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                 >
                   {children}
                 </motion.div>
@@ -649,7 +621,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
           } catch (e) {}
         }}
         className={cn(
-          "md:!hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-0 right-0 mx-auto z-[60] grid grid-cols-5 items-center w-[94vw] max-w-[400px] min-h-[62px] h-auto py-1.5 px-1.5 rounded-[2.25rem] bg-white/55 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_14px_40px_-8px_rgba(15,23,42,0.22),inset_0_1.5px_1px_rgba(255,255,255,0.9),inset_0_-1px_1px_rgba(15,23,42,0.06)] dark:shadow-[0_14px_44px_-8px_rgba(0,0,0,0.65),inset_0_1px_1px_rgba(255,255,255,0.16)] select-none touch-none cursor-grab transition-opacity duration-150",
+          "md:!hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-0 right-0 mx-auto z-[60] grid grid-cols-5 items-center w-[94vw] max-w-[400px] min-h-[62px] h-auto py-1.5 px-1.5 rounded-[2.25rem] bg-white/88 dark:bg-slate-900/88 backdrop-blur-md border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_12px_32px_-8px_rgba(15,23,42,0.20),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_12px_36px_-8px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)] select-none touch-none cursor-grab transition-opacity duration-150",
           isMobileMenuOpen && "opacity-0 pointer-events-none"
         )}
       >
@@ -680,8 +652,8 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                   />
                 )}
                 <div className={cn(
-                  "w-6 h-6 flex items-center justify-center transition-all duration-150 shrink-0",
-                  isActive ? "text-primary scale-110 drop-shadow-[0_0_8px_var(--accent-glow)]" : "text-slate-400 dark:text-slate-500"
+                  "w-6 h-6 flex items-center justify-center transition-transform duration-150 shrink-0",
+                  isActive ? "text-primary scale-110" : "text-slate-400 dark:text-slate-500"
                 )}>
                   {item.icon}
                 </div>
@@ -692,7 +664,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                   {item.label}
                 </span>
                 {isActive && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary mt-1 shadow-[0_0_6px_var(--accent-glow)] shrink-0" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-primary mt-1 shrink-0" />
                 )}
               </button>
             );
@@ -714,8 +686,8 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
               />
             )}
             <div className={cn(
-              "w-6 h-6 flex items-center justify-center transition-all duration-150 shrink-0",
-              isMobileMenuOpen ? "text-primary scale-110 drop-shadow-[0_0_8px_var(--accent-glow)]" : "text-slate-400 dark:text-slate-500"
+              "w-6 h-6 flex items-center justify-center transition-transform duration-150 shrink-0",
+              isMobileMenuOpen ? "text-primary scale-110" : "text-slate-400 dark:text-slate-500"
             )}>
               <LayoutGrid className="w-5 h-5" />
             </div>
@@ -726,7 +698,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
               Menu
             </span>
             {isMobileMenuOpen && (
-              <span className="w-1.5 h-1.5 rounded-full bg-primary mt-1 shadow-[0_0_6px_var(--accent-glow)] shrink-0" />
+              <span className="w-1.5 h-1.5 rounded-full bg-primary mt-1 shrink-0" />
             )}
           </button>
       </motion.nav>
@@ -735,13 +707,13 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
       <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
         <SheetContent
           side="bottom"
-          className="z-[70] p-0 border-0 bg-transparent shadow-none overflow-visible [&>button.absolute]:hidden data-[state=open]:duration-300 data-[state=closed]:duration-200"
+          className="z-[70] p-0 border-0 bg-transparent shadow-none overflow-visible [&>button.absolute]:hidden data-[state=open]:duration-200 data-[state=closed]:duration-150"
           style={{ height: 'auto', maxHeight: '90dvh' }}
         >
           <SheetTitle className="sr-only">All Modules Launcher</SheetTitle>
           <SheetDescription className="sr-only">Access all clinic tools and pages</SheetDescription>
           <div
-            className="mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] max-h-[85dvh] overflow-y-auto rounded-[2rem] border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_-15px_45px_rgba(15,23,42,0.22),inset_0_1.5px_1px_rgba(255,255,255,0.85)] dark:shadow-[0_-15px_45px_rgba(0,0,0,0.65)] bg-white/75 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-200"
+            className="mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] max-h-[85dvh] overflow-y-auto rounded-[2rem] border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_-15px_40px_rgba(15,23,42,0.20),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_-15px_40px_rgba(0,0,0,0.65)] bg-white/95 dark:bg-slate-900/95"
           >
             {/* Grab Handle */}
             <div className="flex justify-center pt-2.5 pb-0.5">

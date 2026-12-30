@@ -93,7 +93,7 @@ export class ErrorBoundary extends Component<Props, State> {
         : "min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-6 font-jakarta-sans";
       return (
         <div className={containerClass}>
-          <div className="max-w-md w-full bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border border-slate-200 dark:border-slate-800 rounded-3xl p-8 shadow-2xl space-y-6 text-center">
+          <div className="max-w-md w-full bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-3xl p-8 shadow-2xl space-y-6 text-center">
             <div className="w-16 h-16 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 mx-auto flex items-center justify-center shadow-inner">
               <AlertTriangle className="w-8 h-8" />
             </div>

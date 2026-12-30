@@ -541,7 +541,7 @@ export default function Dashboard() {
             onClick={() => window.dispatchEvent(new CustomEvent('prescripto-open-piko'))}
             aria-label="Open ぴこ AI"
             title="ぴこ AI — Clinical & Staff Assistant"
-            className="sm:hidden w-11 h-11 rounded-2xl bg-white/90 dark:bg-slate-900/80 backdrop-blur-xl border border-sky-200/80 dark:border-sky-800/60 shadow-md shadow-sky-500/10 flex items-center justify-center p-2 active:scale-95 transition-transform"
+            className="sm:hidden w-11 h-11 rounded-2xl bg-white/90 dark:bg-slate-900/80 border border-sky-200/80 dark:border-sky-800/60 shadow-md shadow-sky-500/10 flex items-center justify-center p-2 active:scale-95 transition-transform"
           >
             <img src={pikoLogo} alt="ぴこ AI" className="w-full h-full object-contain" />
           </button>
@@ -549,7 +549,7 @@ export default function Dashboard() {
           <button
             type="button"
             onClick={() => window.dispatchEvent(new CustomEvent('prescripto-open-piko'))}
-            className="hidden sm:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/80 dark:bg-slate-900/75 hover:bg-white dark:hover:bg-slate-900 backdrop-blur-xl border border-sky-200/80 dark:border-sky-800/60 hover:border-blue-400/70 shadow-sm hover:shadow-md transition-all active:scale-95 group"
+            className="hidden sm:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/80 dark:bg-slate-900/90 hover:bg-white dark:hover:bg-slate-900 border border-sky-200/80 dark:border-sky-800/60 hover:border-blue-400/70 shadow-sm hover:shadow-md transition-all active:scale-95 group"
           >
             <img src={pikoLogo} alt="ぴこ AI" className="w-5 h-5 object-contain shrink-0" />
             <span className="text-xs font-extrabold tracking-tight text-slate-800 dark:text-white">
@@ -562,7 +562,7 @@ export default function Dashboard() {
         </div>
 
         {/* Live Indicator Pill */}
-        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/70 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-blur-md border border-slate-200/60 dark:border-slate-800 shadow-xs shrink-0">
+        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/90 dark:bg-slate-900/90 border border-slate-200/60 dark:border-slate-800 shadow-xs shrink-0">
           <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
           <span className="text-[10px] font-extrabold tracking-wider uppercase text-slate-600 dark:text-slate-300">Live Practice</span>
         </div>
@@ -573,7 +573,7 @@ export default function Dashboard() {
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
-        className="relative rounded-[2rem] p-5 sm:p-6 bg-white/70 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-blur-xl border border-slate-900/[0.06] dark:border-slate-800/80 shadow-xl shadow-primary/5 space-y-5"
+        className="relative rounded-[2rem] p-5 sm:p-6 bg-white/90 dark:bg-slate-900/90 border border-slate-900/[0.06] dark:border-slate-800/80 shadow-xl shadow-primary/5 space-y-5"
       >
         {/* Card Header Row */}
         <div className="flex items-center justify-between">
@@ -710,7 +710,7 @@ export default function Dashboard() {
         {/* Floating Quick Entry Button (Bottom Right) */}
         <button
           onClick={() => navigate('../nurse')}
-          className="absolute -bottom-3 right-5 sm:right-6 flex items-center gap-2 px-4 py-2 rounded-full bg-primary/[0.16] dark:bg-primary/25 hover:bg-primary/[0.24] dark:hover:bg-primary/35 text-primary dark:text-white border border-primary/30 backdrop-blur-2xl font-extrabold text-xs shadow-[0_8px_22px_-6px_hsl(var(--primary)/0.3),inset_0_1px_0_rgba(255,255,255,0.7)] hover:scale-105 active:scale-95 transition-all"
+          className="absolute -bottom-3 right-5 sm:right-6 flex items-center gap-2 px-4 py-2 rounded-full bg-primary/[0.16] dark:bg-primary/25 hover:bg-primary/[0.24] dark:hover:bg-primary/35 text-primary dark:text-white border border-primary/30 font-extrabold text-xs shadow-[0_8px_22px_-6px_hsl(var(--primary)/0.3),inset_0_1px_0_rgba(255,255,255,0.7)] hover:scale-105 active:scale-95 transition-all"
         >
           <UserPlus className="w-4 h-4" />
           <span>New Patient</span>
@@ -746,7 +746,7 @@ export default function Dashboard() {
             <Link
               key={op.id}
               to={op.path}
-              className="flex flex-col p-4 rounded-2xl bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border border-slate-900/[0.06] dark:border-slate-800/60 hover:border-primary/40 shadow-xs hover:shadow-md transition-all active:scale-95 group"
+              className="flex flex-col p-4 rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-900/[0.06] dark:border-slate-800/60 hover:border-primary/40 shadow-xs hover:shadow-md transition-all active:scale-95 group"
             >
               <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center mb-3 transition-transform group-hover:scale-110", op.color)}>
                 <op.icon className="w-5 h-5" />
@@ -809,7 +809,7 @@ export default function Dashboard() {
                 tabIndex={0}
                 onClick={() => handleOpenPatient(visit.patients || { id: visit.patient_id })}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleOpenPatient(visit.patients || { id: visit.patient_id }); }}
-                className="flex items-center justify-between p-3 rounded-2xl bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border border-slate-900/[0.06] dark:border-slate-800/60 shadow-xs cursor-pointer hover:border-primary/40 hover:shadow-md hover:scale-[1.01] active:scale-[0.99] transition-all group"
+                className="flex items-center justify-between p-3 rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-900/[0.06] dark:border-slate-800/60 shadow-xs cursor-pointer hover:border-primary/40 hover:shadow-md hover:scale-[1.01] active:scale-[0.99] transition-all group"
               >
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary font-black text-xs flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-colors">

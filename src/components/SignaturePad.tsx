@@ -291,13 +291,13 @@ function DrawSignatureModal({ isOpen, onClose, onSave }: { isOpen: boolean, onCl
                         </div>
 
                         <div className="absolute top-4 right-4 flex gap-2 z-20">
-                             <Button variant="secondary" size="sm" onClick={undo} disabled={historyStep === 0} className="rounded-xl h-10 px-4 gap-2 bg-white/80 backdrop-blur">
+                             <Button variant="secondary"size="sm"onClick={undo} disabled={historyStep === 0} className="rounded-xl h-10 px-4 gap-2 bg-white/80">
                                 <Undo className="w-4 h-4" /> Undo
                              </Button>
                              
                              <AlertDialog>
                                 <AlertDialogTrigger asChild>
-                                    <Button variant="secondary" size="sm" className="rounded-xl h-10 px-4 gap-2 text-red-500 bg-white/80 backdrop-blur">
+                                    <Button variant="secondary"size="sm"className="rounded-xl h-10 px-4 gap-2 text-red-500 bg-white/80">
                                         <Trash2 className="w-4 h-4" /> Clear
                                     </Button>
                                 </AlertDialogTrigger>

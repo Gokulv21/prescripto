@@ -303,12 +303,12 @@ export default function PricingOnboarding() {
             <Button
               variant="ghost"
               size="sm"
-              className="h-9 rounded-full px-4 gap-1.5 font-semibold text-xs bg-white/80 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 backdrop-blur-xl shadow-2xs"
+              className="h-9 rounded-full px-4 gap-1.5 font-semibold text-xs bg-white/80 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 shadow-2xs"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Sign In
             </Button>
           </Link>
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/80 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 backdrop-blur-xl shadow-2xs">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/80 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 shadow-2xs">
             <img src={logo} alt="PreScripto" className="w-4 h-4 object-contain" />
             <span className="text-xs font-bold text-slate-900 dark:text-white">Prescripto</span>
           </div>
@@ -325,7 +325,7 @@ export default function PricingOnboarding() {
               transition={{ duration: 0.35 }}
               className="py-12"
             >
-              <Card className="max-w-md mx-auto rounded-[28px] p-8 text-center space-y-5 border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl shadow-2xl">
+              <Card className="max-w-md mx-auto rounded-[28px] p-8 text-center space-y-5 border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 shadow-2xl">
                 <motion.div
                   initial={{ scale: 0 }}
                   animate={{ scale: [0, 1.15, 1] }}
@@ -364,7 +364,7 @@ export default function PricingOnboarding() {
               className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
             >
               {/* Left Live Clinic Preview Card */}
-              <Card className="lg:col-span-5 rounded-[28px] p-6 space-y-5 border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl shadow-[0_20px_50px_-15px_rgba(15,23,42,0.14)]">
+              <Card className="lg:col-span-5 rounded-[28px] p-6 space-y-5 border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.14)]">
                 <div className="flex items-center justify-between">
                   <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-none text-[10px] font-bold uppercase">
                     Paid · Verified
@@ -421,7 +421,7 @@ export default function PricingOnboarding() {
               </Card>
 
               {/* Right Onboarding Form */}
-              <Card className="lg:col-span-7 rounded-[28px] overflow-hidden border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl shadow-[0_20px_50px_-15px_rgba(15,23,42,0.14)]">
+              <Card className="lg:col-span-7 rounded-[28px] overflow-hidden border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.14)]">
                 <CardHeader className="border-b border-slate-900/[0.06] dark:border-white/10 pb-4">
                   <CardTitle className="text-lg font-bold flex items-center gap-2">
                     <Building2 className="w-4 h-4 text-slate-700 dark:text-slate-200" />
@@ -632,7 +632,7 @@ export default function PricingOnboarding() {
                       type="submit"
                       variant="ghost"
                       disabled={submittingOnboard || usernameStatus === 'taken' || !passwordsMatch || !acceptedTerms}
-                      className="w-full h-11 rounded-full font-semibold text-sm gap-2 mt-2 bg-white/90 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 shadow-[0_4px_14px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-xl transition-all active:scale-[0.98]"
+                      className="w-full h-11 rounded-full font-semibold text-sm gap-2 mt-2 bg-white/90 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 shadow-[0_4px_14px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] transition-all active:scale-[0.98]"
                     >
                       {submittingOnboard ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -648,7 +648,7 @@ export default function PricingOnboarding() {
           ) : (
             /* ── STEP 1: EXECUTIVE 3-TIER PRICING SHOWCASE ── */
             <motion.div key="plans" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-              <div className="rounded-[28px] border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl shadow-[0_24px_60px_-15px_rgba(15,23,42,0.16)] p-5 sm:p-8 space-y-6">
+              <div className="rounded-[28px] border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.16)] p-5 sm:p-8 space-y-6">
                 {/* Hero Header + Billing Switcher */}
                 <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-slate-900/[0.06] dark:border-white/10 pb-5">
                   <div className="space-y-1.5 max-w-2xl">
@@ -714,7 +714,7 @@ export default function PricingOnboarding() {
                       <div
                         key={plan.id}
                         className={cn(
-                          'relative rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-5 transition-all duration-300 backdrop-blur-xl',
+'relative rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-5 transition-all duration-300',
                           isPro
                             ? 'bg-white/90 dark:bg-slate-800/90 border border-indigo-400/40 shadow-lg'
                             : isGrowth

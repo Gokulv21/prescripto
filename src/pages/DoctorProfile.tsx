@@ -1297,7 +1297,7 @@ export default function DoctorProfile() {
             {/* Header Section: Doctor Profile Card + Large Illustration on Right outside white box */}
             <div className="flex flex-col xl:flex-row items-center justify-between gap-6">
                 {/* Left/Main: Doctor Profile Card */}
-                <div className="flex-1 w-full min-w-0 flex flex-col sm:flex-row items-center sm:items-start gap-5 sm:gap-6 p-5 sm:p-6 rounded-3xl sm:rounded-[2.5rem] bg-white/70 dark:bg-slate-900/55 backdrop-blur-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden text-center sm:text-left">
+                <div className="flex-1 w-full min-w-0 flex flex-col sm:flex-row items-center sm:items-start gap-5 sm:gap-6 p-5 sm:p-6 rounded-3xl sm:rounded-[2.5rem] bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden text-center sm:text-left">
                         {/* Profile Photo Card */}
                         <div className="relative group perspective-1000 shrink-0">
                             <div className="w-28 h-36 sm:w-36 sm:h-44 rounded-2xl sm:rounded-[2rem] bg-slate-100 dark:bg-slate-800 shadow-lg overflow-hidden flex items-center justify-center transform transition-all duration-500 group-hover:scale-105 border-4 border-slate-900/[0.06] dark:border-slate-800 relative">
@@ -1313,7 +1313,7 @@ export default function DoctorProfile() {
                                 <div className="absolute inset-x-0 bottom-0 h-1/4 bg-gradient-to-t from-black/40 to-transparent pointer-events-none" />
 
                                 {/* Upload Overlay */}
-                                <div className="absolute inset-0 z-20 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white gap-2 cursor-pointer p-2 backdrop-blur-xs">
+                                <div className="absolute inset-0 z-20 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white gap-2 cursor-pointer p-2">
                                     <div className="grid grid-cols-2 gap-1.5 w-full px-2">
                                         <button
                                             type="button"
@@ -1398,7 +1398,7 @@ export default function DoctorProfile() {
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    className="rounded-full border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/70 backdrop-blur-xl gap-1.5 font-bold h-9 px-4 text-xs shadow-xs hover:bg-white dark:hover:bg-slate-800 whitespace-nowrap"
+                                    className="rounded-full border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/90 gap-1.5 font-bold h-9 px-4 text-xs shadow-xs hover:bg-white dark:hover:bg-slate-800 whitespace-nowrap"
                                     onClick={() => handleTabChange('settings')}
                                 >
                                     <Pencil className="w-3.5 h-3.5" />
@@ -1426,7 +1426,7 @@ export default function DoctorProfile() {
             </div>
 
             <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full space-y-6 sm:space-y-8">
-                <div className="bg-slate-900/[0.06] dark:bg-white/[0.08] backdrop-blur-xl p-1.5 rounded-full border border-slate-900/[0.05] dark:border-white/[0.08] w-fit max-w-full flex items-center gap-1 overflow-x-auto scrollbar-none shadow-inner">
+                <div className="bg-slate-900/[0.06] dark:bg-white/[0.08] p-1.5 rounded-full border border-slate-900/[0.05] dark:border-white/[0.08] w-fit max-w-full flex items-center gap-1 overflow-x-auto scrollbar-none shadow-inner">
                     {[
                         { id: 'overview', label: 'Overview', icon: LayoutDashboard },
                         { id: 'analytics', label: 'Analytics', icon: BarChart3 },
@@ -1549,7 +1549,7 @@ export default function DoctorProfile() {
 
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 pt-4">
                         {/* Activity Timeline */}
-                        <Card className="border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] overflow-hidden">
+                        <Card className="border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/90 shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] overflow-hidden">
                             <CardHeader className="border-b border-slate-50 dark:border-slate-800 px-8 py-6">
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
@@ -1586,7 +1586,7 @@ export default function DoctorProfile() {
                                                             <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center font-black text-slate-500 dark:text-slate-400 group-hover:bg-emerald-50 dark:group-hover:bg-emerald-950/50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-all">
                                                                 {visit.patients?.name?.charAt(0) || 'P'}
                                                             </div>
-                                                            <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-white/70 dark:bg-slate-900/55 backdrop-blur-2xl flex items-center justify-center shadow-xs">
+                                                            <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-white/90 dark:bg-slate-900/90 flex items-center justify-center shadow-xs">
                                                                 {visit.status === 'completed' ? <CheckCircle2 className="w-2.5 h-2.5 text-emerald-500" /> : <Clock className="w-2.5 h-2.5 text-amber-500" />}
                                                             </div>
                                                         </div>
@@ -2170,8 +2170,8 @@ export default function DoctorProfile() {
 
             {/* Add Protocol Dialog */}
             <Dialog open={showAddProtocolDialog} onOpenChange={setShowAddProtocolDialog}>
-                <DialogContent className="max-w-4xl w-[95vw] p-0 overflow-hidden border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl rounded-[28px] shadow-[0_24px_60px_-14px_rgba(15,23,42,0.28)]">
-                    <DialogHeader className="p-6 sm:p-8 bg-white/70 dark:bg-slate-900/60 backdrop-blur-xl border-b border-slate-900/[0.06] dark:border-white/[0.08]">
+                <DialogContent className="max-w-4xl w-[95vw] p-0 overflow-hidden border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/90 dark:bg-slate-900/90 rounded-[28px] shadow-[0_24px_60px_-14px_rgba(15,23,42,0.28)]">
+                    <DialogHeader className="p-6 sm:p-8 bg-white/90 dark:bg-slate-900/90 border-b border-slate-900/[0.06] dark:border-white/[0.08]">
                         <div className="flex items-center gap-4">
                             <div className="p-3 bg-primary/12 text-primary rounded-2xl">
                                 <Plus className="w-6 h-6" />
@@ -2309,7 +2309,7 @@ export default function DoctorProfile() {
                                                                 </Button>
                                                             </PopoverTrigger>
                                                             <PopoverContent className="w-[180px] p-0 shadow-2xl border-slate-100 dark:border-slate-800 rounded-2xl overflow-hidden" align="end">
-                                                                <div className="p-1.5 bg-white/70 dark:bg-slate-900/55 backdrop-blur-2xl max-h-60 overflow-y-auto">
+                                                                <div className="p-1.5 bg-white/90 dark:bg-slate-900/90 max-h-60 overflow-y-auto">
                                                                     {(m.type === 'Inj.' ? ['Stat', 'SOS', 'Once daily', 'Twice daily'] : ['1-0-1', '1-1-1', '0-0-1', '1-0-0', '0-1-0', 'Before food', 'After food']).map(freq => (
                                                                         <button
                                                                             key={freq}
@@ -2383,7 +2383,7 @@ export default function DoctorProfile() {
                         </div>
                     </div>
 
-                    <DialogFooter className="p-6 sm:p-8 bg-white/70 dark:bg-slate-900/60 backdrop-blur-xl border-t border-slate-900/[0.06] dark:border-white/[0.08] flex items-center justify-between">
+                    <DialogFooter className="p-6 sm:p-8 bg-white/90 dark:bg-slate-900/90 border-t border-slate-900/[0.06] dark:border-white/[0.08] flex items-center justify-between">
                         <Button variant="ghost" onClick={() => setShowAddProtocolDialog(false)} className="rounded-full font-bold h-11 px-7 uppercase text-[10px] tracking-widest dark:text-slate-300">Cancel</Button>
                         <Button 
                             onClick={handleSaveProtocol} 
@@ -2398,7 +2398,7 @@ export default function DoctorProfile() {
             </Dialog>
             {/* Full-Screen Image Preview */}
             <Dialog open={!!imagePreviewUrl} onOpenChange={open => !open && setImagePreviewUrl(null)}>
-                <DialogContent className="max-w-3xl p-0 overflow-hidden border-none bg-black/90 rounded-[2.5rem] shadow-2xl backdrop-blur-xl">
+                <DialogContent className="max-w-3xl p-0 overflow-hidden border-none bg-black/90 rounded-[2.5rem] shadow-2xl">
                     <div className="relative aspect-auto flex items-center justify-center p-4">
                         <img
                             src={imagePreviewUrl || ''}
@@ -2407,7 +2407,7 @@ export default function DoctorProfile() {
                         />
                         <button
                             onClick={() => setImagePreviewUrl(null)}
-                            className="absolute top-6 right-6 bg-white/10 hover:bg-white/20 p-3 rounded-full text-white transition-all backdrop-blur-md border border-white/20 group"
+                            className="absolute top-6 right-6 bg-white/10 hover:bg-white/20 p-3 rounded-full text-white transition-all border border-white/20 group"
                         >
                             <X className="w-6 h-6 group-hover:rotate-90 transition-transform duration-300" />
                         </button>

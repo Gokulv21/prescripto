@@ -48,9 +48,16 @@ export default function NotificationCenter() {
 
   const playChime = () => {
     try {
-      const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioContext) return;
-      const ctx = new AudioContext();
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const win = window as any;
+      if (!win.__prescriptoAudioCtx || win.__prescriptoAudioCtx.state === 'closed') {
+        win.__prescriptoAudioCtx = new AudioCtx();
+      }
+      const ctx: AudioContext = win.__prescriptoAudioCtx;
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
 
       const playTone = (freq: number, startTime: number, duration: number, type: 'sine' | 'triangle' | 'square' = 'triangle') => {
         const osc = ctx.createOscillator();
@@ -69,6 +76,10 @@ export default function NotificationCenter() {
 
         osc.start(startTime);
         osc.stop(startTime + duration);
+        osc.onended = () => {
+          osc.disconnect();
+          gain.disconnect();
+        };
       };
 
       const now = ctx.currentTime;
@@ -558,7 +569,7 @@ export default function NotificationCenter() {
           align="end"
           sideOffset={8}
           collisionPadding={12}
-          className="w-[calc(100vw-2rem)] sm:w-[320px] p-2 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200/80 dark:border-white/10 shadow-2xl rounded-2xl mt-1"
+          className="w-[calc(100vw-2rem)] sm:w-[320px] p-2 bg-white/97 dark:bg-slate-900/97 border border-slate-200/80 dark:border-white/10 shadow-2xl rounded-2xl mt-1"
         >
           {/* Compact Header */}
           <div className="px-2 pb-2 border-b border-slate-200/70 dark:border-white/[0.08] mb-1.5 flex items-center justify-between gap-2">

@@ -22,7 +22,7 @@ function LegalShell({ title, subtitle, lastUpdated, children }: {
             <Button
               variant="ghost"
               size="sm"
-              className="h-9 rounded-full px-4 gap-1.5 font-semibold text-xs bg-white/80 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 backdrop-blur-xl shadow-2xs"
+              className="h-9 rounded-full px-4 gap-1.5 font-semibold text-xs bg-white/80 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 shadow-2xs"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Sign In
             </Button>
@@ -33,7 +33,7 @@ function LegalShell({ title, subtitle, lastUpdated, children }: {
           </span>
         </div>
 
-        <Card className="rounded-[28px] border border-white/80 dark:border-white/10 bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl shadow-[0_20px_50px_-15px_rgba(15,23,42,0.14)] overflow-hidden">
+        <Card className="rounded-[28px] border border-white/80 dark:border-white/10 bg-white/90 dark:bg-slate-900/90 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.14)] overflow-hidden">
           <CardHeader className="border-b border-slate-200/70 dark:border-white/10 pb-4 space-y-1">
             <CardTitle className="text-xl sm:text-2xl font-bold flex items-center gap-2 text-slate-900 dark:text-white">
               <ShieldCheck className="w-5 h-5 text-slate-700 dark:text-slate-200" />

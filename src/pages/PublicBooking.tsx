@@ -92,7 +92,7 @@ interface ClinicDoctorSummary {
 }
 
 const glassCardClass =
-  'rounded-[28px] border border-white/70 dark:border-white/[0.08] bg-white/60 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_14px_40px_-12px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_18px_48px_-12px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.08)]';
+'rounded-[28px] border border-white/70 dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/90 shadow-[0_14px_40px_-12px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_18px_48px_-12px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.08)]';
 
 export default function PublicBooking() {
   const { slug } = useParams();
@@ -561,7 +561,7 @@ export default function PublicBooking() {
               whileTap={{ scale: 0.94 }}
               onClick={() => setShowLookupBox((v) => !v)}
               className={cn(
-                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-extrabold border transition-all shrink-0 backdrop-blur-xl',
+'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-extrabold border transition-all shrink-0',
                 showLookupBox
                   ? 'bg-primary/[0.15] text-primary border-primary/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]'
                   : 'bg-white/75 dark:bg-slate-800/75 text-slate-800 dark:text-slate-100 border-white/80 dark:border-white/10 hover:bg-white shadow-xs'
@@ -593,7 +593,7 @@ export default function PublicBooking() {
                       setSelectedTime('');
                     }}
                     className={cn(
-                      'inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] transition-all backdrop-blur-md',
+'inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] transition-all',
                       isSelectedDoc
                         ? 'bg-primary/[0.15] text-primary border-primary/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]'
                         : 'bg-white/70 dark:bg-slate-800/70 border-white/80 dark:border-white/10 hover:bg-white dark:hover:bg-slate-800'
@@ -736,7 +736,7 @@ export default function PublicBooking() {
                         )}
                       </div>
 
-                      <div className="rounded-2xl bg-white/75 dark:bg-slate-800/70 backdrop-blur-xl border border-white/70 dark:border-white/[0.08] p-4 space-y-2.5 text-xs shadow-2xs">
+                      <div className="rounded-2xl bg-white/90 dark:bg-slate-800/88 border border-white/70 dark:border-white/[0.08] p-4 space-y-2.5 text-xs shadow-2xs">
                         <div className="flex justify-between gap-2">
                           <span className="text-muted-foreground font-semibold">Doctor</span>
                           <span className="font-black text-foreground">{appt.doctor_name}</span>
@@ -913,7 +913,7 @@ export default function PublicBooking() {
                       transition={{ duration: 0.22 }}
                       className="overflow-hidden"
                     >
-                      <div className="rounded-2xl border border-sky-300/60 dark:border-sky-700/50 bg-sky-500/10 dark:bg-sky-950/35 backdrop-blur-xl p-3.5 space-y-2.5">
+                      <div className="rounded-2xl border border-sky-300/60 dark:border-sky-700/50 bg-sky-500/10 dark:bg-sky-950/35 p-3.5 space-y-2.5">
                         <div className="space-y-0.5">
                           <p className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                             <Sparkles className="w-3.5 h-3.5 text-sky-600" /> Express Check-In: Scan Old Rx QR
@@ -1086,7 +1086,7 @@ export default function PublicBooking() {
                           setSelectedTime('');
                         }}
                         className={cn(
-                          'relative shrink-0 px-3.5 py-2 rounded-2xl border text-center transition-all min-w-[74px] backdrop-blur-md',
+'relative shrink-0 px-3.5 py-2 rounded-2xl border text-center transition-all min-w-[74px]',
                           isActive
                             ? 'bg-primary/[0.15] text-primary border-primary/35 shadow-[0_4px_14px_-4px_hsl(var(--primary)/0.25),inset_0_1px_0_rgba(255,255,255,0.65)]'
                             : 'bg-white/70 dark:bg-slate-800/70 border-white/80 dark:border-white/10 hover:bg-white'
@@ -1176,7 +1176,7 @@ export default function PublicBooking() {
                               setSelectedTime('');
                             }}
                             className={cn(
-                              'px-3.5 py-2 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-all backdrop-blur-md',
+'px-3.5 py-2 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-all',
                               effectiveDoctorId === d.user_id
                                 ? 'bg-primary/[0.15] text-primary border-primary/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]'
                                 : 'bg-white/75 dark:bg-slate-800/75 border-white/80 dark:border-white/10 hover:bg-white'
@@ -1211,7 +1211,7 @@ export default function PublicBooking() {
                                       disabled={isBooked}
                                       onClick={() => setSelectedTime(slot)}
                                       className={cn(
-                                        'py-2 px-2 rounded-full border text-xs font-bold transition-all backdrop-blur-md',
+'py-2 px-2 rounded-full border text-xs font-bold transition-all',
                                         isBooked
                                           ? 'bg-muted/40 text-muted-foreground/40 border-border/30 line-through cursor-not-allowed'
                                           : isPicked
@@ -1246,7 +1246,7 @@ export default function PublicBooking() {
                                 setSelectedDoctorId('');
                               }}
                               className={cn(
-                                'py-2 px-2 rounded-full border text-xs font-bold transition-all backdrop-blur-md',
+'py-2 px-2 rounded-full border text-xs font-bold transition-all',
                                 selectedTime === t
                                   ? 'bg-primary/[0.15] text-primary border-primary/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]'
                                   : 'bg-white/80 dark:bg-slate-800/75 border-white/80 dark:border-white/10 hover:border-primary/40'
@@ -1272,7 +1272,7 @@ export default function PublicBooking() {
                                 disabled={doc.isBooked}
                                 onClick={() => setSelectedDoctorId(doc.user_id)}
                                 className={cn(
-                                  'px-3.5 py-2 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-all backdrop-blur-md',
+'px-3.5 py-2 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-all',
                                   doc.isBooked
                                     ? 'bg-muted/50 text-muted-foreground/50 line-through cursor-not-allowed'
                                     : selectedDoctorId === doc.user_id
@@ -1348,7 +1348,7 @@ export default function PublicBooking() {
 
       {/* Patient Cancellation Warning Confirmation Overlay */}
       <Dialog open={Boolean(cancelWarningAppt)} onOpenChange={(open) => !open && !cancelling && setCancelWarningAppt(null)}>
-        <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl shadow-2xl p-6">
+        <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/90 shadow-2xl p-6">
           {cancelWarningAppt && (
             <>
               <DialogHeader className="space-y-2.5 text-left">

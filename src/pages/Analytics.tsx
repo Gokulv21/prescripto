@@ -1136,7 +1136,7 @@ export default function Analytics() {
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: -10 }}
                 transition={{ duration: 0.25 }}
-                className="flex-1 bg-white/90 dark:bg-slate-900/75 backdrop-blur-2xl border border-slate-900/[0.06] dark:border-white/[0.04] p-5 sm:p-6 rounded-[26px] shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] relative group"
+                className="flex-1 bg-white/90 dark:bg-slate-900/90 border border-slate-900/[0.06] dark:border-white/[0.04] p-5 sm:p-6 rounded-[26px] shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] relative group"
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-center gap-3">
@@ -1204,7 +1204,7 @@ export default function Analytics() {
                 </div>
               </motion.div>
             ) : (
-              <div className="flex-1 flex items-center gap-4 bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl px-6 py-4 rounded-[26px] border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)]">
+              <div className="flex-1 flex items-center gap-4 bg-white/80 dark:bg-slate-900/90 px-6 py-4 rounded-[26px] border border-slate-900/[0.06] dark:border-white/[0.04] shadow-[0_10px_32px_-10px_rgba(15,23,42,0.13)] dark:shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)]">
                 <div className="p-3 bg-primary/10 text-primary rounded-2xl">
                   <Activity className="w-6 h-6" />
                 </div>
@@ -1907,7 +1907,7 @@ export default function Analytics() {
                         <div className="flex items-center gap-1.5">
                           <span className="text-[11px] font-bold text-muted-foreground">From</span>
                           <Select value={String(customStartHour)} onValueChange={v => setCustomStartHour(parseInt(v))}>
-                            <SelectTrigger className="h-8 w-24 text-xs font-bold rounded-lg border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/70 backdrop-blur-md">
+                            <SelectTrigger className="h-8 w-24 text-xs font-bold rounded-lg border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/90">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent className="max-h-56">
@@ -1924,7 +1924,7 @@ export default function Analytics() {
                         <div className="flex items-center gap-1.5">
                           <span className="text-[11px] font-bold text-muted-foreground">To</span>
                           <Select value={String(customEndHour)} onValueChange={v => setCustomEndHour(parseInt(v))}>
-                            <SelectTrigger className="h-8 w-24 text-xs font-bold rounded-lg border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/70 backdrop-blur-md">
+                            <SelectTrigger className="h-8 w-24 text-xs font-bold rounded-lg border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/90">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent className="max-h-56">
@@ -1963,7 +1963,7 @@ export default function Analytics() {
 
                       {/* Computed Average for Selected Window */}
                       <div className="flex items-center gap-2 flex-wrap">
-                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-slate-900/[0.06] dark:border-white/[0.04] bg-white/90 dark:bg-slate-900/70 backdrop-blur-md shadow-xs text-xs font-bold">
+                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-slate-900/[0.06] dark:border-white/[0.04] bg-white/90 dark:bg-slate-900/90 shadow-xs text-xs font-bold">
                           <span className="text-muted-foreground">In Window ({customWindowStats.duration} hrs):</span>
                           <span className="font-black text-foreground">{customWindowStats.count} patients ({customWindowStats.percent}%)</span>
                         </div>
@@ -2138,7 +2138,7 @@ export default function Analytics() {
                   value={retentionRangeMode}
                   onValueChange={(val: '3m' | '6m' | '1y' | 'year' | 'custom' | 'all') => setRetentionRangeMode(val)}
                 >
-                  <SelectTrigger className="h-8 w-[145px] text-xs font-bold rounded-xl border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/70 backdrop-blur-md">
+                  <SelectTrigger className="h-8 w-[145px] text-xs font-bold rounded-xl border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/90">
                     <SelectValue placeholder="Range" />
                   </SelectTrigger>
                   <SelectContent>
@@ -2153,7 +2153,7 @@ export default function Analytics() {
 
                 {retentionRangeMode === 'year' && (
                   <Select value={retentionSelectedYear} onValueChange={setRetentionSelectedYear}>
-                    <SelectTrigger className="h-8 w-[95px] text-xs font-bold rounded-xl border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/70 backdrop-blur-md">
+                    <SelectTrigger className="h-8 w-[95px] text-xs font-bold rounded-xl border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/90">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -2173,7 +2173,7 @@ export default function Analytics() {
                       value={retentionStartMonth}
                       max={retentionEndMonth || undefined}
                       onChange={e => setRetentionStartMonth(e.target.value)}
-                      className="h-8 px-2 text-xs font-bold rounded-xl border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/70 backdrop-blur-md text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                      className="h-8 px-2 text-xs font-bold rounded-xl border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/90 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
                       aria-label="From month"
                     />
                     <span className="text-[11px] font-bold text-muted-foreground">to</span>
@@ -2182,7 +2182,7 @@ export default function Analytics() {
                       value={retentionEndMonth}
                       min={retentionStartMonth || undefined}
                       onChange={e => setRetentionEndMonth(e.target.value)}
-                      className="h-8 px-2 text-xs font-bold rounded-xl border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/70 backdrop-blur-md text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                      className="h-8 px-2 text-xs font-bold rounded-xl border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/90 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
                       aria-label="To month"
                     />
                   </div>

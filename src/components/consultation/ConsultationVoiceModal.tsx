@@ -505,29 +505,29 @@ export default function ConsultationVoiceModal({
     };
   }, [open, visit?.id]);
 
-  // Persist voice session metadata & sync changes back to ConsultationForm IndexedDB draft
+  // Persist voice session metadata & sync changes back to ConsultationForm IndexedDB draft (debounced)
   useEffect(() => {
     if (!open || !initializedVisitRef.current) return;
-    if (sessionKey) {
-      try {
-        sessionStorage.setItem(
-          sessionKey,
-          JSON.stringify({
-            diagnoses,
-            clinicalNotes,
-            medicines,
-            advice,
-            stepIndex,
-            activeMedIdx,
-            freeSpeakMode,
-            voiceLang,
-            freeSpeakTranscript: freeSpeakTranscriptRef.current,
-          })
-        );
-      } catch {}
-    }
     const timer = window.setTimeout(() => {
       if (!mountedRef.current) return;
+      if (sessionKey) {
+        try {
+          sessionStorage.setItem(
+            sessionKey,
+            JSON.stringify({
+              diagnoses,
+              clinicalNotes,
+              medicines,
+              advice,
+              stepIndex,
+              activeMedIdx,
+              freeSpeakMode,
+              voiceLang,
+              freeSpeakTranscript: freeSpeakTranscriptRef.current,
+            })
+          );
+        } catch {}
+      }
       onSyncFields?.({
         diagnoses,
         clinicalNotes,
@@ -1822,7 +1822,7 @@ export default function ConsultationVoiceModal({
       >
         {/* 1. Top Control Header */}
         <div className="w-full max-w-5xl mx-auto shrink-0 space-y-1.5 sm:space-y-2">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2.5 px-3.5 py-2 rounded-[22px] bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_10px_30px_-10px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_34px_-10px_rgba(0,0,0,0.6)]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2.5 px-3.5 py-2 rounded-[22px] bg-white/90 dark:bg-slate-900/90 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_10px_30px_-10px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_34px_-10px_rgba(0,0,0,0.6)]">
             <div className="flex items-center justify-between gap-2 min-w-0">
               <div className="flex items-center gap-2 min-w-0">
                 <div className="min-w-0">
@@ -1901,7 +1901,7 @@ export default function ConsultationVoiceModal({
 
             <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2">
               {/* AI Free Speak vs Guided Segmented Toggle */}
-              <div className="inline-flex p-0.5 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08] backdrop-blur-md">
+              <div className="inline-flex p-0.5 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08]">
                 <button
                   type="button"
                   onClick={() => {
@@ -1935,7 +1935,7 @@ export default function ConsultationVoiceModal({
                 value={voiceLang}
                 onChange={(e) => setVoiceLang(e.target.value as VoiceLang)}
                 aria-label="Voice recognition language"
-                className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-full bg-white/75 dark:bg-slate-800/75 backdrop-blur-xl border border-slate-900/[0.06] dark:border-white/[0.08] text-[11px] font-bold text-foreground outline-none cursor-pointer shadow-2xs"
+                className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-full bg-white/90 dark:bg-slate-800/88 border border-slate-900/[0.06] dark:border-white/[0.08] text-[11px] font-bold text-foreground outline-none cursor-pointer shadow-2xs"
               >
                 <option value="en-IN">English (India)</option>
                 <option value="en-US">English (US)</option>
@@ -1971,7 +1971,7 @@ export default function ConsultationVoiceModal({
           </div>
 
           {/* 2. Clinical Parity Strip: Multi-line Wrapping (All Vitals & Actions visible in one view without horizontal scroll) */}
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2 rounded-[22px] bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_30px_-10px_rgba(0,0,0,0.6)]">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2 rounded-[22px] bg-white/90 dark:bg-slate-900/90 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_30px_-10px_rgba(0,0,0,0.6)]">
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               {patient && (
                 <span className="font-bold text-muted-foreground mr-0.5 whitespace-nowrap">
@@ -2223,7 +2223,7 @@ export default function ConsultationVoiceModal({
               </div>
             ) : isPreviewStep ? (
               /* Compact Slim Mic Header on Preview so 75%+ screen is devoted to Full Prescription */
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-[22px] bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-sm shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-[22px] bg-white/90 dark:bg-slate-900/90 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-sm shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
                   <button
                     type="button"
@@ -2322,17 +2322,13 @@ export default function ConsultationVoiceModal({
               </div>
             ) : voiceEngine === 'live' ? null : (
               /* Compact Slim Mic Pill Bar (Normal Cloud / Record mode) */
-              <motion.div
-                layout
-                transition={{ type: 'spring', stiffness: 260, damping: 26 }}
-                className="flex items-center gap-2.5 px-3 py-1.5 rounded-[22px] bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.12)] shrink-0"
+              <div
+                className="flex items-center gap-2.5 px-3 py-1.5 rounded-[22px] bg-white/90 dark:bg-slate-900/88 border border-slate-900/[0.06] dark:border-white/[0.08] shadow-[0_8px_20px_-8px_rgba(15,23,42,0.12)] shrink-0"
               >
-                <motion.button
-                  layoutId="voice-mic-orb"
+                <button
                   type="button"
                   onClick={handleToggleMic}
                   disabled={isTranscribingAudio}
-                  transition={{ type: 'spring', stiffness: 260, damping: 24 }}
                   className="relative w-10 h-10 flex items-center justify-center focus:outline-none shrink-0"
                   title={
                     voiceEngine === 'cloud'
@@ -2344,17 +2340,14 @@ export default function ConsultationVoiceModal({
                         : 'Tap to allow mic & start'
                   }
                 >
-                  <motion.div
-                    animate={{
-                      scale: isCloudRecording || isSpeakingPrompt || (isListening && interimText) ? [1, 1.2, 1] : 1,
-                      opacity: isCloudRecording || isMicOn || isSpeakingPrompt ? [0.25, 0.6, 0.25] : 0,
-                    }}
-                    transition={{ repeat: Infinity, duration: 1.2, ease: 'easeInOut' }}
-                    className={cn(
-                      'absolute inset-0 rounded-full blur-md',
-                      isCloudRecording ? 'bg-red-500/50' : 'bg-primary/40'
-                    )}
-                  />
+                  {(isCloudRecording || isSpeakingPrompt || (isListening && interimText)) && (
+                    <span
+                      className={cn(
+                        'absolute inset-0 rounded-full animate-ping opacity-35',
+                        isCloudRecording ? 'bg-red-500/50' : 'bg-primary/40'
+                      )}
+                    />
+                  )}
                   <div
                     className={cn(
                       'relative w-9 h-9 rounded-full flex items-center justify-center border shadow-sm transition-all',
@@ -2379,7 +2372,7 @@ export default function ConsultationVoiceModal({
                       <MicOff className="w-4 h-4" />
                     )}
                   </div>
-                </motion.button>
+                </button>
 
                 <div className="flex-1 min-w-0 text-left">
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -2456,7 +2449,7 @@ export default function ConsultationVoiceModal({
                     </button>
                   </div>
                 )}
-              </motion.div>
+              </div>
             )}
 
             {(speechSupported || canRecordAudio) && micError && (
@@ -2523,7 +2516,7 @@ export default function ConsultationVoiceModal({
               <div
                 ref={workspaceScrollRef}
                 className={cn(
-                  'flex-1 min-h-0 overflow-y-auto rounded-[26px] bg-white/60 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.05] shadow-[0_14px_40px_-12px_rgba(15,23,42,0.16)] dark:shadow-[0_16px_44px_-12px_rgba(0,0,0,0.65)] p-4 sm:p-5 space-y-4',
+'flex-1 min-h-0 overflow-y-auto rounded-[26px] bg-white/90 dark:bg-slate-900/90 border border-slate-900/[0.06] dark:border-white/[0.05] shadow-[0_14px_40px_-12px_rgba(15,23,42,0.16)] dark:shadow-[0_16px_44px_-12px_rgba(0,0,0,0.65)] p-4 sm:p-5 space-y-4',
                   voiceEngine === 'live' && 'pb-36 sm:pb-40'
                 )}
               >
@@ -2575,7 +2568,7 @@ export default function ConsultationVoiceModal({
                         sectionRefs.current.diagnosis = el;
                       }}
                       className={cn(
-                        'rounded-[20px] border p-3.5 space-y-2 transition-all duration-300 backdrop-blur-xl',
+'rounded-[20px] border p-3.5 space-y-2 transition-all duration-300',
                         activeEditSection === 'diagnosis'
                           ? 'border-primary/70 ring-2 ring-primary/35 bg-primary/[0.06] shadow-[0_0_24px_-6px_rgba(59,130,246,0.3)]'
                           : 'border-slate-900/[0.06] dark:border-white/[0.05] bg-white/75 dark:bg-slate-800/70 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]'
@@ -2702,7 +2695,7 @@ export default function ConsultationVoiceModal({
                         sectionRefs.current.notes = el;
                       }}
                       className={cn(
-                        'rounded-[20px] border p-3.5 space-y-2 transition-all duration-300 backdrop-blur-xl',
+'rounded-[20px] border p-3.5 space-y-2 transition-all duration-300',
                         activeEditSection === 'notes'
                           ? 'border-primary/70 ring-2 ring-primary/35 bg-primary/[0.06] shadow-[0_0_24px_-6px_rgba(59,130,246,0.3)]'
                           : 'border-slate-900/[0.06] dark:border-white/[0.05] bg-white/75 dark:bg-slate-800/70 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]'
@@ -2753,7 +2746,7 @@ export default function ConsultationVoiceModal({
                         sectionRefs.current.medicines = el;
                       }}
                       className={cn(
-                        'rounded-[20px] border p-3.5 space-y-3 transition-all duration-300 backdrop-blur-xl',
+'rounded-[20px] border p-3.5 space-y-3 transition-all duration-300',
                         activeEditSection === 'medicines'
                           ? 'border-primary/70 ring-2 ring-primary/35 bg-primary/[0.06] shadow-[0_0_24px_-6px_rgba(59,130,246,0.3)]'
                           : 'border-slate-900/[0.06] dark:border-white/[0.05] bg-white/75 dark:bg-slate-800/70 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]'
@@ -2965,7 +2958,7 @@ export default function ConsultationVoiceModal({
                         sectionRefs.current.advice = el;
                       }}
                       className={cn(
-                        'rounded-[20px] border p-3.5 space-y-2 transition-all duration-300 backdrop-blur-xl',
+'rounded-[20px] border p-3.5 space-y-2 transition-all duration-300',
                         activeEditSection === 'advice'
                           ? 'border-primary/70 ring-2 ring-primary/35 bg-primary/[0.06] shadow-[0_0_24px_-6px_rgba(59,130,246,0.3)]'
                           : 'border-slate-900/[0.06] dark:border-white/[0.05] bg-white/75 dark:bg-slate-800/70 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]'
@@ -3331,18 +3324,16 @@ export default function ConsultationVoiceModal({
             {/* Floating Live Orb (No blocking middle container; background checklist fills full viewport and auto-scrolls) */}
             {!isPreviewStep && (speechSupported || canRecordAudio) && voiceEngine === 'live' && (
               <div className="pointer-events-none absolute inset-x-0 bottom-2 z-20 flex flex-col items-center gap-1.5 px-3">
-                <motion.button
-                  layoutId="voice-mic-orb"
+                <button
                   type="button"
                   onClick={handleToggleMic}
-                  transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-                  className="pointer-events-auto group relative flex items-center justify-center rounded-full focus:outline-none"
+                  className="pointer-events-auto group relative flex items-center justify-center rounded-full focus:outline-none transition-transform duration-150 active:scale-95"
                   title={isMicOn ? 'Tap Orb to pause mic' : 'Tap Orb to start listening'}
                 >
-                  <div className="bg-muted/95 relative h-20 w-20 sm:h-24 sm:w-24 rounded-full p-1 shadow-[0_14px_34px_-6px_rgba(59,130,246,0.45),0_6px_16px_rgba(0,0,0,0.22),inset_0_2px_8px_rgba(0,0,0,0.1)] dark:shadow-[0_14px_34px_-6px_rgba(96,165,250,0.38),0_6px_20px_rgba(0,0,0,0.55),inset_0_2px_8px_rgba(0,0,0,0.5)] transition-transform duration-200 group-hover:scale-[1.04] group-active:scale-95">
+                  <div className="bg-muted/95 relative h-20 w-20 sm:h-24 sm:w-24 rounded-full p-1 shadow-[0_14px_34px_-6px_rgba(59,130,246,0.40),0_6px_16px_rgba(0,0,0,0.20),inset_0_2px_8px_rgba(0,0,0,0.1)] dark:shadow-[0_14px_34px_-6px_rgba(96,165,250,0.35),0_6px_20px_rgba(0,0,0,0.55),inset_0_2px_8px_rgba(0,0,0,0.5)] transition-transform duration-150 group-hover:scale-[1.04]">
                     <div className="bg-background h-full w-full overflow-hidden rounded-full shadow-[inset_0_0_12px_rgba(0,0,0,0.05)] dark:shadow-[inset_0_0_12px_rgba(0,0,0,0.3)] relative">
                       <Orb
-                        colors={['#CADCFC', '#A0B9D1']}
+                        colors={ORB_COLORS}
                         seed={1000}
                         agentState={
                           (isSpeakingPrompt
@@ -3358,15 +3349,15 @@ export default function ConsultationVoiceModal({
                         manualOutput={isSpeakingPrompt ? 0.78 : 0.22}
                       />
                       {!isMicOn && !isSpeakingPrompt && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-background/40 backdrop-blur-[1.5px]">
+                        <div className="absolute inset-0 flex items-center justify-center bg-background/55">
                           <MicOff className="w-4 h-4 text-muted-foreground" />
                         </div>
                       )}
                     </div>
                   </div>
-                </motion.button>
+                </button>
 
-                <div className="pointer-events-auto inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl backdrop-saturate-200 border border-white/70 dark:border-white/[0.08] shadow-[0_12px_36px_-8px_rgba(15,23,42,0.22)] max-w-[95%]">
+                <div className="pointer-events-auto inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/92 dark:bg-slate-900/92 border border-white/80 dark:border-white/[0.1] shadow-[0_10px_28px_-8px_rgba(15,23,42,0.20)] max-w-[95%]">
                   <span
                     className={cn(
                       'inline-block w-2 h-2 rounded-full shrink-0',
@@ -3424,7 +3415,7 @@ export default function ConsultationVoiceModal({
 
           {/* Right / Collapsible Visit History Side Drawer */}
           {showHistoryDrawer && (
-            <aside className="rounded-[26px] bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.05] shadow-[0_14px_40px_-12px_rgba(15,23,42,0.16)] p-4 flex flex-col min-h-0 overflow-hidden">
+            <aside className="rounded-[26px] bg-white/90 dark:bg-slate-900/90 border border-slate-900/[0.06] dark:border-white/[0.05] shadow-[0_14px_40px_-12px_rgba(15,23,42,0.16)] p-4 flex flex-col min-h-0 overflow-hidden">
               <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-border">
                 <div className="flex items-center gap-2">
                   <History className="w-4 h-4 text-primary" />
@@ -3608,7 +3599,7 @@ export default function ConsultationVoiceModal({
 
       {onNoShow && (
         <Dialog open={showNoShowConfirm} onOpenChange={setShowNoShowConfirm}>
-          <DialogContent className="max-w-sm w-[92vw] rounded-3xl border border-red-500/20 bg-card/95 backdrop-blur-2xl shadow-2xl p-6">
+          <DialogContent className="max-w-sm w-[92vw] rounded-3xl border border-red-500/20 bg-card/95 shadow-2xl p-6">
             <DialogHeader className="space-y-2 text-left">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-red-500/12 border border-red-500/25 flex items-center justify-center shrink-0">

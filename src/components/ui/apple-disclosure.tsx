@@ -1,5 +1,4 @@
 import * as React from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
 
 export const APPLE_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
@@ -89,22 +88,16 @@ export function AppleDisclosure({
   }, [open, autoScroll]);
 
   return (
-    <AnimatePresence initial={false}>
-      {open && (
-        <motion.div
-          ref={containerRef}
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: 'auto', opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={{
-            height: { duration: 0.28, ease: APPLE_EASE },
-            opacity: { duration: 0.2, ease: 'easeOut' },
-          }}
-          className={className ? `overflow-hidden ${className}` : 'overflow-hidden'}
-        >
-          <div className="px-0.5 pb-0.5">{children}</div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div
+      ref={containerRef}
+      aria-hidden={!open}
+      className={`grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+      }${className ? ` ${className}` : ''}`}
+    >
+      <div className="overflow-hidden min-h-0">
+        {open ? <div className="px-0.5 pb-0.5">{children}</div> : null}
+      </div>
+    </div>
   );
 }
