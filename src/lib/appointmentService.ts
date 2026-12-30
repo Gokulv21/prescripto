@@ -49,7 +49,33 @@ export interface ClinicAppointment {
   status: 'scheduled' | 'checked_in' | 'completed' | 'cancelled' | 'no_show';
   visit_id?: string | null;
   notes?: string | null;
+  cancellation_reason?: string | null;
   created_at: string;
+}
+
+const CANCEL_NOTE_PREFIX = '[Clinic Cancel Note:';
+
+export function splitAppointmentNotes(appt?: {
+  notes?: string | null;
+  cancellation_reason?: string | null;
+}): { visitNotes: string | null; cancellationReason: string | null } {
+  const directReason = appt?.cancellation_reason?.trim() || '';
+  const rawNotes = appt?.notes?.trim() || '';
+  const markerIdx = rawNotes.indexOf(CANCEL_NOTE_PREFIX);
+
+  let parsedFallback = '';
+  let cleanNotes = rawNotes;
+  if (markerIdx !== -1) {
+    cleanNotes = rawNotes.slice(0, markerIdx).trim();
+    const after = rawNotes.slice(markerIdx + CANCEL_NOTE_PREFIX.length);
+    const closeIdx = after.indexOf(']');
+    parsedFallback = (closeIdx !== -1 ? after.slice(0, closeIdx) : after).trim();
+  }
+
+  return {
+    visitNotes: cleanNotes || null,
+    cancellationReason: directReason || parsedFallback || null,
+  };
 }
 
 export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -461,14 +487,46 @@ export async function updateAppointmentStatus(
   appointmentId: string,
   status: ClinicAppointment['status'],
   visitId?: string | null,
-  patientId?: string | null
+  patientId?: string | null,
+  cancellationReason?: string | null,
+  existingNotes?: string | null
 ): Promise<void> {
   const updates: any = { status, updated_at: new Date().toISOString() };
   if (visitId !== undefined) updates.visit_id = visitId;
   if (patientId !== undefined) updates.patient_id = patientId;
+  const cleanReason = cancellationReason?.trim() || null;
+  if (cancellationReason !== undefined) {
+    updates.cancellation_reason = cleanReason;
+  }
+
   const { error } = await (supabase as any)
     .from('appointments')
     .update(updates)
     .eq('id', appointmentId);
-  if (error) throw error;
+
+  if (error) {
+    const msg = String(error?.message || '').toLowerCase();
+    const code = String(error?.code || '').toUpperCase();
+    if (
+      cancellationReason !== undefined &&
+      (code === '42703' || code === 'PGRST204' || msg.includes('cancellation_reason'))
+    ) {
+      const fallbackUpdates: any = { status, updated_at: updates.updated_at };
+      if (visitId !== undefined) fallbackUpdates.visit_id = visitId;
+      if (patientId !== undefined) fallbackUpdates.patient_id = patientId;
+      if (cleanReason) {
+        const baseNotes = (existingNotes || '').split(CANCEL_NOTE_PREFIX)[0].trim();
+        fallbackUpdates.notes = baseNotes
+          ? `${baseNotes} ${CANCEL_NOTE_PREFIX} ${cleanReason}]`
+          : `${CANCEL_NOTE_PREFIX} ${cleanReason}]`;
+      }
+      const { error: fallbackErr } = await (supabase as any)
+        .from('appointments')
+        .update(fallbackUpdates)
+        .eq('id', appointmentId);
+      if (fallbackErr) throw fallbackErr;
+      return;
+    }
+    throw error;
+  }
 }

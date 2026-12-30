@@ -69,6 +69,7 @@ import {
   getDayOfWeekFromDateStr,
   isDoctorOnApprovedLeave,
   reviewShiftChangeRequest,
+  splitAppointmentNotes,
   submitShiftChangeRequest,
   updateAppointmentStatus,
   upsertStaffSchedule,
@@ -159,6 +160,7 @@ export default function Appointments() {
   const [editingMemberId, setEditingMemberId] = useState('');
   const [savingDay, setSavingDay] = useState<number | null>(null);
   const [cancelTargetAppt, setCancelTargetAppt] = useState<ClinicAppointment | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
   const [cancellingAppt, setCancellingAppt] = useState(false);
   const [expandedRoles, setExpandedRoles] = useState<Record<'owner' | 'doctor' | 'staff', boolean>>({
     owner: true,
@@ -757,7 +759,19 @@ export default function Appointments() {
                             {appt.booked_via_qr && appt.patient_id && (
                               <span className="text-emerald-600 font-bold">· QR Linked (Express Vitals)</span>
                             )}
-                            {appt.notes && <span>· {appt.notes}</span>}
+                            {(() => {
+                              const { visitNotes, cancellationReason } = splitAppointmentNotes(appt);
+                              return (
+                                <>
+                                  {visitNotes && <span>· {visitNotes}</span>}
+                                  {appt.status === 'cancelled' && cancellationReason && (
+                                    <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                                      · Cancel reason: {cancellationReason}
+                                    </span>
+                                  )}
+                                </>
+                              );
+                            })()}
                           </p>
                         </div>
 
@@ -778,7 +792,10 @@ export default function Appointments() {
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                onClick={() => setCancelTargetAppt(appt)}
+                                onClick={() => {
+                                  setCancelReason('');
+                                  setCancelTargetAppt(appt);
+                                }}
                                 className="h-8 rounded-xl text-xs font-bold text-rose-600"
                               >
                                 Cancel
@@ -1635,7 +1652,15 @@ export default function Appointments() {
       </Dialog>
 
       {/* Cancel Appointment Warning Confirmation Overlay */}
-      <Dialog open={Boolean(cancelTargetAppt)} onOpenChange={(open) => !open && !cancellingAppt && setCancelTargetAppt(null)}>
+      <Dialog
+        open={Boolean(cancelTargetAppt)}
+        onOpenChange={(open) => {
+          if (!open && !cancellingAppt) {
+            setCancelTargetAppt(null);
+            setCancelReason('');
+          }
+        }}
+      >
         <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl shadow-2xl p-6">
           {cancelTargetAppt && (
             <>
@@ -1657,12 +1682,53 @@ export default function Appointments() {
                   Warning: Cancelling <strong>{cancelTargetAppt.patient_name}</strong>&apos;s appointment with <strong>{cancelTargetAppt.doctor_name}</strong> on <strong>{cancelTargetAppt.appointment_date}</strong> will immediately release this time slot for other bookings.
                 </DialogDescription>
               </DialogHeader>
+
+              <div className="space-y-2 pt-1">
+                <Label htmlFor="staff-cancel-reason" className="text-xs font-bold text-foreground">
+                  Message / Reason for Patient <span className="text-muted-foreground font-normal">(Optional)</span>
+                </Label>
+                <Input
+                  id="staff-cancel-reason"
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  disabled={cancellingAppt}
+                  maxLength={180}
+                  placeholder="e.g. Doctor unavailable today, please pick another slot..."
+                  className="h-10 rounded-2xl text-xs bg-white/75 dark:bg-slate-800/70"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    'Doctor unavailable today',
+                    'Emergency schedule change',
+                    'Please book next available slot',
+                  ].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      disabled={cancellingAppt}
+                      onClick={() => setCancelReason(preset)}
+                      className={cn(
+                        'px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors',
+                        cancelReason === preset
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : 'bg-slate-100/80 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200/70 dark:border-slate-700/60 hover:bg-rose-50 dark:hover:bg-rose-950/30'
+                      )}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <DialogFooter className="flex flex-row gap-2.5 sm:justify-end pt-3">
                 <Button
                   type="button"
                   variant="outline"
                   disabled={cancellingAppt}
-                  onClick={() => setCancelTargetAppt(null)}
+                  onClick={() => {
+                    setCancelTargetAppt(null);
+                    setCancelReason('');
+                  }}
                   className="rounded-full font-bold text-xs flex-1 sm:flex-none"
                 >
                   Keep Appointment
@@ -1672,18 +1738,27 @@ export default function Appointments() {
                   disabled={cancellingAppt}
                   onClick={async () => {
                     setCancellingAppt(true);
+                    const trimmedReason = cancelReason.trim();
                     try {
-                      await updateAppointmentStatus(cancelTargetAppt.id, 'cancelled');
+                      await updateAppointmentStatus(
+                        cancelTargetAppt.id,
+                        'cancelled',
+                        undefined,
+                        undefined,
+                        trimmedReason || null,
+                        cancelTargetAppt.notes
+                      );
                       try {
                         await (supabase as any).rpc('notify_clinic_team', {
                           p_clinic_id: clinic.id,
                           p_title: 'Appointment Cancelled',
-                          p_message: `${cancelTargetAppt.patient_name} (${cancelTargetAppt.doctor_name}, ${cancelTargetAppt.appointment_date} at ${cancelTargetAppt.slot_time}) was cancelled by staff.`,
+                          p_message: `${cancelTargetAppt.patient_name} (${cancelTargetAppt.doctor_name}, ${cancelTargetAppt.appointment_date} at ${cancelTargetAppt.slot_time}) was cancelled by staff.${trimmedReason ? ` Reason: ${trimmedReason}` : ''}`,
                           p_type: 'appointment_cancelled',
                         });
                       } catch {}
                       toast.info('Appointment cancelled');
                       setCancelTargetAppt(null);
+                      setCancelReason('');
                       refetchAppts();
                     } catch (err: any) {
                       toast.error(err?.message || 'Could not cancel appointment');

@@ -3,6 +3,9 @@
 -- RETURNING-PATIENT APPOINTMENT PASS LOOKUP & SAFE PUBLIC CANCELLATION
 -- ==============================================================================
 
+ALTER TABLE public.appointments
+  ADD COLUMN IF NOT EXISTS cancellation_reason TEXT;
+
 -- 1. Helper: Fan-out notification to all Owner, Doctors & Staff of a clinic
 CREATE OR REPLACE FUNCTION public.notify_clinic_team(
   p_clinic_id UUID,
@@ -54,20 +57,39 @@ DECLARE
   v_clinic_address TEXT;
   v_clinic_phone TEXT;
   v_clinic_website TEXT;
+  v_clinic_photo TEXT;
+  v_clinic_owner_id UUID;
+  v_owner_bio TEXT;
+  v_bio_json JSONB;
   v_clinic_blocked BOOLEAN;
   v_doctors JSONB;
   v_schedules JSONB;
   v_booked JSONB;
   v_overrides JSONB;
 BEGIN
-  SELECT id, name, slug, address, phone, website_url, is_blocked
-  INTO v_clinic_id, v_clinic_name, v_clinic_slug, v_clinic_address, v_clinic_phone, v_clinic_website, v_clinic_blocked
+  SELECT id, name, slug, address, phone, website_url, owner_id, photo_url, is_blocked
+  INTO v_clinic_id, v_clinic_name, v_clinic_slug, v_clinic_address, v_clinic_phone, v_clinic_website, v_clinic_owner_id, v_clinic_photo, v_clinic_blocked
   FROM public.clinics
   WHERE slug = p_slug
   LIMIT 1;
 
   IF NOT FOUND OR v_clinic_blocked THEN
     RETURN jsonb_build_object('found', false);
+  END IF;
+
+  IF (v_clinic_photo IS NULL OR length(trim(v_clinic_photo)) = 0) AND v_clinic_owner_id IS NOT NULL THEN
+    SELECT bio INTO v_owner_bio
+    FROM public.profiles
+    WHERE user_id = v_clinic_owner_id
+    LIMIT 1;
+    IF v_owner_bio IS NOT NULL AND length(trim(v_owner_bio)) > 0 THEN
+      BEGIN
+        v_bio_json := v_owner_bio::jsonb;
+        v_clinic_photo := NULLIF(trim(COALESCE(v_bio_json->>'clinic_photo', '')), '');
+      EXCEPTION WHEN OTHERS THEN
+        v_clinic_photo := NULL;
+      END;
+    END IF;
   END IF;
 
   SELECT COALESCE(jsonb_agg(
@@ -142,7 +164,8 @@ BEGIN
       'slug', v_clinic_slug,
       'address', v_clinic_address,
       'phone', v_clinic_phone,
-      'website_url', v_clinic_website
+      'website_url', v_clinic_website,
+      'photo_url', v_clinic_photo
     ),
     'doctors', v_doctors,
     'schedules', v_schedules,
@@ -297,6 +320,7 @@ BEGIN
       'booked_via_qr', a.booked_via_qr,
       'status', a.status,
       'notes', a.notes,
+      'cancellation_reason', a.cancellation_reason,
       'created_at', a.created_at
     )
     ORDER BY a.appointment_date DESC, a.slot_time DESC, a.created_at DESC
