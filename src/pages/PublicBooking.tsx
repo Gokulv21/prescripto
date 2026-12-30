@@ -58,9 +58,9 @@ import {
   encodeAppointmentNotesWithDemographics,
   extractRegIdFromQrPayload,
   formatSlotDisplay,
-  generateTimeSlotsForSchedule,
   getAvailableDoctorsForTime,
   getAvailableSlotsForDoctor,
+  getAvailableTimesForDay,
   getDayOfWeekFromDateStr,
   isDoctorOnApprovedLeave,
   splitAppointmentNotes,
@@ -255,14 +255,27 @@ export default function PublicBooking() {
   const doctorsForDay = useMemo(() => {
     const map = new Map<string, { user_id: string; staff_name: string }>();
     schedules
-      .filter((s) => s.day_of_week === dow && s.is_active && !isDoctorOnApprovedLeave(approvedOverrides, s.user_id, selectedDate))
+      .filter(
+        (s) =>
+          s.day_of_week === dow &&
+          s.is_active &&
+          !isDoctorOnApprovedLeave(approvedOverrides, s.user_id, selectedDate)
+      )
       .forEach((s) => {
-        if (!map.has(s.user_id)) {
+        if (map.has(s.user_id)) return;
+        const slotsRes = getAvailableSlotsForDoctor({
+          schedules,
+          bookedSlots,
+          doctorId: s.user_id,
+          dateStr: selectedDate,
+          approvedOverrides,
+        });
+        if (slotsRes.allSlots.length > 0) {
           map.set(s.user_id, { user_id: s.user_id, staff_name: s.staff_name });
         }
       });
     return Array.from(map.values());
-  }, [schedules, dow, approvedOverrides, selectedDate]);
+  }, [schedules, dow, approvedOverrides, selectedDate, bookedSlots]);
 
   const weeklyDaysByDoctor = useMemo(() => {
     const map = new Map<string, { name: string; days: number[] }>();
@@ -315,15 +328,15 @@ export default function PublicBooking() {
     ].filter((g) => g.slots.length > 0);
   }, [slotsForSelectedDoctor.allSlots]);
 
-  const allTimesForDay = useMemo(() => {
-    const set = new Set<string>();
-    schedules
-      .filter((s) => s.day_of_week === dow && s.is_active && !isDoctorOnApprovedLeave(approvedOverrides, s.user_id, selectedDate))
-      .forEach((s) => {
-        generateTimeSlotsForSchedule(s).forEach((t) => set.add(t));
-      });
-    return Array.from(set).sort();
-  }, [schedules, dow, approvedOverrides, selectedDate]);
+  const allTimesForDay = useMemo(
+    () =>
+      getAvailableTimesForDay({
+        schedules,
+        dateStr: selectedDate,
+        approvedOverrides,
+      }),
+    [schedules, selectedDate, approvedOverrides]
+  );
 
   const doctorsAtSelectedTime = useMemo(() => {
     if (!selectedTime) return [];
@@ -389,6 +402,10 @@ export default function PublicBooking() {
 
     if (!docId || !selectedTime) {
       toast.error('Please select both a doctor and a time slot');
+      return;
+    }
+    if (isDoctorOnApprovedLeave(approvedOverrides, docId, selectedDate)) {
+      toast.error('Selected doctor is on approved leave on this date. Please pick another doctor or date.');
       return;
     }
 
@@ -1154,11 +1171,11 @@ export default function PublicBooking() {
                     <div className="text-center py-6 px-4 space-y-2 rounded-2xl bg-white/60 dark:bg-slate-800/50 border border-white/70 dark:border-white/[0.08]">
                       <Clock className="w-6 h-6 mx-auto text-blue-500/70" />
                       <p className="text-xs font-black text-foreground">
-                        No open doctor slots on {selectedDate} ({DAY_SHORT[dow]}).
+                        No doctors available on {selectedDate} ({DAY_SHORT[dow]}).
                       </p>
                       <p className="text-[11px] text-muted-foreground">
                         {weeklyDaysByDoctor.length > 0
-                          ? 'Tap any highlighted date above with a green dot to view available slots.'
+                          ? 'Please pick another date above to view available doctors & slots.'
                           : `Doctor shifts haven't been published yet. Please call reception${clinic.phone ? ` (${clinic.phone})` : ''}.`}
                       </p>
                     </div>

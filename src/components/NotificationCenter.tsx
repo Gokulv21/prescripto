@@ -27,7 +27,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
 
 export default function NotificationCenter() {
   const { user, roles, profile } = useAuth();
@@ -433,9 +432,54 @@ export default function NotificationCenter() {
     } catch { }
   };
 
+  const formatCompactTime = (iso: string) => {
+    const diffMins = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+    if (diffMins < 1) return 'Now';
+    if (diffMins < 60) return `${diffMins}m`;
+    const diffHrs = Math.floor(diffMins / 60);
+    if (diffHrs < 24) return `${diffHrs}h`;
+    return new Date(iso).toLocaleDateString([], { day: '2-digit', month: 'short' });
+  };
+
+  const summarizeNotification = (notif: any): { title: string; summary: string } => {
+    const rawTitle = String(notif.title || 'Update').trim();
+    const rawMsg = String(notif.message || '').trim();
+
+    if (notif.type === 'appointment_booked') {
+      const cleaned = rawMsg
+        .replace(/\(\+?\d[\d\s-]{6,}\)/g, '')
+        .replace(/\s*via Public QR\.?$/i, '')
+        .replace(/\s+booked\s+/i, ' · ')
+        .replace(/\s+on\s+/i, ' · ')
+        .replace(/\s+at\s+/i, ' ');
+      return { title: 'New Appointment', summary: cleaned.trim() };
+    }
+    if (notif.type === 'appointment_cancelled') {
+      const cleaned = rawMsg
+        .replace(/\s+was cancelled.*$/i, '')
+        .replace(/\(\+?\d[\d\s-]{6,}\)/g, '');
+      return { title: 'Appointment Cancelled', summary: cleaned.trim() };
+    }
+    if (notif.type === 'shift_approval') {
+      const requester = rawMsg.split(' requested ')[0]?.replace(/\s*\([^)]+\)/, '').trim();
+      return {
+        title: 'Approval Needed',
+        summary: requester ? `${requester} · Shift / Leave request` : rawMsg,
+      };
+    }
+    if (rawTitle === 'CALLING PATIENT') {
+      return { title: 'Calling Patient', summary: rawMsg };
+    }
+    return {
+      title: rawTitle.length > 32 ? `${rawTitle.slice(0, 30)}…` : rawTitle,
+      summary: rawMsg,
+    };
+  };
+
   // Mark all as read
   const markAllAsRead = async () => {
     const allIds = systemNotifications.map(n => n.id);
+    if (allIds.length === 0) return;
     const updated = Array.from(new Set([...readIds, ...allIds]));
     setReadIds(updated);
     try {
@@ -445,7 +489,7 @@ export default function NotificationCenter() {
     try {
       await supabase.from('notifications').update({ is_read: true }).in('id', allIds);
     } catch { }
-    toast.success('All notifications marked as read');
+    toast.success('All marked as read');
   };
 
   // Permanently dismiss a single notification
@@ -464,6 +508,7 @@ export default function NotificationCenter() {
   // Permanently delete ALL notifications for this user
   const deleteAllNotifications = async () => {
     const allIds = systemNotifications.map(n => n.id);
+    if (allIds.length === 0) return;
     const updated = Array.from(new Set([...dismissedIds, ...allIds]));
     setDismissedIds(updated);
     try {
@@ -473,23 +518,23 @@ export default function NotificationCenter() {
     try {
       await supabase.from('notifications').delete().in('id', allIds);
     } catch { }
-    toast.success('All notifications cleared');
+    toast.success('Notifications cleared');
   };
 
   const unreadSystemNotifs = systemNotifications.filter(n => !n.is_read && !readIds.includes(n.id));
-  const totalCount = requests.length + unreadSystemNotifs.length + pendingRevisions.length;
+  const visiblePendingRevisions = (isOwner || isSuper) ? pendingRevisions : [];
+  const totalCount = requests.length + unreadSystemNotifs.length + visiblePendingRevisions.length;
 
   if (!user) return null;
-
 
   return (
     <>
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="relative group hover:bg-primary/5 transition-all rounded-full h-10 w-10">
-            <Bell className="w-5 h-5 text-slate-600 dark:text-slate-400 group-hover:text-primary transition-colors" />
+          <Button variant="ghost" size="icon" className="relative group hover:bg-primary/5 transition-all rounded-full h-9 w-9">
+            <Bell className="w-[18px] h-[18px] text-slate-600 dark:text-slate-300 group-hover:text-primary transition-colors" />
             {totalCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-red-600 text-white text-[10px] font-black border-2 border-white dark:border-slate-900 rounded-full flex items-center justify-center shadow-sm">
+              <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white text-[9px] font-black border-2 border-white dark:border-slate-900 rounded-full flex items-center justify-center shadow-xs">
                 {totalCount > 9 ? '9+' : totalCount}
               </span>
             )}
@@ -499,11 +544,41 @@ export default function NotificationCenter() {
           align="end"
           sideOffset={8}
           collisionPadding={12}
-          className="w-[calc(100vw-1.5rem)] max-w-[380px] max-h-[75dvh] overflow-y-auto overflow-x-hidden p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl rounded-2xl mt-1"
+          className="w-[calc(100vw-2rem)] sm:w-[320px] p-2 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200/80 dark:border-white/10 shadow-2xl rounded-2xl mt-1"
         >
-          <div className="px-2 pb-2.5 border-b border-slate-200 dark:border-slate-800 mb-2.5 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">Notifications</span>
-            <div className="flex items-center gap-2">
+          {/* Compact Header */}
+          <div className="px-2 pb-2 border-b border-slate-200/70 dark:border-white/[0.08] mb-1.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-extrabold tracking-tight text-slate-900 dark:text-white">
+                Notifications
+              </span>
+              {totalCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-blue-500/12 text-blue-600 dark:text-blue-400 text-[10px] font-extrabold tabular-nums">
+                  {totalCount}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1">
+              {notifPerm === 'default' && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const p = await requestPwaNotificationPermission();
+                    setNotifPerm(p);
+                    if (p === 'granted') {
+                      setPushEnabled(true);
+                      setPushEnabledForUser(user?.id, true);
+                      void subscribeBrowserToWebPush({ userId: user?.id, clinicId: profile?.clinic_id || undefined });
+                      playChime();
+                      toast.success('Push alerts enabled');
+                    }
+                  }}
+                  className="p-1.5 rounded-lg bg-amber-500/12 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 transition-colors"
+                  title="Enable browser/phone push alerts"
+                >
+                  <BellRing className="w-3.5 h-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -512,206 +587,172 @@ export default function NotificationCenter() {
                   setSoundEnabledForUser(user?.id, next);
                   if (next) playChime();
                 }}
-                className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
-                title={soundEnabled ? 'Sound Alerts ON (click to mute)' : 'Sound Alerts Muted (click to unmute)'}
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors"
+                title={soundEnabled ? 'Sound On (click to mute)' : 'Sound Muted (click to unmute)'}
               >
                 {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-emerald-600" /> : <VolumeX className="w-3.5 h-3.5 text-slate-400" />}
               </button>
-              {totalCount > 0 && <Badge variant="outline" className="bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800 text-[10px] font-black">{totalCount} new</Badge>}
               {unreadSystemNotifs.length > 0 && (
                 <button
+                  type="button"
                   onClick={markAllAsRead}
-                  className="text-[10px] font-black text-blue-600 dark:text-blue-400 hover:text-blue-700 uppercase tracking-wider flex items-center gap-0.5 transition-colors"
+                  className="p-1.5 rounded-lg hover:bg-blue-500/10 text-blue-600 dark:text-blue-400 transition-colors"
                   title="Mark all as read"
                 >
-                  <Check className="w-3 h-3" />
-                  Read all
+                  <Check className="w-3.5 h-3.5" />
                 </button>
               )}
               {systemNotifications.length > 0 && (
                 <button
+                  type="button"
                   onClick={deleteAllNotifications}
-                  className="text-[10px] font-black text-slate-500 hover:text-red-600 uppercase tracking-wider flex items-center gap-0.5 transition-colors"
+                  className="p-1.5 rounded-lg hover:bg-rose-500/10 text-slate-400 hover:text-rose-600 transition-colors"
                   title="Clear all notifications"
                 >
-                  <Trash2 className="w-3 h-3" />
-                  Clear all
+                  <Trash2 className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
           </div>
 
-          {notifPerm === 'default' && (
-            <div className="mx-1 mb-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[11px] font-bold text-amber-800 dark:text-amber-200">
-                <BellRing className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                <span>Turn on phone push alerts &amp; sound</span>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                onClick={async () => {
-                  const p = await requestPwaNotificationPermission();
-                  setNotifPerm(p);
-                  if (p === 'granted') {
-                    setPushEnabled(true);
-                    setPushEnabledForUser(user?.id, true);
-                    void subscribeBrowserToWebPush({ userId: user?.id, clinicId: profile?.clinic_id || undefined });
-                    playChime();
-                    toast.success('Phone notifications enabled!');
-                  }
+          <div className="space-y-1 max-h-[340px] overflow-y-auto no-scrollbar">
+            {/* Compact Pending Bill Approvals */}
+            {visiblePendingRevisions.map((rev) => (
+              <div
+                key={`rev-${rev.id}`}
+                onClick={() => {
+                  setMenuOpen(false);
+                  navigate(slug ? `/${slug}/billing?tab=approvals` : '/billing?tab=approvals');
                 }}
-                className="h-7 rounded-lg text-[10px] font-black px-2.5 bg-amber-600 hover:bg-amber-700 text-white shrink-0"
+                className="px-2.5 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/15 cursor-pointer transition-colors flex items-center gap-2.5"
               >
-                Enable
-              </Button>
-            </div>
-          )}
-
-          <div className="space-y-1 max-h-[70vh] overflow-auto no-scrollbar">
-            {/* Pending Bill Edit Approvals (Highlighted at Top for Owners) */}
-            {(isOwner || isSuper) && pendingRevisions.length > 0 && (
-              <div className="mb-2 space-y-1">
-                <p className="px-3 py-1 text-[9px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-widest">
-                  Pending Bill Approvals ({pendingRevisions.length})
-                </p>
-                {pendingRevisions.map((rev) => (
-                  <div
-                    key={rev.id}
-                    onClick={() => navigate(slug ? `/${slug}/billing?tab=approvals` : '/billing?tab=approvals')}
-                    className="p-3 rounded-xl bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/25 cursor-pointer transition-all flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-black text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
-                        <Receipt className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        Bill Edit: {rev.clinic_invoices?.invoice_number || 'Invoice'}
-                      </p>
-                      <p className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
-                        Proposed Total: ₹{Number(rev.proposed_total || 0).toFixed(0)} · Tap to review
-                      </p>
-                    </div>
-                    <span className="text-[10px] font-black text-amber-700 dark:text-amber-300 shrink-0">
-                      Review →
+                <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-bold text-foreground truncate flex items-center gap-1">
+                      <Receipt className="w-3 h-3 text-amber-600 shrink-0" />
+                      Bill Approval
+                    </p>
+                    <span className="text-[10px] font-bold text-amber-600 shrink-0">
+                      ₹{Number(rev.proposed_total || 0).toFixed(0)}
                     </span>
                   </div>
-                ))}
+                  <p className="text-[11px] text-muted-foreground truncate">
+                    {rev.clinic_invoices?.invoice_number || 'Invoice'} · Tap to review
+                  </p>
+                </div>
               </div>
-            )}
+            ))}
 
-            {systemNotifications.length > 0 && (
-              <div className="mb-2">
-                {systemNotifications.map(notif => (
-                  <div
-                    key={notif.id}
-                    onClick={() => {
-                      if (!notif.is_read) markAsRead(notif.id);
-                      if (notif.type === 'appointment_booked' || notif.type === 'appointment_cancelled') {
-                        const apptDate = extractAppointmentDateFromText(`${notif.title || ''} ${notif.message || ''}`);
-                        const dateSuffix = apptDate ? `?date=${apptDate}` : '';
-                        setMenuOpen(false);
-                        navigate(`${slug ? `/${slug}` : ''}/appointments${dateSuffix}`);
-                      } else if (notif.type === 'shift_approval') {
-                        setMenuOpen(false);
-                        navigate(slug ? `/${slug}/appointments?tab=schedules` : '/appointments?tab=schedules');
-                      }
-                    }}
+            {/* Concise System Notifications */}
+            {systemNotifications.map((notif) => {
+              const { title, summary } = summarizeNotification(notif);
+              const isCalling = notif.title === 'CALLING PATIENT';
+              return (
+                <div
+                  key={notif.id}
+                  onClick={() => {
+                    if (!notif.is_read) markAsRead(notif.id);
+                    if (notif.type === 'appointment_booked' || notif.type === 'appointment_cancelled') {
+                      const apptDate = extractAppointmentDateFromText(`${notif.title || ''} ${notif.message || ''}`);
+                      const dateSuffix = apptDate ? `?date=${apptDate}` : '';
+                      setMenuOpen(false);
+                      navigate(`${slug ? `/${slug}` : ''}/appointments${dateSuffix}`);
+                    } else if (notif.type === 'shift_approval') {
+                      setMenuOpen(false);
+                      navigate(slug ? `/${slug}/appointments?tab=schedules` : '/appointments?tab=schedules');
+                    }
+                  }}
+                  className={cn(
+                    "px-2.5 py-2 rounded-xl transition-colors relative group cursor-pointer flex items-start gap-2",
+                    isCalling
+                      ? "bg-rose-500/12 hover:bg-rose-500/18"
+                      : notif.is_read
+                        ? "hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.05] opacity-75"
+                        : "bg-blue-500/[0.07] hover:bg-blue-500/[0.12]"
+                  )}
+                >
+                  <span
                     className={cn(
-                      "p-3.5 rounded-xl border transition-all relative group mb-1.5 cursor-pointer",
-                      notif.is_read
-                        ? "bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700/70"
-                        : notif.title === 'CALLING PATIENT'
-                          ? "bg-red-50 dark:bg-red-950/40 border-red-300 dark:border-red-800 border-l-4 border-l-red-600 animate-pulse"
-                          : "bg-blue-50/80 dark:bg-blue-950/35 border-blue-200 dark:border-blue-800/70 border-l-4 border-l-blue-600"
+                      "w-1.5 h-1.5 rounded-full mt-1.5 shrink-0",
+                      isCalling
+                        ? "bg-rose-500 animate-pulse"
+                        : notif.is_read
+                          ? "bg-transparent"
+                          : "bg-blue-500"
                     )}
-                  >
-                    {/* Action buttons on top right: Mark read & Dismiss */}
-                    <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
-                      {!notif.is_read && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            markAsRead(notif.id);
-                          }}
-                          className="w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900/60 hover:bg-blue-600 hover:text-white text-blue-700 dark:text-blue-300 flex items-center justify-center transition-all"
-                          title="Mark as read"
-                        >
-                          <Check className="w-3 h-3" />
-                        </button>
-                      )}
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          dismissNotification(notif.id);
-                        }}
-                        className="w-5 h-5 rounded-full bg-slate-200/80 dark:bg-slate-700 hover:bg-red-500 hover:text-white text-slate-600 dark:text-slate-300 flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 transition-all"
-                        title="Delete notification"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-
-                    <div className="flex flex-col gap-1 pr-6">
+                  />
+                  <div className="min-w-0 flex-1 pr-4">
+                    <div className="flex items-center justify-between gap-2">
                       <p className={cn(
-                        "text-xs font-black uppercase tracking-tight flex items-center gap-1.5",
-                        notif.title === 'CALLING PATIENT' ? "text-red-600 dark:text-red-400" :
-                          notif.type === 'error' ? "text-red-600 dark:text-red-400" :
-                            notif.type === 'success' ? "text-emerald-700 dark:text-emerald-400" : "text-blue-700 dark:text-blue-400"
+                        "text-[11px] font-bold truncate flex items-center gap-1",
+                        isCalling ? "text-rose-600 dark:text-rose-400" : "text-foreground"
                       )}>
-                        {notif.title === 'CALLING PATIENT' && <PhoneCall className="w-3.5 h-3.5 text-red-500 animate-pulse shrink-0" />}
-                        {notif.title}
+                        {isCalling && <PhoneCall className="w-3 h-3 shrink-0" />}
+                        {title}
                       </p>
-                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 leading-snug">
-                        {notif.message}
-                      </p>
-                      <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mt-0.5">
-                        {new Date(notif.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </p>
+                      <span className="text-[10px] font-medium text-muted-foreground shrink-0 tabular-nums">
+                        {formatCompactTime(notif.created_at)}
+                      </span>
                     </div>
+                    <p className="text-[11px] text-muted-foreground line-clamp-1 leading-snug mt-0.5">
+                      {summary}
+                    </p>
                   </div>
-                ))}
-              </div>
-            )}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      dismissNotification(notif.id);
+                    }}
+                    className="absolute top-2 right-1.5 w-4 h-4 rounded-full hover:bg-rose-500/15 text-slate-400 hover:text-rose-600 flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+                    title="Dismiss"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              );
+            })}
 
-            {/* Password Reset Requests */}
-            {requests.length > 0 && (
-              <div className="pt-2 border-t border-primary/5">
-                <p className="px-3 py-1 text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Access Requests</p>
-                {requests.map(req => (
-                  <div key={req.id} className="p-3 rounded-xl hover:bg-slate-50 dark:hover:bg-white/5 transition-all border border-transparent hover:border-slate-100 dark:hover:border-white/10 group">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex-1">
-                        <p className="text-[12px] font-bold text-slate-900 dark:text-white leading-tight">{req.email}</p>
-                        <p className="text-[10px] text-muted-foreground mt-1">
-                          Requested Password Reset <span className="font-bold text-primary uppercase text-[9px]">({req.requester_role})</span>
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 mt-3 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Button
-                        size="sm"
-                        onClick={() => handleApprove(req)}
-                        className="h-7 text-[10px] px-3 bg-primary/10 text-primary hover:bg-primary hover:text-white border-none shadow-none font-black uppercase tracking-wider"
-                      >
-                        Approve
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => handleReject(req.id)}
-                        className="h-7 text-[10px] px-3 text-red-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10 font-black uppercase tracking-wider"
-                      >
-                        Reject
-                      </Button>
-                    </div>
-                  </div>
-                ))}
+            {/* Compact Password Reset Requests */}
+            {requests.map((req) => (
+              <div
+                key={`req-${req.id}`}
+                className="px-2.5 py-2 rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-bold text-foreground truncate">{req.email}</p>
+                  <p className="text-[10px] text-muted-foreground truncate">
+                    Password reset · {req.requester_role}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      handleApprove(req);
+                    }}
+                    className="h-6 text-[10px] px-2 rounded-lg bg-primary/15 text-primary hover:bg-primary hover:text-white border-none shadow-none font-bold"
+                  >
+                    Reset
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => handleReject(req.id)}
+                    className="h-6 text-[10px] px-1.5 rounded-lg text-rose-600 hover:bg-rose-500/10 font-bold"
+                  >
+                    Ignore
+                  </Button>
+                </div>
               </div>
-            )}
+            ))}
 
-            {requests.length === 0 && systemNotifications.length === 0 && (
-              <div className="py-12 text-center text-xs text-muted-foreground italic flex flex-col items-center gap-2">
-                <Bell className="w-8 h-8 opacity-10 mb-2" />
-                No pending notifications
+            {requests.length === 0 && systemNotifications.length === 0 && visiblePendingRevisions.length === 0 && (
+              <div className="py-8 text-center text-[11px] text-muted-foreground flex flex-col items-center gap-1.5">
+                <Bell className="w-5 h-5 opacity-25" />
+                <span>You&apos;re all caught up</span>
               </div>
             )}
           </div>

@@ -582,7 +582,7 @@ export default function Billing() {
               )}
             </div>
           ) : (
-            <>
+            <div className="space-y-4 pt-1">
           {/* Saved Ledger Scope Filter (Today / All Saved Generated Bills / Deleted & Cancelled Archive) */}
           <div className="flex items-center justify-between gap-2">
             <div className="inline-flex max-w-full overflow-x-auto no-scrollbar items-center p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.04] dark:border-white/[0.06]">
@@ -903,7 +903,7 @@ export default function Billing() {
           </div>
           </div>
           </SwipeableTabContent>
-            </>
+            </div>
           )}
           </SwipeableTabContent>
             );

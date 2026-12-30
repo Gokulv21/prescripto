@@ -63,9 +63,9 @@ import {
   fetchClinicSchedules,
   fetchShiftChangeRequests,
   formatSlotDisplay,
-  generateTimeSlotsForSchedule,
   getAvailableDoctorsForTime,
   getAvailableSlotsForDoctor,
+  getAvailableTimesForDay,
   getDayOfWeekFromDateStr,
   isDoctorOnApprovedLeave,
   reviewShiftChangeRequest,
@@ -396,10 +396,20 @@ export default function Appointments() {
           !isDoctorOnApprovedLeave(approvedOverrides, s.user_id, bookDate)
       )
       .forEach((s) => {
-        if (!map.has(s.user_id)) map.set(s.user_id, { user_id: s.user_id, staff_name: s.staff_name });
+        if (map.has(s.user_id)) return;
+        const slotsRes = getAvailableSlotsForDoctor({
+          schedules,
+          bookedSlots: bookBookedSlots,
+          doctorId: s.user_id,
+          dateStr: bookDate,
+          approvedOverrides,
+        });
+        if (slotsRes.allSlots.length > 0) {
+          map.set(s.user_id, { user_id: s.user_id, staff_name: s.staff_name });
+        }
       });
     return Array.from(map.values());
-  }, [schedules, bookDow, approvedOverrides, bookDate]);
+  }, [schedules, bookDow, approvedOverrides, bookDate, bookBookedSlots]);
 
   const effectiveBookDocId =
     bookDoctorId && bookDoctorsForDay.some((d) => d.user_id === bookDoctorId)
@@ -417,19 +427,15 @@ export default function Appointments() {
     });
   }, [schedules, bookBookedSlots, effectiveBookDocId, bookDate, approvedOverrides]);
 
-  const bookAllTimesForDay = useMemo(() => {
-    const set = new Set<string>();
-    schedules
-      .filter(
-        (s) =>
-          s.day_of_week === bookDow &&
-          s.is_active &&
-          (s.staff_role === 'doctor' || s.staff_role === 'owner') &&
-          !isDoctorOnApprovedLeave(approvedOverrides, s.user_id, bookDate)
-      )
-      .forEach((s) => generateTimeSlotsForSchedule(s).forEach((t) => set.add(t)));
-    return Array.from(set).sort();
-  }, [schedules, bookDow, approvedOverrides, bookDate]);
+  const bookAllTimesForDay = useMemo(
+    () =>
+      getAvailableTimesForDay({
+        schedules,
+        dateStr: bookDate,
+        approvedOverrides,
+      }),
+    [schedules, bookDate, approvedOverrides]
+  );
 
   const bookDoctorsAtTime = useMemo(() => {
     if (!bookTime) return [];
@@ -440,7 +446,7 @@ export default function Appointments() {
       targetTime: bookTime,
       approvedOverrides,
     });
-  }, [schedules, bookBookedSlots, bookDate, bookTime]);
+  }, [schedules, bookBookedSlots, bookDate, bookTime, approvedOverrides]);
 
   const handleCreateAppointment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -453,6 +459,10 @@ export default function Appointments() {
     const docName = bookDoctorsForDay.find((d) => d.user_id === docId)?.staff_name || 'Doctor';
     if (!docId || !bookTime) {
       toast.error('Select a doctor and time slot');
+      return;
+    }
+    if (isDoctorOnApprovedLeave(approvedOverrides, docId, bookDate)) {
+      toast.error(`${docName} is on approved leave on ${bookDate}. Cannot assign appointment.`);
       return;
     }
 
@@ -1082,12 +1092,23 @@ export default function Appointments() {
                             </span>
                           </p>
                           <p className="text-muted-foreground">
-                            {DAY_NAMES[req.day_of_week]} →{' '}
-                            <strong>
-                              {req.requested_is_24_hours
-                                ? '24/7'
-                                : `${formatSlotDisplay(req.requested_start_time)} – ${formatSlotDisplay(req.requested_end_time)}`}
-                            </strong>
+                            {(req.request_type === 'leave' || /^\[LEAVE\b/i.test(req.reason || '')) ? (
+                              <>
+                                <strong>Full-Day Leave</strong>
+                                {Array.isArray(req.target_dates) && req.target_dates.length > 0 && (
+                                  <span> ({req.target_dates.length} {req.target_dates.length === 1 ? 'day' : 'days'})</span>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                {DAY_NAMES[req.day_of_week]} →{' '}
+                                <strong>
+                                  {req.requested_is_24_hours
+                                    ? '24/7'
+                                    : `${formatSlotDisplay(req.requested_start_time)} – ${formatSlotDisplay(req.requested_end_time)}`}
+                                </strong>
+                              </>
+                            )}
                             {req.reason ? ` · "${req.reason}"` : ''}
                           </p>
                         </div>
@@ -1119,9 +1140,16 @@ export default function Appointments() {
                                   decision: 'approved',
                                   reviewerId: user?.id,
                                 });
-                                toast.success('Shift approved & schedule updated!');
+                                const isLeaveReq =
+                                  req.request_type === 'leave' || /^\[LEAVE\b/i.test(req.reason || '');
+                                toast.success(
+                                  isLeaveReq
+                                    ? `Leave approved! ${req.requester_name} is now blocked from bookings on selected dates.`
+                                    : 'Shift approved & schedule updated!'
+                                );
                                 refetchShiftRequests();
                                 refetchSchedules();
+                                queryClient.invalidateQueries({ queryKey: ['clinicShiftRequests', clinic?.id] });
                               }}
                               className="h-8 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
                             >
@@ -1464,6 +1492,7 @@ export default function Appointments() {
                 onChange={(e) => {
                   setBookDate(e.target.value);
                   setBookTime('');
+                  setBookDoctorId('');
                 }}
                 className="w-auto h-9 rounded-xl text-xs font-bold"
               />
@@ -1501,7 +1530,7 @@ export default function Appointments() {
 
             {bookDoctorsForDay.length === 0 ? (
               <p className="text-xs text-amber-600 font-semibold">
-                No doctor schedule set for {DAY_NAMES[bookDow]}. Add shifts in Doctor &amp; Staff Shifts tab first.
+                No doctors available on {bookDate} ({DAY_NAMES[bookDow]}).
               </p>
             ) : pickMode === 'by_doctor' ? (
               <div className="space-y-3">
@@ -1515,7 +1544,7 @@ export default function Appointments() {
                         setBookTime('');
                       }}
                       className={cn(
-                        'px-3 py-1.5 rounded-xl border text-xs font-bold',
+                        'px-3 py-1.5 rounded-xl border text-xs font-bold transition-all',
                         effectiveBookDocId === d.user_id
                           ? 'bg-blue-600 text-white border-blue-600'
                           : 'bg-background border-border'
@@ -1857,13 +1886,16 @@ export default function Appointments() {
                 const expandedTargetDates: string[] = [];
                 if (reqDateMode === 'range' && reqRange?.from) {
                   const start = new Date(reqRange.from);
+                  start.setHours(0, 0, 0, 0);
                   const end = new Date(reqRange.to || reqRange.from);
-                  for (let d = new Date(start); d <= end && expandedTargetDates.length < 31; d.setDate(d.getDate() + 1)) {
+                  end.setHours(0, 0, 0, 0);
+                  for (let d = new Date(start); d <= end && expandedTargetDates.length < 120; d.setDate(d.getDate() + 1)) {
                     expandedTargetDates.push(format(d, 'yyyy-MM-dd'));
                   }
                 } else {
                   reqDates.forEach((d) => expandedTargetDates.push(format(d, 'yyyy-MM-dd')));
                 }
+                const uniqueTargetDates = Array.from(new Set(expandedTargetDates)).sort();
 
                 setSubmittingReq(true);
                 try {
@@ -1878,7 +1910,7 @@ export default function Appointments() {
                     endTime: reqType === 'leave' ? '00:00' : reqEnd,
                     is24Hours: reqType === 'leave' ? false : req24h,
                     requestType: reqType,
-                    targetDates: expandedTargetDates,
+                    targetDates: uniqueTargetDates,
                     reason: formattedReason,
                   });
                   toast.success(`${typeLabel} request sent to Clinic Owner!`);

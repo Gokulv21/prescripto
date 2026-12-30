@@ -249,32 +249,117 @@ export function getDayOfWeekFromDateStr(dateStr: string): number {
   return new Date(y, m - 1, d).getDay();
 }
 
+type OverrideLike = Pick<
+  ShiftChangeRequest,
+  'user_id' | 'request_type' | 'requested_start_time' | 'requested_end_time' | 'target_dates'
+> & { reason?: string | null; requested_is_24_hours?: boolean };
+
+function parseReadableDMYToISO(dayStr: string, monStr: string, yearStr: string): string | null {
+  const month = MONTH_MAP[monStr.slice(0, 3).toLowerCase()];
+  if (!month) return null;
+  return `${yearStr}-${month}-${dayStr.padStart(2, '0')}`;
+}
+
+/** Fallback date extractor from formatted shift/leave reason like "[LEAVE · 31 Dec 2026 – 02 Jan 2027]" or "[LEAVE · 31 Dec 2026, 02 Jan 2027]". */
+function extractTargetDatesFromReason(reason?: string | null): string[] {
+  if (!reason) return [];
+  const bracketMatch = reason.match(/^\[(?:LEAVE|PERMISSION|SHIFT CHANGE)\s*·\s*([^\]]+)\]/i);
+  if (!bracketMatch) return [];
+  const body = bracketMatch[1].trim();
+
+  // Range format: "31 Dec 2026 – 02 Jan 2027" (supports en-dash or hyphen)
+  const rangeMatch = body.match(
+    /^(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})\s*[–-]\s*(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})$/
+  );
+  if (rangeMatch) {
+    const startIso = parseReadableDMYToISO(rangeMatch[1], rangeMatch[2], rangeMatch[3]);
+    const endIso = parseReadableDMYToISO(rangeMatch[4], rangeMatch[5], rangeMatch[6]);
+    if (startIso && endIso) {
+      const out: string[] = [];
+      const cur = new Date(`${startIso}T00:00:00`);
+      const end = new Date(`${endIso}T00:00:00`);
+      for (; cur <= end && out.length < 120; cur.setDate(cur.getDate() + 1)) {
+        const y = cur.getFullYear();
+        const m = String(cur.getMonth() + 1).padStart(2, '0');
+        const d = String(cur.getDate()).padStart(2, '0');
+        out.push(`${y}-${m}-${d}`);
+      }
+      return out;
+    }
+  }
+
+  // Comma-separated or single date format
+  const results: string[] = [];
+  const dateRegex = /(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})/g;
+  let m: RegExpExecArray | null;
+  while ((m = dateRegex.exec(body)) !== null) {
+    const iso = parseReadableDMYToISO(m[1], m[2], m[3]);
+    if (iso) results.push(iso);
+  }
+  return results;
+}
+
+function matchesOverrideDate(o: { target_dates?: string[] | null; reason?: string | null }, dateStr: string): boolean {
+  const target = dateStr.trim().slice(0, 10);
+  if (Array.isArray(o.target_dates) && o.target_dates.length > 0) {
+    return o.target_dates.some((d) => String(d).trim().slice(0, 10) === target);
+  }
+  const fallbackDates = extractTargetDatesFromReason(o.reason);
+  return fallbackDates.includes(target);
+}
+
+function isLeaveOverride(o: { request_type?: string | null; reason?: string | null }): boolean {
+  return o.request_type === 'leave' || /^\[LEAVE\b/i.test(o.reason || '');
+}
+
+function isPermissionOverride(o: { request_type?: string | null; reason?: string | null }): boolean {
+  return o.request_type === 'permission' || /^\[PERMISSION\b/i.test(o.reason || '');
+}
+
+function isDateShiftChangeOverride(o: { request_type?: string | null; reason?: string | null }): boolean {
+  return o.request_type === 'shift_change' || /^\[SHIFT CHANGE\b/i.test(o.reason || '');
+}
+
+function isTimeInRange(slotM: number, startHHMM: string, endHHMM: string): boolean {
+  const s = parseMinutes(startHHMM);
+  const e = parseMinutes(endHHMM);
+  return e > s ? slotM >= s && slotM < e : slotM >= s || slotM < e;
+}
+
 function isDoctorBlockedAtSlot(
-  overrides: Pick<ShiftChangeRequest, 'user_id' | 'request_type' | 'requested_start_time' | 'requested_end_time' | 'target_dates'>[] | undefined,
+  overrides: OverrideLike[] | undefined,
   doctorId: string,
   dateStr: string,
   slotHHMM?: string
 ): { onLeave: boolean; slotBlocked: boolean } {
   if (!overrides || overrides.length === 0) return { onLeave: false, slotBlocked: false };
-  const matching = overrides.filter(
-    (o) => o.user_id === doctorId && Array.isArray(o.target_dates) && o.target_dates.includes(dateStr)
-  );
-  if (matching.some((o) => o.request_type === 'leave')) {
+  const matching = overrides.filter((o) => o.user_id === doctorId && matchesOverrideDate(o, dateStr));
+  if (matching.some((o) => isLeaveOverride(o))) {
     return { onLeave: true, slotBlocked: true };
   }
   if (!slotHHMM) return { onLeave: false, slotBlocked: false };
   const slotM = parseMinutes(slotHHMM);
-  const permBlocked = matching.some((o) => {
-    if (o.request_type !== 'permission') return false;
-    const s = parseMinutes(o.requested_start_time);
-    const e = parseMinutes(o.requested_end_time);
-    return e > s ? slotM >= s && slotM < e : slotM >= s || slotM < e;
-  });
-  return { onLeave: false, slotBlocked: permBlocked };
+
+  // Blocked if slot falls inside an approved permission window
+  const permBlocked = matching.some(
+    (o) => isPermissionOverride(o) && isTimeInRange(slotM, o.requested_start_time, o.requested_end_time)
+  );
+  if (permBlocked) return { onLeave: false, slotBlocked: true };
+
+  // If a date-specific shift_change is approved on dateStr, slots outside that approved window are blocked
+  const dateShiftChanges = matching.filter((o) => isDateShiftChangeOverride(o));
+  if (dateShiftChanges.length > 0) {
+    const insideShift = dateShiftChanges.some(
+      (o) => o.requested_is_24_hours || isTimeInRange(slotM, o.requested_start_time, o.requested_end_time)
+    );
+    if (!insideShift) return { onLeave: false, slotBlocked: true };
+  }
+
+  return { onLeave: false, slotBlocked: false };
 }
 
 export function isDoctorOnApprovedLeave(
-  overrides: Pick<ShiftChangeRequest, 'user_id' | 'request_type' | 'target_dates'>[] | undefined,
+  overrides: Array<Pick<ShiftChangeRequest, 'user_id' | 'request_type' | 'target_dates'> & { reason?: string | null }> | undefined,
   doctorId: string,
   dateStr: string
 ): boolean {
@@ -282,9 +367,8 @@ export function isDoctorOnApprovedLeave(
     overrides?.some(
       (o) =>
         o.user_id === doctorId &&
-        o.request_type === 'leave' &&
-        Array.isArray(o.target_dates) &&
-        o.target_dates.includes(dateStr)
+        isLeaveOverride(o) &&
+        matchesOverrideDate(o, dateStr)
     )
   );
 }
@@ -350,6 +434,37 @@ export function getAvailableDoctorsForTime(params: {
     }
   }
   return results;
+}
+
+export function getAvailableTimesForDay(params: {
+  schedules: ClinicStaffSchedule[];
+  dateStr: string;
+  approvedOverrides?: Array<
+    Pick<
+      ShiftChangeRequest,
+      'user_id' | 'request_type' | 'requested_start_time' | 'requested_end_time' | 'target_dates'
+    > & { reason?: string | null; requested_is_24_hours?: boolean }
+  >;
+}): string[] {
+  const { schedules, dateStr, approvedOverrides } = params;
+  const dow = getDayOfWeekFromDateStr(dateStr);
+  const set = new Set<string>();
+  schedules
+    .filter(
+      (s) =>
+        s.day_of_week === dow &&
+        s.is_active &&
+        (s.staff_role === 'doctor' || s.staff_role === 'owner') &&
+        !isDoctorOnApprovedLeave(approvedOverrides, s.user_id, dateStr)
+    )
+    .forEach((s) => {
+      generateTimeSlotsForSchedule(s).forEach((t) => {
+        if (!isDoctorBlockedAtSlot(approvedOverrides, s.user_id, dateStr, t).slotBlocked) {
+          set.add(t);
+        }
+      });
+    });
+  return Array.from(set).sort();
 }
 
 export async function fetchClinicSchedules(clinicId?: string): Promise<{
@@ -555,6 +670,23 @@ export async function createStaffAppointment(params: {
   notes?: string;
   createdBy?: string | null;
 }): Promise<ClinicAppointment> {
+  // Server-side/service guard: refuse to assign a doctor who has an approved leave on that date
+  const { data: approvedLeaves } = await (supabase as any)
+    .from('clinic_shift_change_requests')
+    .select('user_id, request_type, requested_start_time, requested_end_time, target_dates, reason')
+    .eq('clinic_id', params.clinicId)
+    .eq('user_id', params.doctorId)
+    .eq('status', 'approved');
+
+  if (Array.isArray(approvedLeaves) && approvedLeaves.length > 0) {
+    if (isDoctorOnApprovedLeave(approvedLeaves, params.doctorId, params.appointmentDate)) {
+      throw new Error(`${params.doctorName} is on approved leave on ${params.appointmentDate}. Please pick another doctor or date.`);
+    }
+    if (isDoctorBlockedAtSlot(approvedLeaves, params.doctorId, params.appointmentDate, params.slotTime).slotBlocked) {
+      throw new Error(`${params.doctorName} is unavailable at ${formatSlotDisplay(params.slotTime)} on ${params.appointmentDate}.`);
+    }
+  }
+
   const { data, error } = await (supabase as any)
     .from('appointments')
     .insert({

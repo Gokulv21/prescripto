@@ -17,7 +17,8 @@ import { toast } from 'sonner';
 import { Search, UserPlus, History, CheckCircle, ArrowRight, User, Phone, MapPin, X, AlertCircle, ChevronDown, Loader2, QrCode } from 'lucide-react';
 import PatientQRScannerModal from '@/components/PatientQRScannerModal';
 import { sanitizeText, validatePhone, validateNumericRange } from '@/lib/security-sanitize';
-import { updateAppointmentStatus } from '@/lib/appointmentService';
+import { format } from 'date-fns';
+import { fetchShiftChangeRequests, isDoctorOnApprovedLeave, updateAppointmentStatus } from '@/lib/appointmentService';
 import type { Clinic } from '@/types/clinic';
 import patientEntryImg from '@/assets/PatientEntry.png';
 
@@ -186,10 +187,31 @@ export default function NurseEntry() {
     enabled: !!clinic?.id
   });
 
+  const { data: shiftRequests = [] } = useQuery({
+    queryKey: ['clinicShiftRequests', clinic?.id],
+    enabled: !!clinic?.id,
+    queryFn: () => fetchShiftChangeRequests(clinic?.id),
+    staleTime: 30000,
+  });
+
+  const todayDateStr = format(new Date(), 'yyyy-MM-dd');
+  const approvedLeavesToday = useMemo(
+    () => shiftRequests.filter((r) => r.status === 'approved'),
+    [shiftRequests]
+  );
+
   const doctorOptions = useMemo(() => {
     const seen = new Set<string>();
     return (doctors || [])
       .filter((d: any) => d.email?.toLowerCase() !== 'doctor@clinic.com' && d.role !== 'superadmin')
+      .filter((d: any) => {
+        const uid = String(d?.user_id || d?.id || '');
+        const did = String(d?.id || '');
+        return (
+          !isDoctorOnApprovedLeave(approvedLeavesToday, uid, todayDateStr) &&
+          !(did && did !== uid && isDoctorOnApprovedLeave(approvedLeavesToday, did, todayDateStr))
+        );
+      })
       .map((doctor: any) => {
         const assignId = doctor?.id || doctor?.user_id || '';
         return { ...doctor, assignId: String(assignId) };
@@ -199,7 +221,7 @@ export default function NurseEntry() {
         seen.add(doctor.assignId);
         return true;
       });
-  }, [doctors]);
+  }, [doctors, approvedLeavesToday, todayDateStr]);
 
   // Align URL ?doctorId (often auth user_id from Appointments) to doctorOptions assignId
   useEffect(() => {

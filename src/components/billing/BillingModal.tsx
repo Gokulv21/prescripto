@@ -645,11 +645,11 @@ export default function BillingModal({
     }
   };
 
-  // Keyboard shortcuts inside Billing Dialog: F6 = Save Only, F7 = Save & Print (or Reprint receipt)
+  // Keyboard shortcuts inside Billing Dialog: F11 = Save Only, F12 = Save & Print (or Reprint receipt)
   const billingShortcutRef = useRef<(e: KeyboardEvent) => void>(() => {});
   billingShortcutRef.current = (e: KeyboardEvent) => {
     if (!open) return;
-    if (e.key === 'F6' && !activeReceipt && !isEditingExisting) {
+    if (e.key === 'F11' && !activeReceipt && !isEditingExisting) {
       e.preventDefault();
       e.stopPropagation();
       if (!saving && items.length > 0) {
@@ -659,7 +659,7 @@ export default function BillingModal({
       }
       return;
     }
-    if (e.key === 'F7') {
+    if (e.key === 'F12') {
       e.preventDefault();
       e.stopPropagation();
       if (!activeReceipt && !isEditingExisting) {
@@ -776,7 +776,7 @@ export default function BillingModal({
                   size="sm"
                 >
                   <Printer className="w-4 h-4" /> Print Receipt ({settings.receipt_format === 'thermal' ? '80mm' : 'A4'})
-                  <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono">F7</kbd>
+                  <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono">F12</kbd>
                 </Button>
               </div>
             </div>
@@ -1388,7 +1388,7 @@ export default function BillingModal({
                       className="rounded-xl font-bold text-xs h-10 gap-1.5"
                     >
                       <span>Save Only</span>
-                      <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-muted-foreground text-[10px] font-mono border border-border">F6</kbd>
+                      <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-muted-foreground text-[10px] font-mono border border-border">F11</kbd>
                     </Button>
                     <Button
                       ref={submitBtnRef}
@@ -1399,7 +1399,7 @@ export default function BillingModal({
                     >
                       {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
                       <span>Save &amp; Print</span>
-                      <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono">F7</kbd>
+                      <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono">F12</kbd>
                     </Button>
                   </div>
                 )}
