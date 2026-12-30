@@ -73,6 +73,8 @@ interface PrescriptionTemplateProps {
     clinicName?: string;
     clinicAddress?: string;
     clinicPhone?: string;
+    clinicId?: string;
+    clinicSlug?: string;
     clinicLogo?: string;
     clinicWatermark?: string;
     clinicCaption?: string | null;
@@ -90,6 +92,7 @@ interface ClinicCacheItem {
     clinic_name: string;
     clinic_address: string;
     clinic_phone: string;
+    clinic_slug?: string;
     owner_id?: string;
     clinic_photo?: string | null;
     clinic_watermark?: string | null;
@@ -115,7 +118,7 @@ async function fetchClinicMetadata(clinicId: string): Promise<ClinicCacheItem | 
         promise = (async () => {
             const { data: clinicData } = await supabase
                 .from('clinics')
-                .select('id, name, address, phone, owner_id')
+                .select('id, name, address, phone, owner_id, slug')
                 .eq('id', clinicId)
                 .maybeSingle();
 
@@ -152,6 +155,7 @@ async function fetchClinicMetadata(clinicId: string): Promise<ClinicCacheItem | 
                 clinic_name: clinicData.name || ownerProfData?.clinic_name || cachedName || '',
                 clinic_address: clinicData.address || ownerProfData?.clinic_address || cachedAddr || '',
                 clinic_phone: clinicData.phone || ownerProfData?.clinic_phone || cachedPhone || '',
+                clinic_slug: (clinicData as any).slug || undefined,
                 owner_id: clinicData.owner_id,
                 clinic_photo: bioMeta.clinic_photo || cachedLogo || null,
                 clinic_watermark: bioMeta.clinic_watermark || cachedWm || null,
@@ -284,6 +288,8 @@ const PrescriptionTemplate = React.memo(({
     doctorId, prescriptionCreatedAt, hideShare = false,
     doctorName, doctorQualifications, doctorRegId, doctorSignature,
     clinicName, clinicAddress, clinicPhone,
+    clinicId: propClinicId,
+    clinicSlug: propClinicSlug,
     clinicLogo: propClinicLogo,
     clinicWatermark: propClinicWatermark,
     clinicCaption: propClinicCaption,
@@ -297,7 +303,7 @@ const PrescriptionTemplate = React.memo(({
 }: PrescriptionTemplateProps) => {
 
     const { user: authUser, profile: authProfile, roles: authRoles } = useAuth();
-    const targetClinicId = visit?.clinic_id || patient?.clinic_id;
+    const targetClinicId = propClinicId || visit?.clinic_id || patient?.clinic_id || (authProfile as any)?.clinic_id;
     const isAuthMedicalLead =
         authRoles.includes('doctor') ||
         authRoles.includes('owner') ||
@@ -501,12 +507,7 @@ const PrescriptionTemplate = React.memo(({
         };
     }, [targetDocId, targetClinicId, doctorName, clinicName, propTemplateId, propPrimaryColor, propShowVitalsSidebar, propClinicWatermark, propClinicLogo, propClinicCaption, propHeaderMode]);
 
-// Notify parent AFTER React commits DOM with loaded doctor & clinic metadata
-useEffect(() => {
-    if (isMetadataLoaded && onReadyRef.current) {
-        onReadyRef.current();
-    }
-}, [isMetadataLoaded, doctorProfile, ownerProfile]);
+// Wait for clinic/doctor metadata AND both Patient/Appointment QRs before firing onReady below
 
 
 // Always prioritize the patient's entry registration time (visit.created_at) over the save time
@@ -591,42 +592,84 @@ const effectiveLogo = ((effectiveBrandingOption === 'both' || effectiveBrandingO
 const watermarkOpacity = 0.07;
 const [patientQrUrl, setPatientQrUrl] = useState<string | null>(null);
 const [bookingQrUrl, setBookingQrUrl] = useState<string | null>(null);
+const [patientQrReady, setPatientQrReady] = useState<boolean>(() => !patient?.registration_id);
+const [bookingQrReady, setBookingQrReady] = useState<boolean>(false);
 
 useEffect(() => {
   const regId = patient?.registration_id;
   if (!regId) {
     setPatientQrUrl(null);
+    setPatientQrReady(true);
     return;
   }
   let cancelled = false;
+  setPatientQrReady(false);
   QRCode.toDataURL(`PRESCRIPTO_REG:${regId}`, { width: 120, margin: 1 })
-    .then((url) => { if (!cancelled) setPatientQrUrl(url); })
-    .catch(() => { if (!cancelled) setPatientQrUrl(null); });
+    .then((url) => {
+      if (!cancelled) {
+        setPatientQrUrl(url);
+        setPatientQrReady(true);
+      }
+    })
+    .catch(() => {
+      if (!cancelled) {
+        setPatientQrUrl(null);
+        setPatientQrReady(true);
+      }
+    });
   return () => { cancelled = true; };
 }, [patient?.registration_id]);
 
 useEffect(() => {
-  if (!targetClinicId || typeof window === 'undefined') {
+  if (typeof window === 'undefined') {
     setBookingQrUrl(null);
+    setBookingQrReady(true);
     return;
   }
   let cancelled = false;
-  const pathSlug = window.location.pathname.match(/^\/prescripto\/([^/]+)\//)?.[1];
+  setBookingQrReady(false);
+
+  const reservedRoots = new Set(['rx', 'book', 'login', 'clinics', 'admin', 'saas', 'public', 'assets']);
+  const match = window.location.pathname.match(/^\/(?:prescripto\/)?([^/]+)(?:\/|$)/);
+  const pathCandidate = match?.[1];
+  const pathSlug = pathCandidate && !reservedRoots.has(pathCandidate.toLowerCase()) ? pathCandidate : undefined;
+  const cachedSlug = targetClinicId ? clinicCache.get(targetClinicId)?.clinic_slug : undefined;
+  const immediateSlug = propClinicSlug || cachedSlug || pathSlug;
+
   const generateQrForSlug = (clinicSlug?: string | null) => {
     const cleanSlug = String(clinicSlug || '').trim();
     if (!cleanSlug || cancelled) {
-      if (!cancelled) setBookingQrUrl(null);
+      if (!cancelled) {
+        setBookingQrUrl(null);
+        setBookingQrReady(true);
+      }
       return;
     }
     const bookingLink = `${window.location.origin}/prescripto/${cleanSlug}/book`;
     QRCode.toDataURL(bookingLink, { width: 140, margin: 1 })
-      .then((url) => { if (!cancelled) setBookingQrUrl(url); })
-      .catch(() => { if (!cancelled) setBookingQrUrl(null); });
+      .then((url) => {
+        if (!cancelled) {
+          setBookingQrUrl(url);
+          setBookingQrReady(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setBookingQrUrl(null);
+          setBookingQrReady(true);
+        }
+      });
   };
 
-  if (pathSlug && pathSlug !== 'rx') {
-    generateQrForSlug(pathSlug);
+  if (immediateSlug) {
+    generateQrForSlug(immediateSlug);
     return () => { cancelled = true; };
+  }
+
+  if (!targetClinicId) {
+    setBookingQrUrl(null);
+    setBookingQrReady(true);
+    return;
   }
 
   (supabase as any)
@@ -638,10 +681,13 @@ useEffect(() => {
       generateQrForSlug(data?.slug);
     })
     .catch(() => {
-      if (!cancelled) setBookingQrUrl(null);
+      if (!cancelled) {
+        setBookingQrUrl(null);
+        setBookingQrReady(true);
+      }
     });
   return () => { cancelled = true; };
-}, [targetClinicId]);
+}, [targetClinicId, propClinicSlug]);
 const effectiveHeaderMode = (effectiveBrandingOption === 'watermark_only' || effectiveBrandingOption === 'none') ? 'name' : headerMode;
 
 // Normalize text content
@@ -661,10 +707,19 @@ const showHandwritten = hasHandwritingInThisComponent;
 // Use images as pages if they exist, otherwise just one page for typed content
 const pagesToShow = (showHandwritten) ? images : [null];
 
+const isFullyReady = isMetadataLoaded && patientQrReady && bookingQrReady;
+
+// Notify parent AFTER React commits DOM with loaded doctor, clinic metadata, and Appointment/Patient QRs
+useEffect(() => {
+    if (isFullyReady && onReadyRef.current) {
+        onReadyRef.current();
+    }
+}, [isFullyReady, doctorProfile, ownerProfile, patientQrUrl, bookingQrUrl]);
+
 return (
     <div
         className="flex flex-col items-center gap-8 w-full print-container print:gap-0"
-        data-metadata-ready={isMetadataLoaded ? 'true' : 'false'}
+        data-metadata-ready={isFullyReady ? 'true' : 'false'}
     >
             {pagesToShow.map((img, idx) => (
                 <div
