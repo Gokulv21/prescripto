@@ -31,6 +31,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { AgentState, Orb } from '@/components/ui/orb';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { HoldToDeleteButton } from '@/components/ui/HoldToDeleteButton';
 import { cn, formatAge } from '@/lib/utils';
 import { useModalBackHandler } from '@/lib/backNavigation';
 import { printPrescription } from '@/lib/printPrescription';
@@ -309,6 +311,7 @@ export default function ConsultationVoiceModal({
   });
   const medRowRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const editHighlightTimerRef = useRef<number | null>(null);
+  const [showNoShowConfirm, setShowNoShowConfirm] = useState(false);
 
   const recognitionRef = useRef<any>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -1746,7 +1749,9 @@ export default function ConsultationVoiceModal({
     setShowProtocolMenu(false);
   };
 
-  return createPortal(
+  return (
+    <>
+      {createPortal(
     <AnimatePresence>
       <motion.div
         initial={{ opacity: 0 }}
@@ -2045,10 +2050,7 @@ export default function ConsultationVoiceModal({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  onClick={() => {
-                    handleCloseExplicit();
-                    onNoShow();
-                  }}
+                  onClick={() => setShowNoShowConfirm(true)}
                   className="h-7 px-2 text-[11px] font-bold rounded-xl gap-1 text-destructive hover:bg-destructive/10"
                 >
                   <UserX className="w-3.5 h-3.5" /> No Show
@@ -3541,5 +3543,56 @@ export default function ConsultationVoiceModal({
       </motion.div>
     </AnimatePresence>,
     document.body
+      )}
+
+      {onNoShow && (
+        <Dialog open={showNoShowConfirm} onOpenChange={setShowNoShowConfirm}>
+          <DialogContent className="max-w-sm w-[92vw] rounded-3xl border border-red-500/20 bg-card/95 backdrop-blur-2xl shadow-2xl p-6">
+            <DialogHeader className="space-y-2 text-left">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-red-500/12 border border-red-500/25 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5 text-red-500" />
+                </div>
+                <div className="min-w-0">
+                  <DialogTitle className="text-base font-black text-foreground">
+                    Mark as No Show?
+                  </DialogTitle>
+                  <p className="text-[11px] font-bold text-red-600 dark:text-red-400 break-words">
+                    {patientName || 'Patient'}{visit?.token_number ? ` · Token #${visit.token_number}` : ''}
+                  </p>
+                </div>
+              </div>
+              <DialogDescription className="text-xs text-muted-foreground leading-relaxed pt-1">
+                This will permanently remove this visit and any draft/prescription attached to it (and the patient record if they have no other visits). Hold the button below for 2 seconds to confirm.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="py-2">
+              <HoldToDeleteButton
+                durationMs={2000}
+                idleLabel="Hold 2s to Delete Visit"
+                holdingLabel="Keep holding..."
+                onConfirm={() => {
+                  setShowNoShowConfirm(false);
+                  handleCloseExplicit();
+                  onNoShow();
+                }}
+              />
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowNoShowConfirm(false)}
+                className="w-full rounded-xl font-bold text-xs"
+              >
+                Cancel (Go Back)
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
   );
 }
