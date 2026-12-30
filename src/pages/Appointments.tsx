@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { addDays, format } from 'date-fns';
@@ -77,6 +77,7 @@ import {
 
 interface TeamMember {
   id: string;
+  alt_id?: string;
   full_name: string;
   role: 'owner' | 'doctor' | 'staff';
 }
@@ -195,7 +196,15 @@ export default function Appointments() {
   const [reqEnd, setReqEnd] = useState('17:00');
   const [req24h, setReq24h] = useState(false);
   const [reqReason, setReqReason] = useState('');
+  const [reqTargetUserId, setReqTargetUserId] = useState('');
   const [submittingReq, setSubmittingReq] = useState(false);
+  const submittingReqRef = useRef(false);
+
+  // Approval Review Dialog state (opens from notification click or Review button; never auto-approves)
+  const [reviewTargetReq, setReviewTargetReq] = useState<any | null>(null);
+  const [reviewRejectMode, setReviewRejectMode] = useState(false);
+  const [reviewRemarks, setReviewRemarks] = useState('');
+  const [reviewingReq, setReviewingReq] = useState(false);
 
   // Owner Schedule Editor state (grouped & collapsible by role)
   const [editingMemberId, setEditingMemberId] = useState('');
@@ -235,6 +244,7 @@ export default function Appointments() {
         .filter((p: any) => p.role && !String(p.role).startsWith('former_') && !isPlatformSuperadminUser(p))
         .map((p: any) => ({
           id: p.user_id || p.id,
+          alt_id: p.id,
           full_name: p.full_name || 'Member',
           role: (p.role === 'owner' || p.role === 'staff' ? p.role : 'doctor') as 'owner' | 'doctor' | 'staff',
         }))
@@ -379,10 +389,39 @@ export default function Appointments() {
     [bookDateAppts]
   );
 
-  const approvedOverrides = useMemo(
-    () => shiftRequests.filter((r) => r.status === 'approved'),
-    [shiftRequests]
-  );
+  const approvedOverrides = useMemo(() => {
+    const rawApproved = shiftRequests.filter((r) => r.status === 'approved');
+    const expanded: any[] = [];
+    for (const r of rawApproved) {
+      expanded.push(r);
+      const matched = teamMembers.find((m) => m.id === r.user_id || m.alt_id === r.user_id);
+      if (matched) {
+        if (matched.alt_id && matched.alt_id !== r.user_id) {
+          expanded.push({ ...r, user_id: matched.alt_id });
+        }
+        if (matched.id && matched.id !== r.user_id) {
+          expanded.push({ ...r, user_id: matched.id });
+        }
+      }
+    }
+    return expanded;
+  }, [shiftRequests, teamMembers]);
+
+  // Auto-open Shift / Leave Review modal when navigated from NotificationCenter (?tab=schedules&review=1)
+  useEffect(() => {
+    if (!isOwner || searchParams.get('review') !== '1' || shiftRequests.length === 0) return;
+    const pendingList = shiftRequests.filter((r) => r.status === 'pending');
+    if (pendingList.length === 0) return;
+    const notifMsg = (searchParams.get('fromNotif') || '').toLowerCase();
+    const matched =
+      (notifMsg && pendingList.find((r) => notifMsg.includes((r.requester_name || '').toLowerCase()))) ||
+      pendingList[0];
+    if (matched) {
+      setReviewTargetReq(matched);
+      setReviewRejectMode(false);
+      setReviewRemarks('');
+    }
+  }, [isOwner, searchParams, shiftRequests]);
 
   const bookDow = getDayOfWeekFromDateStr(bookDate);
   const bookDoctorsForDay = useMemo(() => {
@@ -1117,43 +1156,14 @@ export default function Appointments() {
                             <Button
                               type="button"
                               size="sm"
-                              variant="outline"
-                              onClick={async () => {
-                                await reviewShiftChangeRequest({
-                                  request: req,
-                                  decision: 'rejected',
-                                  reviewerId: user?.id,
-                                });
-                                toast.info('Shift request rejected');
-                                refetchShiftRequests();
+                              onClick={() => {
+                                setReviewTargetReq(req);
+                                setReviewRejectMode(false);
+                                setReviewRemarks('');
                               }}
-                              className="h-8 rounded-xl text-xs font-bold text-rose-600"
+                              className="h-8 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90"
                             >
-                              Reject
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={async () => {
-                                await reviewShiftChangeRequest({
-                                  request: req,
-                                  decision: 'approved',
-                                  reviewerId: user?.id,
-                                });
-                                const isLeaveReq =
-                                  req.request_type === 'leave' || /^\[LEAVE\b/i.test(req.reason || '');
-                                toast.success(
-                                  isLeaveReq
-                                    ? `Leave approved! ${req.requester_name} is now blocked from bookings on selected dates.`
-                                    : 'Shift approved & schedule updated!'
-                                );
-                                refetchShiftRequests();
-                                refetchSchedules();
-                                queryClient.invalidateQueries({ queryKey: ['clinicShiftRequests', clinic?.id] });
-                              }}
-                              className="h-8 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
-                            >
-                              Approve &amp; Apply
+                              Review &amp; Decide
                             </Button>
                           </div>
                         )}
@@ -1756,6 +1766,22 @@ export default function Appointments() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
+            {(isOwner || roles.includes('superadmin')) && teamMembers.length > 0 && (
+              <div className="space-y-1">
+                <Label className="text-xs font-bold">Request For</Label>
+                <select
+                  value={reqTargetUserId || (teamMembers.some((m) => m.id === user?.id) ? user?.id || '' : teamMembers[0]?.id || '')}
+                  onChange={(e) => setReqTargetUserId(e.target.value)}
+                  className="w-full h-9 rounded-xl border border-border bg-background px-3 text-xs font-bold"
+                >
+                  {teamMembers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.full_name} ({m.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="grid grid-cols-3 gap-1.5">
               {([
                 { id: 'shift_change' as const, label: 'Shift Change' },
@@ -1864,7 +1890,7 @@ export default function Appointments() {
               type="button"
               disabled={submittingReq || !clinic?.id || !user?.id}
               onClick={async () => {
-                if (!clinic?.id || !user?.id) return;
+                if (!clinic?.id || !user?.id || submittingReqRef.current) return;
                 const dateLabel =
                   reqDateMode === 'range'
                     ? reqRange?.from
@@ -1897,14 +1923,21 @@ export default function Appointments() {
                 }
                 const uniqueTargetDates = Array.from(new Set(expandedTargetDates)).sort();
 
+                const canPickMember = (isOwner || roles.includes('superadmin')) && teamMembers.length > 0;
+                const chosenId = canPickMember
+                  ? (reqTargetUserId || (teamMembers.some((m) => m.id === user.id) ? user.id : teamMembers[0]?.id || user.id))
+                  : user.id;
+                const chosenMember = teamMembers.find((m) => m.id === chosenId || m.alt_id === chosenId);
+
+                submittingReqRef.current = true;
                 setSubmittingReq(true);
                 try {
                   await submitShiftChangeRequest({
                     clinicId: clinic.id,
                     clinicOwnerId: clinic.owner_id,
-                    userId: user.id,
-                    requesterName: profile?.full_name || user.email || 'Team Member',
-                    requesterRole: roles.includes('doctor') ? 'doctor' : roles.includes('owner') ? 'owner' : 'staff',
+                    userId: chosenMember?.id || chosenId,
+                    requesterName: chosenMember?.full_name || profile?.full_name || user.email || 'Team Member',
+                    requesterRole: chosenMember?.role || (roles.includes('doctor') ? 'doctor' : roles.includes('owner') ? 'owner' : 'staff'),
                     dayOfWeek: reqDay,
                     startTime: reqType === 'leave' ? '00:00' : reqStart,
                     endTime: reqType === 'leave' ? '00:00' : reqEnd,
@@ -1920,6 +1953,7 @@ export default function Appointments() {
                 } catch (err: any) {
                   toast.error(err?.message || 'Failed to submit request');
                 } finally {
+                  submittingReqRef.current = false;
                   setSubmittingReq(false);
                 }
               }}
@@ -1929,6 +1963,221 @@ export default function Appointments() {
               Send Approval Request
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Owner Approval Review Dialog (Opens on Notification Click or Review Button; Never Auto-Approves) */}
+      <Dialog
+        open={Boolean(reviewTargetReq)}
+        onOpenChange={(open) => {
+          if (!open && !reviewingReq) {
+            setReviewTargetReq(null);
+            setReviewRejectMode(false);
+            setReviewRemarks('');
+          }
+        }}
+      >
+        <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl shadow-2xl p-6">
+          {reviewTargetReq && (() => {
+            const isLeaveReq =
+              reviewTargetReq.request_type === 'leave' || /^\[LEAVE\b/i.test(reviewTargetReq.reason || '');
+            const isPermReq =
+              reviewTargetReq.request_type === 'permission' || /^\[PERMISSION\b/i.test(reviewTargetReq.reason || '');
+            const kindLabel = isLeaveReq ? 'Full-Day Leave' : isPermReq ? 'Short Permission' : 'Shift Change';
+            const datesList: string[] = Array.isArray(reviewTargetReq.target_dates) ? reviewTargetReq.target_dates : [];
+
+            return (
+              <>
+                <DialogHeader className="space-y-2 text-left">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+                      <ShieldCheck className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                    </div>
+                    <div>
+                      <DialogTitle className="text-base font-black text-foreground">
+                        Review {kindLabel} Request
+                      </DialogTitle>
+                      <p className="text-xs font-bold text-primary">
+                        {reviewTargetReq.requester_name} ({reviewTargetReq.requester_role})
+                      </p>
+                    </div>
+                  </div>
+                  <DialogDescription className="text-xs text-muted-foreground leading-relaxed pt-1">
+                    {isLeaveReq
+                      ? 'Approving will block appointment assignments for this member on the dates below.'
+                      : isPermReq
+                        ? 'Approving will block slots only during the permission time frame below.'
+                        : 'Approving updates the shift schedule and notifies this member.'}
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="rounded-2xl border border-border/70 bg-muted/30 p-3.5 space-y-1.5 text-xs">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground font-semibold">Request Type</span>
+                    <span className="font-black text-foreground">{kindLabel}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground font-semibold">Date(s)</span>
+                    <span className="font-bold text-foreground text-right">
+                      {datesList.length > 0
+                        ? datesList.length === 1
+                          ? datesList[0]
+                          : `${datesList[0]} – ${datesList[datesList.length - 1]} (${datesList.length} days)`
+                        : DAY_NAMES[reviewTargetReq.day_of_week]}
+                    </span>
+                  </div>
+                  {!isLeaveReq && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-muted-foreground font-semibold">Hours</span>
+                      <span className="font-bold text-foreground">
+                        {reviewTargetReq.requested_is_24_hours
+                          ? '24/7'
+                          : `${formatSlotDisplay(reviewTargetReq.requested_start_time)} – ${formatSlotDisplay(reviewTargetReq.requested_end_time)}`}
+                      </span>
+                    </div>
+                  )}
+                  {reviewTargetReq.reason && (
+                    <div className="pt-1 border-t border-border/50">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                        Details / Note
+                      </span>
+                      <p className="font-medium text-foreground mt-0.5">{reviewTargetReq.reason}</p>
+                    </div>
+                  )}
+                </div>
+
+                {reviewRejectMode && (
+                  <div className="space-y-2 pt-1">
+                    <Label htmlFor="shift-reject-remarks" className="text-xs font-bold text-foreground">
+                      Rejection Remarks for {reviewTargetReq.requester_name}
+                    </Label>
+                    <Input
+                      id="shift-reject-remarks"
+                      value={reviewRemarks}
+                      onChange={(e) => setReviewRemarks(e.target.value)}
+                      disabled={reviewingReq}
+                      maxLength={180}
+                      placeholder="e.g. Heavy OPD scheduled, please pick another date..."
+                      className="h-10 rounded-2xl text-xs bg-white/80 dark:bg-slate-800/75"
+                      autoFocus
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {['Heavy OPD day', 'Insufficient doctor coverage', 'Please reschedule'].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setReviewRemarks(preset)}
+                          className={cn(
+                            'px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors',
+                            reviewRemarks === preset
+                              ? 'bg-rose-600 text-white border-rose-600'
+                              : 'bg-muted/60 text-muted-foreground border-border hover:bg-rose-50 dark:hover:bg-rose-950/30'
+                          )}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <DialogFooter className="flex flex-row gap-2 sm:justify-end pt-2">
+                  {!reviewRejectMode ? (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={reviewingReq}
+                        onClick={() => setReviewRejectMode(true)}
+                        className="rounded-full font-bold text-xs text-rose-600 border-rose-300/70 flex-1 sm:flex-none"
+                      >
+                        Reject
+                      </Button>
+                      <Button
+                        type="button"
+                        disabled={reviewingReq}
+                        onClick={async () => {
+                          setReviewingReq(true);
+                          try {
+                            await reviewShiftChangeRequest({
+                              request: reviewTargetReq,
+                              decision: 'approved',
+                              reviewerId: user?.id,
+                            });
+                            toast.success(
+                              isLeaveReq
+                                ? `Leave approved! ${reviewTargetReq.requester_name} notified & blocked from bookings.`
+                                : `${kindLabel} approved & ${reviewTargetReq.requester_name} notified!`
+                            );
+                            setReviewTargetReq(null);
+                            refetchShiftRequests();
+                            refetchSchedules();
+                            queryClient.invalidateQueries({ queryKey: ['clinicShiftRequests', clinic?.id] });
+                          } catch (err: any) {
+                            toast.error(err?.message || 'Failed to approve request');
+                          } finally {
+                            setReviewingReq(false);
+                          }
+                        }}
+                        className="rounded-full font-black text-xs bg-emerald-600 hover:bg-emerald-700 text-white flex-1 sm:flex-none"
+                      >
+                        {reviewingReq && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />}
+                        Approve
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={reviewingReq}
+                        onClick={() => {
+                          setReviewRejectMode(false);
+                          setReviewRemarks('');
+                        }}
+                        className="rounded-full font-bold text-xs flex-1 sm:flex-none"
+                      >
+                        Back
+                      </Button>
+                      <Button
+                        type="button"
+                        disabled={reviewingReq || !reviewRemarks.trim()}
+                        onClick={async () => {
+                          if (!reviewRemarks.trim()) {
+                            toast.error('Please enter rejection remarks');
+                            return;
+                          }
+                          setReviewingReq(true);
+                          try {
+                            await reviewShiftChangeRequest({
+                              request: reviewTargetReq,
+                              decision: 'rejected',
+                              reviewerId: user?.id,
+                              remarks: reviewRemarks,
+                            });
+                            toast.info(`Request declined & ${reviewTargetReq.requester_name} notified`);
+                            setReviewTargetReq(null);
+                            setReviewRejectMode(false);
+                            setReviewRemarks('');
+                            refetchShiftRequests();
+                            queryClient.invalidateQueries({ queryKey: ['clinicShiftRequests', clinic?.id] });
+                          } catch (err: any) {
+                            toast.error(err?.message || 'Failed to reject request');
+                          } finally {
+                            setReviewingReq(false);
+                          }
+                        }}
+                        className="rounded-full font-black text-xs bg-rose-600 hover:bg-rose-700 text-white flex-1 sm:flex-none"
+                      >
+                        {reviewingReq && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />}
+                        Confirm Reject
+                      </Button>
+                    </>
+                  )}
+                </DialogFooter>
+              </>
+            );
+          })()}
         </DialogContent>
       </Dialog>
 

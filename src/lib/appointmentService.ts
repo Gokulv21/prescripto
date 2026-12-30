@@ -526,6 +526,8 @@ export async function fetchShiftChangeRequests(clinicId?: string): Promise<Shift
   return data || [];
 }
 
+const recentShiftNotifLocks = new Map<string, number>();
+
 export async function submitShiftChangeRequest(params: {
   clinicId: string;
   clinicOwnerId?: string | null;
@@ -539,7 +541,15 @@ export async function submitShiftChangeRequest(params: {
   requestType?: 'shift_change' | 'leave' | 'permission';
   targetDates?: string[];
   reason?: string;
-}): Promise<void> {
+}): Promise<ShiftChangeRequest | null> {
+  const reqType = params.requestType || 'shift_change';
+  const lockKey = `${params.clinicId}:${params.userId}:${reqType}:${(params.targetDates || []).join(',')}`;
+  const lastSent = recentShiftNotifLocks.get(lockKey) || 0;
+  if (Date.now() - lastSent < 8000) {
+    throw new Error('Request already submitted. Please wait a moment.');
+  }
+  recentShiftNotifLocks.set(lockKey, Date.now());
+
   const insertPayload: Record<string, any> = {
     clinic_id: params.clinicId,
     user_id: params.userId,
@@ -549,64 +559,117 @@ export async function submitShiftChangeRequest(params: {
     requested_start_time: params.is24Hours ? '00:00' : params.startTime,
     requested_end_time: params.is24Hours ? '23:59' : params.endTime,
     requested_is_24_hours: params.is24Hours,
-    request_type: params.requestType || 'shift_change',
+    request_type: reqType,
     target_dates: params.targetDates && params.targetDates.length > 0 ? params.targetDates : null,
     reason: params.reason?.trim() || null,
     status: 'pending',
   };
-  let { error } = await (supabase as any).from('clinic_shift_change_requests').insert(insertPayload);
+  let { data: createdRow, error } = await (supabase as any)
+    .from('clinic_shift_change_requests')
+    .insert(insertPayload)
+    .select('*')
+    .single();
   if (error && String(error.message || '').toLowerCase().includes('request_type')) {
     delete insertPayload.request_type;
     delete insertPayload.target_dates;
-    const retry = await (supabase as any).from('clinic_shift_change_requests').insert(insertPayload);
+    const retry = await (supabase as any)
+      .from('clinic_shift_change_requests')
+      .insert(insertPayload)
+      .select('*')
+      .single();
+    createdRow = retry.data;
     error = retry.error;
   }
-  if (error) throw error;
+  if (error) {
+    recentShiftNotifLocks.delete(lockKey);
+    throw error;
+  }
 
-  if (params.clinicOwnerId) {
+  if (params.clinicOwnerId && params.clinicOwnerId !== params.userId) {
     try {
+      const datesSummary =
+        params.targetDates && params.targetDates.length > 0
+          ? params.targetDates.length === 1
+            ? params.targetDates[0]
+            : `${params.targetDates[0]} → ${params.targetDates[params.targetDates.length - 1]} (${params.targetDates.length}d)`
+          : DAY_NAMES[params.dayOfWeek];
       const timing = params.is24Hours
         ? '24/7'
         : `${formatSlotDisplay(params.startTime)} - ${formatSlotDisplay(params.endTime)}`;
-      const msgBody = `${params.requesterName} (${params.requesterRole}) requested ${DAY_NAMES[params.dayOfWeek]} shift change to ${timing}.`;
-      await (supabase as any).from('notifications').insert({
-        user_id: params.clinicOwnerId,
-        clinic_id: params.clinicId,
-        title: `Shift Change Approval Needed`,
-        message: msgBody,
-        type: 'shift_approval',
-        is_read: false,
-      });
-      void sendWebPushToUsers({
-        userIds: [params.clinicOwnerId],
-        title: 'Shift Change Approval Needed',
-        body: msgBody,
-        tag: `prescripto-shift-${params.clinicId}`,
-      });
+      const msgBody =
+        reqType === 'leave'
+          ? `${params.requesterName} (${params.requesterRole}) requested Leave for ${datesSummary}.`
+          : reqType === 'permission'
+            ? `${params.requesterName} (${params.requesterRole}) requested Permission on ${datesSummary} (${timing}).`
+            : `${params.requesterName} (${params.requesterRole}) requested ${DAY_NAMES[params.dayOfWeek]} shift change (${timing}).`;
+
+      // Guard against duplicate notification insert for the same owner + exact request within 60s
+      const oneMinAgo = new Date(Date.now() - 60000).toISOString();
+      const { data: existingNotif } = await (supabase as any)
+        .from('notifications')
+        .select('id')
+        .eq('user_id', params.clinicOwnerId)
+        .eq('clinic_id', params.clinicId)
+        .eq('type', 'shift_approval')
+        .eq('message', msgBody)
+        .gte('created_at', oneMinAgo)
+        .limit(1);
+
+      if (!existingNotif || existingNotif.length === 0) {
+        await (supabase as any).from('notifications').insert({
+          user_id: params.clinicOwnerId,
+          clinic_id: params.clinicId,
+          title: 'Approval Needed',
+          message: msgBody,
+          type: 'shift_approval',
+          is_read: false,
+        });
+        void sendWebPushToUsers({
+          userIds: [params.clinicOwnerId],
+          title: 'Approval Needed',
+          body: msgBody,
+          tag: `prescripto-shift-${createdRow?.id || params.clinicId}`,
+        });
+      }
     } catch {}
   }
+
+  return createdRow || null;
 }
 
 export async function reviewShiftChangeRequest(params: {
   request: ShiftChangeRequest;
   decision: 'approved' | 'rejected';
   reviewerId?: string;
+  remarks?: string;
 }): Promise<void> {
-  const { request, decision, reviewerId } = params;
+  const { request, decision, reviewerId, remarks } = params;
+  const cleanRemarks = remarks?.trim() || '';
+  const updatedReason =
+    decision === 'rejected' && cleanRemarks
+      ? `${(request.reason || '').replace(/\s*\[Owner Remarks:[^\]]*\]/gi, '').trim()} [Owner Remarks: ${cleanRemarks}]`.trim()
+      : request.reason;
+
+  const updatePayload: Record<string, any> = {
+    status: decision,
+    reviewed_by: reviewerId || null,
+    reviewed_at: new Date().toISOString(),
+  };
+  if (decision === 'rejected' && cleanRemarks) {
+    updatePayload.reason = updatedReason;
+  }
+
   const { error } = await (supabase as any)
     .from('clinic_shift_change_requests')
-    .update({
-      status: decision,
-      reviewed_by: reviewerId || null,
-      reviewed_at: new Date().toISOString(),
-    })
+    .update(updatePayload)
     .eq('id', request.id);
   if (error) throw error;
 
-  const isLeaveOrPermission =
-    request.request_type === 'leave' ||
-    request.request_type === 'permission' ||
-    /^\[(LEAVE|PERMISSION)\b/i.test(request.reason || '');
+  const isLeave =
+    request.request_type === 'leave' || /^\[LEAVE\b/i.test(request.reason || '');
+  const isPermission =
+    request.request_type === 'permission' || /^\[PERMISSION\b/i.test(request.reason || '');
+  const isLeaveOrPermission = isLeave || isPermission;
 
   if (decision === 'approved' && !isLeaveOrPermission) {
     await upsertStaffSchedule(
@@ -626,6 +689,39 @@ export async function reviewShiftChangeRequest(params: {
       },
       reviewerId
     );
+  }
+
+  // Notify ONLY the requesting doctor/staff member of the Owner's decision
+  if (request.user_id && request.user_id !== reviewerId) {
+    try {
+      const kindLabel = isLeave ? 'Leave' : isPermission ? 'Permission' : 'Shift Change';
+      const datesSummary =
+        Array.isArray(request.target_dates) && request.target_dates.length > 0
+          ? request.target_dates.length === 1
+            ? request.target_dates[0]
+            : `${request.target_dates[0]} – ${request.target_dates[request.target_dates.length - 1]}`
+          : DAY_NAMES[request.day_of_week];
+      const title = `${kindLabel} ${decision === 'approved' ? 'Approved' : 'Rejected'}`;
+      const body =
+        decision === 'approved'
+          ? `Your ${kindLabel.toLowerCase()} request (${datesSummary}) has been approved by Clinic Owner.`
+          : `Your ${kindLabel.toLowerCase()} request (${datesSummary}) was declined.${cleanRemarks ? ` Remarks: ${cleanRemarks}` : ''}`;
+
+      await (supabase as any).from('notifications').insert({
+        user_id: request.user_id,
+        clinic_id: request.clinic_id,
+        title,
+        message: body,
+        type: 'shift_approval_result',
+        is_read: false,
+      });
+      void sendWebPushToUsers({
+        userIds: [request.user_id],
+        title,
+        body,
+        tag: `prescripto-shift-decision-${request.id}`,
+      });
+    } catch {}
   }
 }
 

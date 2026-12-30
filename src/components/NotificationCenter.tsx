@@ -332,17 +332,25 @@ export default function NotificationCenter() {
         const targetRoute = nType === 'billing_approval'
           ? (slug ? `${slug}/billing?tab=approvals` : 'billing?tab=approvals')
           : nType === 'shift_approval'
-            ? (slug ? `${slug}/appointments?tab=schedules` : 'appointments?tab=schedules')
-            : (nType === 'appointment_booked' || nType === 'appointment_cancelled')
-              ? `${slug ? `${slug}/appointments` : 'appointments'}${extractedApptDate ? `?date=${extractedApptDate}` : ''}`
-              : (slug ? `${slug}/dashboard` : 'dashboard');
-        triggerNativePwaNotification({
-          title: nTitle,
-          body: nMsg,
-          tag: `notif-${payload.new?.id || Date.now()}`,
-          userId: user?.id,
-          url: `${base}${targetRoute}`,
-        });
+            ? (slug ? `${slug}/appointments?tab=schedules&review=1` : 'appointments?tab=schedules&review=1')
+            : nType === 'shift_approval_result'
+              ? (slug ? `${slug}/appointments?tab=schedules` : 'appointments?tab=schedules')
+              : (nType === 'appointment_booked' || nType === 'appointment_cancelled')
+                ? `${slug ? `${slug}/appointments` : 'appointments'}${extractedApptDate ? `?date=${extractedApptDate}` : ''}`
+                : (slug ? `${slug}/dashboard` : 'dashboard');
+        // Web Push already fires for shift_approval / shift_approval_result on SW when subscribed; skip duplicate foreground popup when tab is focused
+        if (
+          document.visibilityState !== 'visible' ||
+          (nType !== 'shift_approval' && nType !== 'shift_approval_result')
+        ) {
+          triggerNativePwaNotification({
+            title: nTitle,
+            body: nMsg,
+            tag: `notif-${payload.new?.id || Date.now()}`,
+            userId: user?.id,
+            url: `${base}${targetRoute}`,
+          });
+        }
       }
       if (notifsTimer) clearTimeout(notifsTimer);
       notifsTimer = setTimeout(() => fetchSystemNotifications(), 600);
@@ -464,7 +472,13 @@ export default function NotificationCenter() {
       const requester = rawMsg.split(' requested ')[0]?.replace(/\s*\([^)]+\)/, '').trim();
       return {
         title: 'Approval Needed',
-        summary: requester ? `${requester} · Shift / Leave request` : rawMsg,
+        summary: requester ? `${requester} · Tap to review` : rawMsg,
+      };
+    }
+    if (notif.type === 'shift_approval_result') {
+      return {
+        title: rawTitle || 'Request Update',
+        summary: rawMsg.replace(/^Your\s+/i, '').replace(/\s+has been approved by Clinic Owner\.?$/i, ' approved').replace(/\s+was declined\.?\s*/i, ' rejected · '),
       };
     }
     if (rawTitle === 'CALLING PATIENT') {
@@ -659,6 +673,14 @@ export default function NotificationCenter() {
                       setMenuOpen(false);
                       navigate(`${slug ? `/${slug}` : ''}/appointments${dateSuffix}`);
                     } else if (notif.type === 'shift_approval') {
+                      setMenuOpen(false);
+                      const msgQuery = notif.message ? `&fromNotif=${encodeURIComponent(notif.message)}` : '';
+                      navigate(
+                        slug
+                          ? `/${slug}/appointments?tab=schedules&review=1${msgQuery}`
+                          : `/appointments?tab=schedules&review=1${msgQuery}`
+                      );
+                    } else if (notif.type === 'shift_approval_result') {
                       setMenuOpen(false);
                       navigate(slug ? `/${slug}/appointments?tab=schedules` : '/appointments?tab=schedules');
                     }
