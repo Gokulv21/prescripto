@@ -39,14 +39,16 @@ import { printPrescription } from '@/lib/printPrescription';
 import PrescriptionTemplate from '@/components/PrescriptionTemplate';
 import type { Medicine } from '@/types/consultation';
 import {
+  applyTargetedDeleteCommand,
   createSpeechRecognitionInstance,
   detectPreviewFieldTarget,
   extractMedicineTypeSpeech,
-  fetchLearnedMedicines,
+  fetchGlobalVoiceVocabulary,
   isAppleMobileDevice,
   isMediaRecorderSupported,
   isSpeechRecognitionSupported,
   learnMedicineNames,
+  learnVoiceVocabulary,
   pickSupportedAudioMimeType,
   requestMicrophonePermission,
   transcribeVoiceRxAudioWithAI,
@@ -339,6 +341,8 @@ export default function ConsultationVoiceModal({
   const freeSpeakTranscriptRef = useRef('');
   const latestAltsRef = useRef<string[]>([]);
   const knownMedicinesRef = useRef<string[]>([]);
+  const knownDiagnosesRef = useRef<string[]>([]);
+  const knownOrdersRef = useRef<string[]>([]);
   const voiceLangRef = useRef(voiceLang);
   voiceLangRef.current = voiceLang;
   const aiFlushTimerRef = useRef<number | null>(null);
@@ -373,6 +377,7 @@ export default function ConsultationVoiceModal({
     if (!raw) return;
     const tag = raw.toUpperCase();
     setDiagnoses((prev) => Array.from(new Set([...prev, tag])));
+    void learnVoiceVocabulary({ diagnoses: [tag] });
     setNewDxInput('');
   }, [newDxInput]);
 
@@ -450,8 +455,11 @@ export default function ConsultationVoiceModal({
     setRecordSeconds(0);
     setIsMicOn(!isAppleDevice && voiceEngine === 'live');
     initializedVisitRef.current = visit?.id || '__active__';
-    void fetchLearnedMedicines(visit?.clinic_id).then((names) => {
-      if (mountedRef.current) knownMedicinesRef.current = names;
+    void fetchGlobalVoiceVocabulary(visit?.clinic_id).then((vocab) => {
+      if (!mountedRef.current) return;
+      knownMedicinesRef.current = vocab.medicines;
+      knownDiagnosesRef.current = vocab.diagnoses;
+      knownOrdersRef.current = vocab.orders;
     });
 
     return () => {
@@ -545,9 +553,15 @@ export default function ConsultationVoiceModal({
     const pendingTag = newDxInput.trim().toUpperCase();
     const finalDx = pendingTag ? Array.from(new Set([...diagnoses, pendingTag])) : diagnoses;
     const cleanedMeds = medicines.filter((m) => m.name.trim().length > 0);
-    if (cleanedMeds.length > 0) {
-      void learnMedicineNames(cleanedMeds.map((m) => m.name));
-    }
+    const medOrders = cleanedMeds
+      .flatMap((m) => [m.notes, m.frequency && m.duration ? `${m.frequency} for ${m.duration}` : ''])
+      .filter((s): s is string => Boolean(s && s.trim().length > 2));
+    if (advice.trim()) medOrders.push(advice.trim());
+    void learnVoiceVocabulary({
+      medicines: cleanedMeds.map((m) => m.name),
+      diagnoses: finalDx,
+      orders: medOrders,
+    });
     return {
       diagnoses: finalDx,
       clinicalNotes: clinicalNotes.trim(),
@@ -740,6 +754,8 @@ export default function ConsultationVoiceModal({
           languageHint: voiceLangRef.current,
           alternatives: latestAltsRef.current,
           knownMedicines: knownMedicinesRef.current,
+          knownDiagnoses: knownDiagnosesRef.current,
+          knownOrders: knownOrdersRef.current,
         };
 
         let result = await parseVoiceRxWithAI(invokeOpts);
@@ -894,6 +910,19 @@ export default function ConsultationVoiceModal({
           }
         }
 
+        // Persist newly learned medicines, diagnoses & clinical orders across all clinics
+        const learnedOrdersFromAi = [
+          ...(Array.isArray(aiParsed.medicines)
+            ? aiParsed.medicines.map((m) => m.notes).filter((s): s is string => Boolean(s && s.trim()))
+            : []),
+          typeof aiParsed.advice === 'string' && aiParsed.advice.trim().length > 3 ? aiParsed.advice.trim() : '',
+        ].filter(Boolean);
+        void learnVoiceVocabulary({
+          medicines: Array.isArray(aiParsed.medicines) ? aiParsed.medicines.map((m) => m.name).filter(Boolean) : [],
+          diagnoses: Array.isArray(aiParsed.diagnoses) ? aiParsed.diagnoses : [],
+          orders: learnedOrdersFromAi,
+        });
+
         detectAndHighlightRxChanges(
           snapshotState,
           {
@@ -1024,6 +1053,25 @@ export default function ConsultationVoiceModal({
           goNextStep();
         }
         return;
+      }
+
+      // Preview & Free Speak: handle uniform targeted "remove" / "delete" / "clear" commands immediately across all clinics
+      if ((isFreeMode || activeStep === 'preview') && content) {
+        const delResult = applyTargetedDeleteCommand(content, latestRxRef.current);
+        if (delResult.handled && delResult.nextState) {
+          freeSpeakTranscriptRef.current = '';
+          setDiagnoses(delResult.nextState.diagnoses);
+          setClinicalNotes(delResult.nextState.clinicalNotes);
+          setMedicines(delResult.nextState.medicines);
+          setAdvice(delResult.nextState.advice);
+          if (typeof delResult.changedMedIdx === 'number') {
+            setActiveMedIdx(delResult.changedMedIdx);
+          }
+          if (delResult.changedSection) {
+            triggerSectionEditHighlight(delResult.changedSection, delResult.changedMedIdx);
+          }
+          return;
+        }
       }
 
       // Preview voice commands: bare field names navigate; rich instructions ("only URI", "pulse 86 BP 120/80") edit live with AI!
@@ -1452,6 +1500,8 @@ export default function ConsultationVoiceModal({
           currentState: snapshotState,
           languageHint: voiceLangRef.current,
           knownMedicines: knownMedicinesRef.current,
+          knownDiagnoses: knownDiagnosesRef.current,
+          knownOrders: knownOrdersRef.current,
         });
 
         if (!mountedRef.current) return;
@@ -1493,6 +1543,17 @@ export default function ConsultationVoiceModal({
         if (typeof aiParsed.advice === 'string') {
           setAdvice(aiParsed.advice.trim());
         }
+        const cloudLearnedOrders = [
+          ...(Array.isArray(aiParsed.medicines)
+            ? aiParsed.medicines.map((m) => m.notes).filter((s): s is string => Boolean(s && s.trim()))
+            : []),
+          typeof aiParsed.advice === 'string' && aiParsed.advice.trim().length > 3 ? aiParsed.advice.trim() : '',
+        ].filter(Boolean);
+        void learnVoiceVocabulary({
+          medicines: Array.isArray(aiParsed.medicines) ? aiParsed.medicines.map((m) => m.name).filter(Boolean) : [],
+          diagnoses: Array.isArray(aiParsed.diagnoses) ? aiParsed.diagnoses : [],
+          orders: cloudLearnedOrders,
+        });
         detectAndHighlightRxChanges(snapshotState, {
           diagnoses: Array.isArray(aiParsed.diagnoses) ? aiParsed.diagnoses : undefined,
           clinicalNotes: typeof aiParsed.clinicalNotes === 'string' ? aiParsed.clinicalNotes.trim() : undefined,

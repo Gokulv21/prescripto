@@ -75,7 +75,7 @@ serve(async (req) => {
 
     // 2. Validate request input & payload size
     const body = await req.json().catch(() => ({}))
-    const { message, mode, currentStep, activeMedIndex, currentState, languageHint, alternatives, knownMedicines, clinicId, userRole, clinicContext, history, imageBase64, imageMimeType, extraImages, audioBase64, audioMimeType } = body
+    const { message, mode, currentStep, activeMedIndex, currentState, languageHint, alternatives, knownMedicines, knownDiagnoses, knownOrders, clinicId, userRole, clinicContext, history, imageBase64, imageMimeType, extraImages, audioBase64, audioMimeType } = body
 
     const validExtraImages = Array.isArray(extraImages)
       ? extraImages.filter((img: any) => typeof img?.base64 === 'string' && img.base64.length > 0).slice(0, 4)
@@ -328,6 +328,12 @@ ${typeof clinicContext === 'string' && clinicContext ? `\n${clinicContext.slice(
         const safeKnownMeds = Array.isArray(knownMedicines)
           ? knownMedicines.map((m: any) => String(m || '').trim()).filter(Boolean).slice(0, 80)
           : []
+        const safeKnownDx = Array.isArray(knownDiagnoses)
+          ? knownDiagnoses.map((d: any) => String(d || '').trim()).filter(Boolean).slice(0, 50)
+          : []
+        const safeKnownOrders = Array.isArray(knownOrders)
+          ? knownOrders.map((o: any) => String(o || '').trim()).filter(Boolean).slice(0, 50)
+          : []
         const safeAlts = Array.isArray(alternatives)
           ? alternatives.map((a: any) => String(a || '').trim()).filter(Boolean).slice(0, 4)
           : []
@@ -342,6 +348,8 @@ CRITICAL LANGUAGE, GRAMMAR & ASR CORRECTION RULES:
    - Common clinical ASR mishearings: "agnostic with AFI" / "diagnosed AFI" -> Diagnosis ["AFI"], clinicalNotes "Patient diagnosed with acute febrile illness (AFI)." (preserve existing clinical facts unless replaced/cleared); "tree days" -> "3 days"; "paracitamol"/"perastomal"/"para set amol" -> Paracetamol; "amoxcillin" -> Amoxicillin; "citrizine" -> Cetirizine; "no cold" -> Nocold; "pantop d" -> Pantop-D.
    - Broken English rewriting: e.g. "patient having fever two days head pain no vomit" -> diagnoses ["FEVER"], clinicalNotes "Fever for 2 days with headache. No vomiting."
    - Known Formulary Medicines across Prescripto doctors (prefer exact spelling if phonetically close): ${safeKnownMeds.length > 0 ? safeKnownMeds.join(', ') : 'Paracetamol, Dolo, Amoxicillin, Azithromycin, Cetirizine, Pantop, Montair, Augmentin'}
+   - Learned Diagnoses across PreScripto clinics: ${safeKnownDx.length > 0 ? safeKnownDx.join(', ') : 'FEVER, URI, AFI, GASTRITIS, AGE, MYALGIA, MIGRAINE'}
+   - Learned Clinical Orders / Remarks across PreScripto clinics: ${safeKnownOrders.length > 0 ? safeKnownOrders.join(' | ') : 'After food | Before food | Take adequate rest. | Drink plenty of fluids.'}
    - US vs Indian English: "Acetaminophen"/"Tylenol" -> Paracetamol (or Acetaminophen if intended in US English), "Albuterol" -> Salbutamol.
    - Tamil script & Romanized Tanglish (BOTH forms!):
      * Medicines/Forms: "பாராசமால்"/"பாராசிட்டமால்" -> Paracetamol; "டோலோ" -> Dolo; "எம்ஜி" -> mg; "எம்எல்" -> ml; "மாத்திரை"/"டேப்லெட்"/"maathirai" -> Tab.; "சிரப்"/"marundhu" -> Syp.; "ஊசி"/"oosi" -> Inj.
@@ -358,10 +366,13 @@ CRITICAL LANGUAGE, GRAMMAR & ASR CORRECTION RULES:
 3. STRIP conversational fillers & meta-instructions ("ஹே", "அது வந்து", "தென்", "அண்ட் தென்", "சோ", "அதனால்", "ஒரு", "வந்து", "podu", "sollu", "irukku", "write in", "put in", "eludhu", "あの", "えっと", "お願いします", "uh", "um", "this is the").
 
 CROSS-FIELD ROUTING & EDITING RULES (STRICT):
+- DELETION SYNONYM PARITY (ALL CLINICS): Treat "remove", "delete", "clear", "erase", "drop", and "take out" (plus Tamil/Tanglish "eduthudu"/"neekidu"/"delete pannu"/"remove pannu" and Japanese "削除"/"消して"/"取り除いて") as 100% IDENTICAL across all fields and elements:
+  * Field-level ("delete clinical notes" / "remove clinical notes" / "clear clinical notes" -> clinicalNotes: ""; "delete advice" / "remove advice" -> advice: ""; "delete diagnosis" / "remove diagnosis" -> diagnoses: []).
+  * Element-level ("delete URI" / "remove URI from diagnosis" -> remove ONLY that tag from diagnoses while keeping others; "delete medicine 2" / "remove Paracetamol" -> remove ONLY that item from medicines).
 - If the doctor explicitly specifies a target field (e.g. "write X in advice", "put Y in clinical notes", "add Z to diagnosis", "in medicine 2 change duration to 5 days", "move this to advice", "clear clinical notes", "remove URI from diagnosis", "replace clinical notes with ..."):
   * ALWAYS place the cleaned clinical English text in the EXACT requested field.
   * NEVER copy meta-instructions like "write in advice" or "change notes" into the field value.
-  * When moving/replacing/clearing a field, ACTUALLY update or set the old field to "" (or remove the item from diagnoses).
+  * When moving/replacing/clearing/deleting a field, ACTUALLY update or set the old field to "" (or remove the item from diagnoses).
 - When the doctor states a diagnosis inside a sentence (e.g. "patient diagnosed with AFI"), ALWAYS add the short uppercase tag ("AFI") to diagnoses AND polish the clinical note cleanly without repeating the raw ASR error.
 
 SCHEMA RULES:

@@ -6,6 +6,14 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SwipeableTabContent } from '@/components/ui/swipeable-tabs';
 import { Input } from '@/components/ui/input';
@@ -47,6 +55,26 @@ export default function PrintQueue() {
   const [billExistingInvoice, setBillExistingInvoice] = useState<ClinicInvoice | null>(null);
   const [billEditMode, setBillEditMode] = useState(false);
   const [postPrintPromptRx, setPostPrintPromptRx] = useState<any>(null);
+  const pendingReturnPromptRxRef = useRef<any>(null);
+
+  // When returning from OS/browser print preview on mobile, tablet, or desktop, surface the post-print Bill prompt
+  useEffect(() => {
+    const flushPendingPrompt = () => {
+      if (pendingReturnPromptRxRef.current && !document.hidden) {
+        const queued = pendingReturnPromptRxRef.current;
+        pendingReturnPromptRxRef.current = null;
+        setPostPrintPromptRx(queued);
+      }
+    };
+    window.addEventListener('focus', flushPendingPrompt);
+    window.addEventListener('afterprint', flushPendingPrompt);
+    document.addEventListener('visibilitychange', flushPendingPrompt);
+    return () => {
+      window.removeEventListener('focus', flushPendingPrompt);
+      window.removeEventListener('afterprint', flushPendingPrompt);
+      document.removeEventListener('visibilitychange', flushPendingPrompt);
+    };
+  }, []);
 
   useEffect(() => {
     const goOnline = () => setIsOnline(true);
@@ -153,7 +181,7 @@ export default function PrintQueue() {
 
       const { data, error } = await supabase
         .from('prescriptions')
-        .select('id, visit_id, patient_id, doctor_id, clinic_id, diagnosis, clinical_notes, medicines, is_printed, is_writing_mode, created_at, updated_at, patients(id, title, name, age, dob, sex, phone, address, registration_id), visits(id, token_number, assigned_doctor_id, weight, blood_pressure, pulse_rate, spo2, temperature, cbg, created_at)')
+        .select('id, visit_id, patient_id, doctor_id, clinic_id, diagnosis, clinical_notes, medicines, is_printed, is_writing_mode, created_at, updated_at, patients(id, title, name, age, dob, sex, phone, address, registration_id), visits(id, clinic_id, token_number, assigned_doctor_id, weight, blood_pressure, pulse_rate, spo2, temperature, cbg, created_at)')
         .eq('clinic_id', clinic?.id)
         .gte('created_at', today.toISOString())
         .order('created_at', { ascending: true });
@@ -278,6 +306,29 @@ export default function PrintQueue() {
     setPostPrintPromptRx(null);
   };
 
+  const confirmPostPrintBillPrompt = () => {
+    if (!postPrintPromptRx) return;
+    const visitId = postPrintPromptRx.visit_id || postPrintPromptRx.visits?.id;
+    const existingInv = visitId ? invoiceByVisitId.get(visitId) || null : null;
+    handleOpenBillForRx(postPrintPromptRx, existingInv, false);
+  };
+
+  // PC Keyboard shortcuts for Post-Print Bill Prompt: Enter = Open Prefilled Bill, Esc = Cancel
+  useEffect(() => {
+    if (!postPrintPromptRx) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        confirmPostPrintBillPrompt();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        setPostPrintPromptRx(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [postPrintPromptRx, invoiceByVisitId]);
+
   useEffect(() => {
     if (!clinic?.id) return;
 
@@ -328,11 +379,12 @@ export default function PrintQueue() {
     const executePrint = async () => {
       if (cancelled || printedJobRef.current === activeId) return;
       printedJobRef.current = activeId;
+      const printedRx = todayPrescriptions.find((p: any) => p.id === activeId) || printData;
 
       await renderAndPrintPrescription('#print-queue-container .print-container');
       if (!cancelled) {
         if (isReprintRef.current) {
-          toast.success('Reprinted prescription');
+          queuePostPrintBillPrompt(printedRx, 'Reprinted prescription', true);
           try {
             await supabase.rpc('log_prescription_reprint', { p_prescription_id: activeId });
           } catch {
@@ -370,6 +422,20 @@ export default function PrintQueue() {
     };
   }, [printData, isTemplateReady]);
 
+  const queuePostPrintBillPrompt = (printedRx: any, fallbackToast: string, promptEvenIfBilled = false) => {
+    const visitId = printedRx?.visit_id || printedRx?.visits?.id;
+    const alreadyBilled = Boolean(visitId && invoiceByVisitId.has(visitId));
+    if (canBillNow && printedRx && (!alreadyBilled || promptEvenIfBilled)) {
+      if (document.hidden || !document.hasFocus()) {
+        pendingReturnPromptRxRef.current = printedRx;
+      } else {
+        setPostPrintPromptRx(printedRx);
+      }
+    } else {
+      toast.success(fallbackToast);
+    }
+  };
+
   const markPrinted = async (id: string) => {
     // Strictly use narrow server-side RPC (no broad direct table update fallback)
     const { data: rpcOk, error: rpcErr } = await supabase.rpc('mark_prescription_printed', {
@@ -382,8 +448,6 @@ export default function PrintQueue() {
       queryClient.invalidateQueries({ queryKey: ['prescriptionsTodayAll', clinic?.id] });
     } else {
       const printedRx = todayPrescriptions.find((p: any) => p.id === id) || printData;
-      const visitId = printedRx?.visit_id || printedRx?.visits?.id;
-      const alreadyBilled = Boolean(visitId && invoiceByVisitId.has(visitId));
 
       setLastPrintMeta({
         at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -394,18 +458,7 @@ export default function PrintQueue() {
       );
       queryClient.invalidateQueries({ queryKey: ['prescriptionsTodayAll', clinic?.id] });
 
-      if (canBillNow && !alreadyBilled && printedRx) {
-        setPostPrintPromptRx(printedRx);
-        toast.success(`Rx printed for ${printedRx?.patients?.name || 'patient'}!`, {
-          description: 'Create or print their OPD Bill now?',
-          action: {
-            label: 'Create Bill →',
-            onClick: () => handleOpenBillForRx(printedRx, null, false),
-          },
-        });
-      } else {
-        toast.success('Print confirmed');
-      }
+      queuePostPrintBillPrompt(printedRx, 'Print confirmed', false);
     }
   };
 
@@ -704,6 +757,8 @@ export default function PrintQueue() {
                 isPrint={true}
                 doctorId={printData.doctor_id || printData.visits?.assigned_doctor_id}
                 prescriptionCreatedAt={printData.visits?.created_at || printData.created_at}
+                clinicId={printData.clinic_id || clinic?.id}
+                clinicSlug={clinic?.slug || slug}
                 clinicName={clinic?.name}
                 clinicAddress={clinic?.address}
                 clinicPhone={clinic?.phone}
@@ -757,43 +812,77 @@ export default function PrintQueue() {
         </div>
       </div>
 
-      {/* Post-Print Bill Prompt Banner (on the exact device that just printed Rx) */}
-      <AnimatePresence>
-        {postPrintPromptRx && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="mb-5 rounded-2xl border border-emerald-300/80 dark:border-emerald-700/60 bg-emerald-50/90 dark:bg-emerald-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm"
-          >
-            <div className="flex items-center gap-2.5 text-xs sm:text-sm text-emerald-950 dark:text-emerald-100 font-semibold">
-              <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>
-                Prescription printed for <strong>{(postPrintPromptRx.patients?.title ? postPrintPromptRx.patients.title + ' ' : '') + (postPrintPromptRx.patients?.name || 'Patient')}</strong>! Create &amp; print their OPD Bill now?
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setPostPrintPromptRx(null)}
-                className="h-8 rounded-xl text-xs font-bold text-emerald-800 dark:text-emerald-200"
-              >
-                Later
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => handleOpenBillForRx(postPrintPromptRx, null, false)}
-                className="h-8 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 gap-1.5"
-              >
-                <Receipt className="w-3.5 h-3.5" /> Create / Print Bill →
-              </Button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Post-Print Bill Prompt Dialog (Opens cleanly when user returns from OS/Browser Print Preview) */}
+      <Dialog
+        open={Boolean(postPrintPromptRx)}
+        onOpenChange={(open) => {
+          if (!open) setPostPrintPromptRx(null);
+        }}
+      >
+        <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)] p-6">
+          {postPrintPromptRx && (() => {
+            const promptVisitId = postPrintPromptRx.visit_id || postPrintPromptRx.visits?.id;
+            const hasExistingBill = Boolean(promptVisitId && invoiceByVisitId.has(promptVisitId));
+            return (
+              <>
+                <DialogHeader className="space-y-2.5 text-left">
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                      <Receipt className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <DialogTitle className="text-base font-black text-foreground">
+                          {hasExistingBill ? 'Reprint / View OPD Bill?' : 'Print OPD Bill?'}
+                        </DialogTitle>
+                        {postPrintPromptRx.visits?.token_number != null && (
+                          <Badge variant="outline" className="text-[10px] font-black rounded-full px-2 py-0 text-blue-600 dark:text-blue-400 border-blue-300/60">
+                            Token #{postPrintPromptRx.visits.token_number}
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 truncate">
+                        {(postPrintPromptRx.patients?.title ? `${postPrintPromptRx.patients.title} ` : '') + (postPrintPromptRx.patients?.name || 'Patient')} · Rx Printed
+                      </p>
+                    </div>
+                  </div>
+                  <DialogDescription className="text-xs sm:text-sm text-muted-foreground leading-relaxed pt-1">
+                    {hasExistingBill
+                      ? 'An OPD bill already exists for this visit. Open it now to reprint or review?'
+                      : 'Do you want to open the billing form for this patient? Consultation fee & prescribed catalog items will be prefilled—add any extra charges and print immediately.'}
+                  </DialogDescription>
+                </DialogHeader>
+
+                <DialogFooter className="flex flex-row gap-2.5 sm:justify-end pt-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setPostPrintPromptRx(null)}
+                    className="rounded-full font-bold text-xs flex-1 sm:flex-none h-10 px-4 gap-1.5"
+                  >
+                    <span>Cancel</span>
+                    <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[9px] font-mono rounded bg-muted text-muted-foreground border border-border">
+                      Esc
+                    </kbd>
+                  </Button>
+                  <Button
+                    type="button"
+                    autoFocus
+                    onClick={confirmPostPrintBillPrompt}
+                    className="rounded-full font-black text-xs flex-1 sm:flex-none h-10 px-5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-md gap-1.5"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>{hasExistingBill ? 'Open Bill' : 'Print Bill'}</span>
+                    <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[9px] font-mono rounded bg-white/20 text-white">
+                      Enter
+                    </kbd>
+                  </Button>
+                </DialogFooter>
+              </>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
 
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'prescriptions' | 'billing')} className="space-y-3">
         {/* Ultra-Compact Checkout Control Row (So 1st Patient appears immediately without scrolling!) */}
@@ -1056,6 +1145,7 @@ export default function PrintQueue() {
           patient={billTargetRx.patients || null}
           visit={billTargetRx.visits || null}
           doctorId={billTargetRx.doctor_id || billTargetRx.visits?.assigned_doctor_id || null}
+          prescribedMedicines={billTargetRx.medicines || []}
           onInvoiceCreated={() => {
             queryClient.invalidateQueries({ queryKey: ['clinicInvoicesToday', clinic?.id] });
           }}

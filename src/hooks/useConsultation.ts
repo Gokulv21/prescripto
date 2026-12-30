@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Medicine } from '@/types/consultation';
 import { uploadPrescriptionImage } from '@/lib/prescriptionStorage';
-import { learnMedicineNames } from '@/lib/voiceRecognition';
+import { learnVoiceVocabulary } from '@/lib/voiceRecognition';
 import {
   saveDraftIDB,
   loadDraftIDB,
@@ -963,9 +963,15 @@ export function useConsultation(clinic: any) {
       }
 
       void deleteDraftIDB(`draft_${selectedVisit.id}`);
-      if (finalMedicines.length > 0) {
-        void learnMedicineNames(finalMedicines.map((m) => m.name));
-      }
+      const collectedOrders = [
+        ...finalMedicines.map((m) => m.notes).filter((s): s is string => Boolean(s && s.trim())),
+        advice.trim(),
+      ].filter(Boolean);
+      void learnVoiceVocabulary({
+        medicines: finalMedicines.map((m) => m.name),
+        diagnoses: allDiagnoses,
+        orders: collectedOrders,
+      });
       if (allDiagnoses.length > 0) {
         markRecentDiagnoses(allDiagnoses);
       }

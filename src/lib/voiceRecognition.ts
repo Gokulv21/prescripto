@@ -158,7 +158,7 @@ export function detectVoiceCommand(raw: string): VoiceNavCommand | null {
   if (/^(?:yes|yeah|yep|add(?:\s+another)?\s+medicine|another\s+medicine|next\s+medicine|new\s+medicine|one\s+more(?:\s+medicine)?)$/i.test(clean)) {
     return 'add_medicine';
   }
-  if (/^(?:clear|reset|erase|clear\s+(?:this|field))$/i.test(clean)) {
+  if (/^(?:clear|reset|erase|remove|delete|clear\s+(?:this|field)|remove\s+this|delete\s+this)$/i.test(clean)) {
     return 'clear';
   }
   if (/^(?:repeat|say\s+again|pardon)$/i.test(clean)) {
@@ -466,9 +466,51 @@ function phoneticKey(s: string): string {
 }
 
 const LEARNED_MEDS_STORAGE_KEY = 'prescripto_learned_medicines_v1';
+const LEARNED_VOCAB_STORAGE_KEY = 'prescripto_learned_voice_vocab_v1';
 const LEARNED_MEDS_TTL_MS = 15 * 60 * 1000;
 let memoryLearnedMeds: string[] = [];
 let memoryLearnedFetchedAt = 0;
+
+export interface GlobalVoiceVocabulary {
+  medicines: string[];
+  diagnoses: string[];
+  orders: string[];
+}
+
+let memoryLearnedVocab: { diagnoses: string[]; orders: string[]; ts: number } = {
+  diagnoses: [],
+  orders: [],
+  ts: 0,
+};
+
+function sanitizeVocabTerm(raw: string, minLen = 2, maxLen = 90): string | null {
+  const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (cleaned.length < minLen || cleaned.length > maxLen) return null;
+  if (/^[0-9.\-/\s]+$/.test(cleaned)) return null;
+  if (!/[a-zA-Z]{2,}/.test(cleaned)) return null;
+  return cleaned;
+}
+
+export function getCachedGlobalVoiceVocabulary(): GlobalVoiceVocabulary {
+  let diagnoses = memoryLearnedVocab.diagnoses;
+  let orders = memoryLearnedVocab.orders;
+  if (diagnoses.length === 0 && orders.length === 0) {
+    try {
+      const raw = localStorage.getItem(LEARNED_VOCAB_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        diagnoses = Array.isArray(parsed?.diagnoses) ? parsed.diagnoses : [];
+        orders = Array.isArray(parsed?.orders) ? parsed.orders : [];
+        memoryLearnedVocab = { diagnoses, orders, ts: parsed?.ts || 0 };
+      }
+    } catch {}
+  }
+  return {
+    medicines: getCachedLearnedMedicines(),
+    diagnoses,
+    orders,
+  };
+}
 
 function sanitizeLearnedMedicineName(raw: string): string | null {
   const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
@@ -573,6 +615,255 @@ export async function learnMedicineNames(names: string[]): Promise<void> {
   } catch {
     // Silent fallback if migration has not been run yet
   }
+}
+
+/**
+ * Fetches global learned medicines, diagnoses, and custom orders shared across all clinics.
+ */
+export async function fetchGlobalVoiceVocabulary(clinicId?: string): Promise<GlobalVoiceVocabulary> {
+  const medicines = await fetchLearnedMedicines(clinicId);
+  const cached = getCachedGlobalVoiceVocabulary();
+  if ((cached.diagnoses.length > 0 || cached.orders.length > 0) && Date.now() - memoryLearnedVocab.ts < LEARNED_MEDS_TTL_MS) {
+    return { medicines, diagnoses: cached.diagnoses, orders: cached.orders };
+  }
+
+  let diagnoses = [...cached.diagnoses];
+  let orders = [...cached.orders];
+  try {
+    const { data, error } = await (supabase as any)
+      .from('learned_voice_terms')
+      .select('category, display_text')
+      .order('usage_count', { ascending: false })
+      .limit(120);
+
+    if (!error && Array.isArray(data) && data.length > 0) {
+      const dxList = new Set<string>(diagnoses);
+      const ordList = new Set<string>(orders);
+      for (const row of data) {
+        const clean = sanitizeVocabTerm(row?.display_text, 2, 95);
+        if (!clean) continue;
+        if (row.category === 'diagnosis') dxList.add(clean.toUpperCase());
+        else if (row.category === 'order') ordList.add(clean);
+      }
+      diagnoses = Array.from(dxList).slice(0, 80);
+      orders = Array.from(ordList).slice(0, 80);
+    } else if (clinicId) {
+      const { data: rxRows } = await supabase
+        .from('prescriptions')
+        .select('diagnosis, medicines, advice_image')
+        .eq('clinic_id', clinicId)
+        .order('created_at', { ascending: false })
+        .limit(60);
+      if (Array.isArray(rxRows)) {
+        const dxSet = new Set<string>(diagnoses);
+        const ordSet = new Set<string>(orders);
+        for (const row of rxRows as any[]) {
+          if (typeof row?.diagnosis === 'string') {
+            row.diagnosis.split(/[/,;]+/).forEach((d: string) => {
+              const s = sanitizeVocabTerm(d, 2, 60);
+              if (s) dxSet.add(s.toUpperCase());
+            });
+          }
+          if (Array.isArray(row?.medicines)) {
+            row.medicines.forEach((m: any) => {
+              const note = sanitizeVocabTerm(m?.notes, 3, 80);
+              if (note) ordSet.add(note);
+            });
+          }
+          if (typeof row?.advice_image === 'string' && !row.advice_image.startsWith('data:image') && !row.advice_image.startsWith('[')) {
+            const adv = sanitizeVocabTerm(row.advice_image, 4, 95);
+            if (adv) ordSet.add(adv);
+          }
+        }
+        diagnoses = Array.from(dxSet).slice(0, 80);
+        orders = Array.from(ordSet).slice(0, 80);
+      }
+    }
+    memoryLearnedVocab = { diagnoses, orders, ts: Date.now() };
+    try {
+      localStorage.setItem(LEARNED_VOCAB_STORAGE_KEY, JSON.stringify(memoryLearnedVocab));
+    } catch {}
+  } catch {}
+
+  return { medicines, diagnoses, orders };
+}
+
+/**
+ * Saves newly spoken/typed medicines, diagnoses, and custom orders globally across all clinics.
+ */
+export async function learnVoiceVocabulary(vocab: {
+  medicines?: string[];
+  diagnoses?: string[];
+  orders?: string[];
+}): Promise<void> {
+  const meds = Array.isArray(vocab.medicines) ? vocab.medicines : [];
+  if (meds.length > 0) {
+    void learnMedicineNames(meds);
+  }
+
+  const cleanDx = Array.from(
+    new Set((vocab.diagnoses || []).map((d) => sanitizeVocabTerm(d, 2, 60)?.toUpperCase()).filter(Boolean) as string[])
+  );
+  const cleanOrders = Array.from(
+    new Set((vocab.orders || []).map((o) => sanitizeVocabTerm(o, 3, 95)).filter(Boolean) as string[])
+  );
+
+  if (cleanDx.length === 0 && cleanOrders.length === 0) return;
+
+  const cached = getCachedGlobalVoiceVocabulary();
+  const mergedDx = Array.from(new Set([...cleanDx, ...cached.diagnoses])).slice(0, 80);
+  const mergedOrders = Array.from(new Set([...cleanOrders, ...cached.orders])).slice(0, 80);
+  memoryLearnedVocab = { diagnoses: mergedDx, orders: mergedOrders, ts: Date.now() };
+  try {
+    localStorage.setItem(LEARNED_VOCAB_STORAGE_KEY, JSON.stringify(memoryLearnedVocab));
+  } catch {}
+
+  try {
+    await (supabase as any).rpc('upsert_learned_voice_terms', {
+      p_diagnoses: cleanDx,
+      p_orders: cleanOrders,
+    });
+  } catch {
+    // Silent fallback if table migration has not been run yet
+  }
+}
+
+/**
+ * Treats "remove", "delete", "clear", "erase", "drop", and "take out" identically across all clinics
+ * when deleting a whole field or a specific medicine/diagnosis element.
+ */
+export function applyTargetedDeleteCommand(
+  rawSpeech: string,
+  currentState: StructuredVoiceRx
+): {
+  handled: boolean;
+  nextState?: StructuredVoiceRx;
+  changedSection?: 'diagnosis' | 'notes' | 'medicines' | 'advice';
+  changedMedIdx?: number;
+} {
+  const clean = rawSpeech
+    .trim()
+    .replace(/^(?:please|ok|okay|hey|kindly)\s+/i, '')
+    .replace(/[.,!?]+$/g, '')
+    .trim();
+  if (!clean) return { handled: false };
+
+  // Compound commands (e.g. "remove URI and add fever") should still run through full AI mapping
+  if (/\b(?:and|replace\s+with|instead|put|add|change\s+to)\b/i.test(clean)) {
+    return { handled: false };
+  }
+
+  const deleteVerb = /^(?:remove|delete|clear|erase|drop|take\s+out)\s+(.+)$/i;
+  const match = clean.match(deleteVerb);
+  if (!match) return { handled: false };
+
+  let target = match[1]
+    .replace(/^(?:the|this|all\s+the|all|that)\s+/i, '')
+    .replace(/\s+(?:please|now|field|entry|tag|item)$/i, '')
+    .trim();
+  if (!target) return { handled: false };
+
+  const targetLower = target.toLowerCase();
+
+  // 1. Whole-field deletion
+  if (/^(?:diagnosis|diagnoses)$/i.test(targetLower)) {
+    return {
+      handled: true,
+      nextState: { ...currentState, diagnoses: [] },
+      changedSection: 'diagnosis',
+    };
+  }
+  if (/^(?:clinical\s+notes?|notes?|symptoms?|history)$/i.test(targetLower)) {
+    return {
+      handled: true,
+      nextState: { ...currentState, clinicalNotes: '' },
+      changedSection: 'notes',
+    };
+  }
+  if (/^(?:advice|patient\s+advice|follow[\s-]*up|instructions?)$/i.test(targetLower)) {
+    return {
+      handled: true,
+      nextState: { ...currentState, advice: '' },
+      changedSection: 'advice',
+    };
+  }
+  if (/^(?:medicines?|drugs?|rx|medications?)$/i.test(targetLower) && /\ball\b/i.test(clean)) {
+    return {
+      handled: true,
+      nextState: { ...currentState, medicines: [{ type: 'Tab.', name: '', route: 'Oral' }] },
+      changedSection: 'medicines',
+      changedMedIdx: 0,
+    };
+  }
+
+  // 2. Specific medicine by index (e.g. "remove medicine 2", "delete second medicine", "remove last medicine")
+  const ordMap: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, one: 1, two: 2, three: 3, four: 4, five: 5 };
+  const medIdxMatch =
+    targetLower.match(/^(?:medicine|med|tablet|drug)\s*(?:number\s*)?(\d+|first|second|third|fourth|fifth|one|two|three|four|five)$/i) ||
+    targetLower.match(/^(\d+|first|second|third|fourth|fifth)(?:st|nd|rd|th)?\s+(?:medicine|med|tablet|drug)$/i);
+  if (medIdxMatch || /^last\s+(?:medicine|med|tablet|drug)$/i.test(targetLower)) {
+    const meds = currentState.medicines || [];
+    const idx = /^last/i.test(targetLower)
+      ? meds.length - 1
+      : (ordMap[medIdxMatch![1].toLowerCase()] ?? parseInt(medIdxMatch![1], 10)) - 1;
+    if (idx >= 0 && idx < meds.length) {
+      const remaining = meds.filter((_, i) => i !== idx);
+      return {
+        handled: true,
+        nextState: {
+          ...currentState,
+          medicines: remaining.length > 0 ? remaining : [{ type: 'Tab.', name: '', route: 'Oral' }],
+        },
+        changedSection: 'medicines',
+        changedMedIdx: Math.max(0, Math.min(idx, remaining.length - 1)),
+      };
+    }
+  }
+
+  // 3. Specific element inside diagnoses or medicines (with optional "from diagnosis/medicines")
+  const scoped = target.match(/^(.+?)\s+(?:from|in)\s+(diagnosis|diagnoses|medicines?|drugs?)$/i);
+  const itemText = (scoped ? scoped[1] : target).trim();
+  const scopeHint = scoped ? scoped[2].toLowerCase() : '';
+  const itemLower = itemText.toLowerCase();
+
+  if (!scopeHint || scopeHint.startsWith('diag')) {
+    const existingDx = currentState.diagnoses || [];
+    const matchedDxIdx = existingDx.findIndex(
+      (d) => d.toLowerCase() === itemLower || d.toLowerCase().includes(itemLower)
+    );
+    if (matchedDxIdx !== -1) {
+      return {
+        handled: true,
+        nextState: {
+          ...currentState,
+          diagnoses: existingDx.filter((_, i) => i !== matchedDxIdx),
+        },
+        changedSection: 'diagnosis',
+      };
+    }
+  }
+
+  if (!scopeHint || scopeHint.startsWith('med') || scopeHint.startsWith('drug')) {
+    const existingMeds = currentState.medicines || [];
+    const matchedMedIdx = existingMeds.findIndex((m) => {
+      const n = (m.name || '').trim().toLowerCase();
+      return n && (n === itemLower || n.includes(itemLower) || itemLower.includes(n));
+    });
+    if (matchedMedIdx !== -1) {
+      const remaining = existingMeds.filter((_, i) => i !== matchedMedIdx);
+      return {
+        handled: true,
+        nextState: {
+          ...currentState,
+          medicines: remaining.length > 0 ? remaining : [{ type: 'Tab.', name: '', route: 'Oral' }],
+        },
+        changedSection: 'medicines',
+        changedMedIdx: Math.max(0, Math.min(matchedMedIdx, remaining.length - 1)),
+      };
+    }
+  }
+
+  return { handled: false };
 }
 
 export function correctMedicineName(rawName: string): string {
@@ -915,14 +1206,25 @@ export async function parseVoiceRxWithAI(opts: {
   languageHint?: VoiceLang;
   alternatives?: string[];
   knownMedicines?: string[];
+  knownDiagnoses?: string[];
+  knownOrders?: string[];
 }): Promise<VoiceRxAIResult> {
   const text = opts.transcript.trim();
   if (!text || text.length < 2) return { rx: null };
   try {
+    const cachedVocab = getCachedGlobalVoiceVocabulary();
     const knownMeds = (opts.knownMedicines && opts.knownMedicines.length > 0
       ? opts.knownMedicines
-      : getCachedLearnedMedicines()
+      : cachedVocab.medicines
     ).slice(0, 80);
+    const knownDiagnoses = (opts.knownDiagnoses && opts.knownDiagnoses.length > 0
+      ? opts.knownDiagnoses
+      : cachedVocab.diagnoses
+    ).slice(0, 50);
+    const knownOrders = (opts.knownOrders && opts.knownOrders.length > 0
+      ? opts.knownOrders
+      : cachedVocab.orders
+    ).slice(0, 50);
 
     const { data, error } = await supabase.functions.invoke('prescripto-piko', {
       body: {
@@ -934,6 +1236,8 @@ export async function parseVoiceRxWithAI(opts: {
         languageHint: opts.languageHint || 'en-IN',
         alternatives: opts.alternatives?.slice(0, 4) || [],
         knownMedicines: knownMeds,
+        knownDiagnoses,
+        knownOrders,
       },
     });
     if (error) {
@@ -1052,6 +1356,8 @@ export async function transcribeVoiceRxAudioWithAI(opts: {
   currentState: StructuredVoiceRx;
   languageHint?: VoiceLang;
   knownMedicines?: string[];
+  knownDiagnoses?: string[];
+  knownOrders?: string[];
 }): Promise<VoiceRxAIResult & { transcript?: string }> {
   if (!opts.audioBlob || opts.audioBlob.size < 400) {
     return { rx: null, detail: 'Recording was too short or silent.' };
@@ -1061,10 +1367,19 @@ export async function transcribeVoiceRxAudioWithAI(opts: {
     if (!audioBase64 || audioBase64.length > 6_000_000) {
       return { rx: null, fallbackReason: 'gemini_error', detail: 'Recording too large. Keep each clip under ~2 minutes.' };
     }
+    const cachedVocab = getCachedGlobalVoiceVocabulary();
     const knownMeds = (opts.knownMedicines && opts.knownMedicines.length > 0
       ? opts.knownMedicines
-      : getCachedLearnedMedicines()
+      : cachedVocab.medicines
     ).slice(0, 80);
+    const knownDiagnoses = (opts.knownDiagnoses && opts.knownDiagnoses.length > 0
+      ? opts.knownDiagnoses
+      : cachedVocab.diagnoses
+    ).slice(0, 50);
+    const knownOrders = (opts.knownOrders && opts.knownOrders.length > 0
+      ? opts.knownOrders
+      : cachedVocab.orders
+    ).slice(0, 50);
 
     const cleanMime = (opts.mimeType || opts.audioBlob.type || 'audio/mp4').split(';')[0].trim() || 'audio/mp4';
     const { data, error } = await supabase.functions.invoke('prescripto-piko', {
@@ -1077,6 +1392,8 @@ export async function transcribeVoiceRxAudioWithAI(opts: {
         currentState: opts.currentState,
         languageHint: opts.languageHint || 'en-IN',
         knownMedicines: knownMeds,
+        knownDiagnoses,
+        knownOrders,
       },
     });
     if (error) {
