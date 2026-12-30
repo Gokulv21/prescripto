@@ -14,7 +14,7 @@ import {
   AlertTriangle, Sparkles, History, Mic
 } from 'lucide-react';
 import ConsultationVoiceModal from './ConsultationVoiceModal';
-import { learnMedicineNames, requestMicrophonePermission } from '@/lib/voiceRecognition';
+import { learnMedicineNames } from '@/lib/voiceRecognition';
 import { Medicine } from '@/types/consultation';
 import { evaluateMedicineSafety, SafetyWarning } from '@/lib/medicalSafety';
 
@@ -901,8 +901,6 @@ export default function ConsultationForm({
           <Button
             type="button"
             onClick={() => {
-              // Trigger the native mic prompt inside the user gesture for iOS/iPadOS Safari
-              void requestMicrophonePermission();
               setShowVoiceBetaNotice(false);
               setIsWritingMode(false);
               setLastInputWay('typing');

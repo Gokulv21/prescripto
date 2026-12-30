@@ -948,59 +948,153 @@ export async function parseVoiceRxWithAI(opts: {
         detail: data?.geminiError || (isOlderEdgeFn ? 'Deploy updated prescripto-piko Edge Function' : undefined),
       };
     }
-    const rx = data.structuredRx;
+    return { rx: normalizeStructuredRxPayload(rx, opts.currentState) };
+  } catch (err: any) {
+    return { rx: null, fallbackReason: 'auth_or_network', detail: err?.message };
+  }
+}
 
-    const diagnoses: string[] = Array.isArray(rx.diagnoses)
-      ? Array.from(new Set(rx.diagnoses.map((d: any) => String(d || '').trim().toUpperCase()).filter(Boolean)))
-      : opts.currentState.diagnoses;
+function normalizeStructuredRxPayload(rx: any, currentState: StructuredVoiceRx): StructuredVoiceRx {
+  const diagnoses: string[] = Array.isArray(rx?.diagnoses)
+    ? Array.from(new Set(rx.diagnoses.map((d: any) => String(d || '').trim().toUpperCase()).filter(Boolean)))
+    : currentState.diagnoses;
 
-    const clinicalNotes = typeof rx.clinicalNotes === 'string' ? rx.clinicalNotes.trim() : opts.currentState.clinicalNotes;
-    const advice = typeof rx.advice === 'string' ? rx.advice.trim() : opts.currentState.advice;
+  const clinicalNotes = typeof rx?.clinicalNotes === 'string' ? rx.clinicalNotes.trim() : currentState.clinicalNotes;
+  const advice = typeof rx?.advice === 'string' ? rx.advice.trim() : currentState.advice;
 
-    const cleanVitalVal = (val: any, isBp = false): string | undefined => {
-      if (val === undefined || val === null) return undefined;
-      const s = String(val).trim();
-      if (!s) return undefined;
-      if (isBp) {
-        const bpMatch = s.match(/(\d{2,3}\s*\/\s*\d{2,3})/);
-        return bpMatch ? bpMatch[1].replace(/\s+/g, '') : undefined;
-      }
-      const numMatch = s.match(/(\d+(?:\.\d+)?)/);
-      return numMatch ? numMatch[1] : undefined;
+  const cleanVitalVal = (val: any, isBp = false): string | undefined => {
+    if (val === undefined || val === null) return undefined;
+    const s = String(val).trim();
+    if (!s) return undefined;
+    if (isBp) {
+      const bpMatch = s.match(/(\d{2,3}\s*\/\s*\d{2,3})/);
+      return bpMatch ? bpMatch[1].replace(/\s+/g, '') : undefined;
+    }
+    const numMatch = s.match(/(\d+(?:\.\d+)?)/);
+    return numMatch ? numMatch[1] : undefined;
+  };
+
+  const rawV = rx?.vitals && typeof rx.vitals === 'object' ? rx.vitals : {};
+  const vitals: StructuredVoiceVitals | undefined = (() => {
+    const merged: StructuredVoiceVitals = {
+      weight: cleanVitalVal(rawV.weight) ?? currentState.vitals?.weight,
+      blood_pressure: cleanVitalVal(rawV.blood_pressure, true) ?? currentState.vitals?.blood_pressure,
+      pulse_rate: cleanVitalVal(rawV.pulse_rate) ?? currentState.vitals?.pulse_rate,
+      spo2: cleanVitalVal(rawV.spo2) ?? currentState.vitals?.spo2,
+      temperature: cleanVitalVal(rawV.temperature) ?? currentState.vitals?.temperature,
+      cbg: cleanVitalVal(rawV.cbg) ?? currentState.vitals?.cbg,
     };
+    const hasAny = Object.values(merged).some((v) => typeof v === 'string' && v.length > 0);
+    return hasAny ? merged : undefined;
+  })();
 
-    const rawV = rx.vitals && typeof rx.vitals === 'object' ? rx.vitals : {};
-    const vitals: StructuredVoiceVitals | undefined = (() => {
-      const merged: StructuredVoiceVitals = {
-        weight: cleanVitalVal(rawV.weight) ?? opts.currentState.vitals?.weight,
-        blood_pressure: cleanVitalVal(rawV.blood_pressure, true) ?? opts.currentState.vitals?.blood_pressure,
-        pulse_rate: cleanVitalVal(rawV.pulse_rate) ?? opts.currentState.vitals?.pulse_rate,
-        spo2: cleanVitalVal(rawV.spo2) ?? opts.currentState.vitals?.spo2,
-        temperature: cleanVitalVal(rawV.temperature) ?? opts.currentState.vitals?.temperature,
-        cbg: cleanVitalVal(rawV.cbg) ?? opts.currentState.vitals?.cbg,
+  const medicines: Medicine[] = Array.isArray(rx?.medicines) && rx.medicines.length > 0
+    ? rx.medicines.map((m: any) => {
+        const medType = VALID_MED_TYPES.has(m?.type) ? m.type : 'Tab.';
+        const isTopical = ['Oin.', 'cr.', 'drops.', 'Sac'].includes(medType);
+        return {
+          type: medType,
+          name: correctMedicineName(String(m?.name || '').trim()),
+          dosage: isTopical ? undefined : (String(m?.dosage || '').trim() || undefined),
+          count: isTopical ? (String(m?.count || m?.dosage || '').trim() || undefined) : undefined,
+          route: String(m?.route || '').trim() || (medType === 'Inj.' ? 'I.M / I.V' : isTopical ? 'External' : 'Oral'),
+          frequency: String(m?.frequency || '').trim(),
+          duration: String(m?.duration || '').trim(),
+          notes: String(m?.notes || '').trim(),
+        };
+      })
+    : currentState.medicines;
+
+  return { diagnoses, clinicalNotes, vitals, medicines, advice };
+}
+
+export function isMediaRecorderSupported(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  return Boolean(typeof (window as any).MediaRecorder === 'function' && navigator.mediaDevices?.getUserMedia);
+}
+
+export function pickSupportedAudioMimeType(): string {
+  if (typeof window === 'undefined' || typeof (window as any).MediaRecorder === 'undefined') {
+    return 'audio/mp4';
+  }
+  const MR = (window as any).MediaRecorder;
+  const candidates = isAppleMobileDevice()
+    ? ['audio/mp4', 'audio/mp4;codecs=mp4a.40.2', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm']
+    : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  for (const type of candidates) {
+    try {
+      if (typeof MR.isTypeSupported === 'function' && MR.isTypeSupported(type)) {
+        return type;
+      }
+    } catch {}
+  }
+  return isAppleMobileDevice() ? 'audio/mp4' : 'audio/webm';
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = String(reader.result || '');
+      const commaIdx = result.indexOf(',');
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('Failed to read recorded audio'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function transcribeVoiceRxAudioWithAI(opts: {
+  audioBlob: Blob;
+  mimeType: string;
+  currentStep: string;
+  activeMedIndex: number;
+  currentState: StructuredVoiceRx;
+  languageHint?: VoiceLang;
+  knownMedicines?: string[];
+}): Promise<VoiceRxAIResult & { transcript?: string }> {
+  if (!opts.audioBlob || opts.audioBlob.size < 400) {
+    return { rx: null, detail: 'Recording was too short or silent.' };
+  }
+  try {
+    const audioBase64 = await blobToBase64(opts.audioBlob);
+    if (!audioBase64 || audioBase64.length > 6_000_000) {
+      return { rx: null, fallbackReason: 'gemini_error', detail: 'Recording too large. Keep each clip under ~2 minutes.' };
+    }
+    const knownMeds = (opts.knownMedicines && opts.knownMedicines.length > 0
+      ? opts.knownMedicines
+      : getCachedLearnedMedicines()
+    ).slice(0, 80);
+
+    const cleanMime = (opts.mimeType || opts.audioBlob.type || 'audio/mp4').split(';')[0].trim() || 'audio/mp4';
+    const { data, error } = await supabase.functions.invoke('prescripto-piko', {
+      body: {
+        mode: 'parse_voice_rx',
+        audioBase64,
+        audioMimeType: cleanMime,
+        currentStep: opts.currentStep,
+        activeMedIndex: opts.activeMedIndex,
+        currentState: opts.currentState,
+        languageHint: opts.languageHint || 'en-IN',
+        knownMedicines: knownMeds,
+      },
+    });
+    if (error) {
+      return { rx: null, fallbackReason: 'auth_or_network', detail: error.message };
+    }
+    if (!data?.structuredRx) {
+      const isOlderEdgeFn = typeof data?.text === 'string' && !data?.geminiError && data?.fallback !== true;
+      return {
+        rx: null,
+        fallbackReason: isOlderEdgeFn ? 'edge_fn_outdated' : 'gemini_error',
+        detail: data?.geminiError || (isOlderEdgeFn ? 'Deploy updated prescripto-piko Edge Function to enable Cloud Voice Rx.' : undefined),
       };
-      const hasAny = Object.values(merged).some((v) => typeof v === 'string' && v.length > 0);
-      return hasAny ? merged : undefined;
-    })();
-
-    const medicines: Medicine[] = Array.isArray(rx.medicines) && rx.medicines.length > 0
-      ? rx.medicines.map((m: any) => {
-          const medType = VALID_MED_TYPES.has(m?.type) ? m.type : 'Tab.';
-          const isTopical = ['Oin.', 'cr.', 'drops.', 'Sac'].includes(medType);
-          return {
-            type: medType,
-            name: correctMedicineName(String(m?.name || '').trim()),
-            dosage: isTopical ? undefined : (String(m?.dosage || '').trim() || undefined),
-            count: isTopical ? (String(m?.count || m?.dosage || '').trim() || undefined) : undefined,
-            route: String(m?.route || '').trim() || (medType === 'Inj.' ? 'I.M / I.V' : isTopical ? 'External' : 'Oral'),
-            frequency: String(m?.frequency || '').trim(),
-            duration: String(m?.duration || '').trim(),
-            notes: String(m?.notes || '').trim(),
-          };
-        })
-      : opts.currentState.medicines;
-
-    return { rx: { diagnoses, clinicalNotes, vitals, medicines, advice } };
+    }
+    const transcript = typeof data?.transcript === 'string' ? data.transcript.trim() : undefined;
+    return {
+      rx: normalizeStructuredRxPayload(data.structuredRx, opts.currentState),
+      transcript,
+    };
   } catch (err: any) {
     return { rx: null, fallbackReason: 'auth_or_network', detail: err?.message };
   }

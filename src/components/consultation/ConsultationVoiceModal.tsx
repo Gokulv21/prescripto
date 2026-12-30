@@ -40,9 +40,12 @@ import {
   extractMedicineTypeSpeech,
   fetchLearnedMedicines,
   isAppleMobileDevice,
+  isMediaRecorderSupported,
   isSpeechRecognitionSupported,
   learnMedicineNames,
+  pickSupportedAudioMimeType,
   requestMicrophonePermission,
+  transcribeVoiceRxAudioWithAI,
   normalizeDurationSpeech,
   normalizeFrequencySpeech,
   normalizeRouteSpeech,
@@ -271,7 +274,15 @@ export default function ConsultationVoiceModal({
   const [aiFallbackNote, setAiFallbackNote] = useState<string | null>(null);
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const isAppleDevice = isAppleMobileDevice();
-  const [isMicOn, setIsMicOn] = useState(!isAppleDevice);
+  const speechSupported = isSpeechRecognitionSupported();
+  const canRecordAudio = isMediaRecorderSupported();
+  const [voiceEngine, setVoiceEngine] = useState<'cloud' | 'live'>(() =>
+    (isAppleDevice || !speechSupported) && canRecordAudio ? 'cloud' : 'live'
+  );
+  const [isCloudRecording, setIsCloudRecording] = useState(false);
+  const [isTranscribingAudio, setIsTranscribingAudio] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [isMicOn, setIsMicOn] = useState(() => !((isAppleDevice || !speechSupported) && canRecordAudio) && !isAppleDevice);
   const [isListening, setIsListening] = useState(false);
   const [isSpeakingPrompt, setIsSpeakingPrompt] = useState(false);
   const [interimText, setInterimText] = useState('');
@@ -284,6 +295,10 @@ export default function ConsultationVoiceModal({
   const [printOnStationery, setPrintOnStationery] = useState(false);
 
   const recognitionRef = useRef<any>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<number | null>(null);
   const mountedRef = useRef(false);
   const startedFromGestureRef = useRef(false);
   const lastErrorWasFatalRef = useRef(false);
@@ -343,7 +358,6 @@ export default function ConsultationVoiceModal({
   }, [newDxInput]);
 
   const currentStep = STEPS[stepIndex];
-  const speechSupported = isSpeechRecognitionSupported();
 
   const clearVoiceSessionStorage = useCallback(() => {
     if (!sessionKey) return;
@@ -412,7 +426,10 @@ export default function ConsultationVoiceModal({
     lastErrorWasFatalRef.current = false;
     quickEndCountRef.current = 0;
     startedFromGestureRef.current = false;
-    setIsMicOn(!isAppleDevice);
+    setIsCloudRecording(false);
+    setIsTranscribingAudio(false);
+    setRecordSeconds(0);
+    setIsMicOn(!isAppleDevice && voiceEngine === 'live');
     initializedVisitRef.current = visit?.id || '__active__';
     void fetchLearnedMedicines(visit?.clinic_id).then((names) => {
       if (mountedRef.current) knownMedicinesRef.current = names;
@@ -424,6 +441,26 @@ export default function ConsultationVoiceModal({
         window.clearTimeout(aiFlushTimerRef.current);
         aiFlushTimerRef.current = null;
       }
+      if (recordTimerRef.current) {
+        window.clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+      if (mediaRecorderRef.current) {
+        try {
+          mediaRecorderRef.current.onstop = null;
+          mediaRecorderRef.current.ondataavailable = null;
+          if (mediaRecorderRef.current.state !== 'inactive') {
+            mediaRecorderRef.current.stop();
+          }
+        } catch {}
+        mediaRecorderRef.current = null;
+      }
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((t) => {
+          try { t.stop(); } catch {}
+        });
+        mediaStreamRef.current = null;
+      }
       stopVoicePrompt();
       if (recognitionRef.current) {
         try {
@@ -433,6 +470,7 @@ export default function ConsultationVoiceModal({
         recognitionRef.current = null;
       }
       setIsListening(false);
+      setIsCloudRecording(false);
     };
   }, [open, visit?.id]);
 
@@ -1125,7 +1163,220 @@ export default function ConsultationVoiceModal({
     }
   }, [isAppleDevice, open, processFinalTranscript, speechSupported, stopRecognition, voiceLang]);
 
+  const releaseCloudStream = useCallback(() => {
+    if (recordTimerRef.current) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => {
+        try { t.stop(); } catch {}
+      });
+      mediaStreamRef.current = null;
+    }
+  }, []);
+
+  const stopCloudRecordingAndTranscribe = useCallback(() => {
+    const rec = mediaRecorderRef.current;
+    if (!rec || rec.state === 'inactive') {
+      releaseCloudStream();
+      setIsCloudRecording(false);
+      return;
+    }
+    try {
+      rec.stop();
+    } catch {
+      releaseCloudStream();
+      setIsCloudRecording(false);
+    }
+  }, [releaseCloudStream]);
+
+  const startCloudRecording = useCallback(async () => {
+    if (isTranscribingAudio || mediaRecorderRef.current?.state === 'recording') return;
+    setMicError(null);
+    setAiFallbackNote(null);
+    stopVoicePrompt();
+    stopRecognition();
+
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof (window as any).MediaRecorder !== 'function') {
+      setMicError(
+        isAppleDevice
+          ? 'Audio recording is unavailable here. Open PreScripto in Safari over HTTPS.'
+          : 'Audio recording is not supported in this browser.'
+      );
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mountedRef.current || !open) {
+        stream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
+        return;
+      }
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+
+      const preferredMime = pickSupportedAudioMimeType();
+      let recorder: MediaRecorder;
+      try {
+        recorder = new MediaRecorder(stream, {
+          mimeType: preferredMime,
+          audioBitsPerSecond: 64000,
+        });
+      } catch {
+        recorder = new MediaRecorder(stream);
+      }
+
+      recorder.ondataavailable = (ev: BlobEvent) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        const mime = recorder.mimeType || preferredMime || 'audio/mp4';
+        const chunks = audioChunksRef.current;
+        audioChunksRef.current = [];
+        mediaRecorderRef.current = null;
+        releaseCloudStream();
+
+        if (!mountedRef.current) return;
+        setIsCloudRecording(false);
+        setRecordSeconds(0);
+
+        if (chunks.length === 0) {
+          setMicError('No audio captured. Tap the Mic button and speak clearly.');
+          return;
+        }
+
+        const blob = new Blob(chunks, { type: mime });
+        if (blob.size < 400) {
+          setMicError('Recording was too short. Hold/talk for at least 1 second.');
+          return;
+        }
+
+        setIsTranscribingAudio(true);
+        setAiStatus('mapping');
+        const step = STEPS[stepIndexRef.current];
+        const snapshotState = latestRxRef.current;
+
+        const result = await transcribeVoiceRxAudioWithAI({
+          audioBlob: blob,
+          mimeType: mime,
+          currentStep: freeSpeakModeRef.current ? 'free_dictation' : step.id === 'preview' ? 'preview_edit' : step.id,
+          activeMedIndex: activeMedIdxRef.current,
+          currentState: snapshotState,
+          languageHint: voiceLangRef.current,
+          knownMedicines: knownMedicinesRef.current,
+        });
+
+        if (!mountedRef.current) return;
+        setIsTranscribingAudio(false);
+
+        if (!result.rx) {
+          setAiStatus('fallback');
+          const msg = result.fallbackReason === 'edge_fn_outdated'
+            ? 'Deploy the updated prescripto-piko Edge Function in Supabase to enable Cloud Voice Rx on iPad/iPhone.'
+            : result.detail || 'Could not transcribe audio. Please try again.';
+          setMicError(msg);
+          setAiFallbackNote(msg);
+          return;
+        }
+
+        setAiStatus('mapped');
+        setAiFallbackNote(null);
+        setMicError(null);
+        if (result.transcript) {
+          setLastHeardText(result.transcript);
+        }
+        const aiParsed = result.rx;
+        if (Array.isArray(aiParsed.diagnoses)) {
+          setDiagnoses(aiParsed.diagnoses);
+        }
+        if (aiParsed.vitals) {
+          setLiveVitals((prev) => ({ ...prev, ...aiParsed.vitals }));
+          void onSaveVitalsRef.current?.(aiParsed.vitals);
+        }
+        if (typeof aiParsed.clinicalNotes === 'string' && aiParsed.clinicalNotes.trim()) {
+          setClinicalNotes(aiParsed.clinicalNotes.trim());
+        }
+        if (Array.isArray(aiParsed.medicines) && aiParsed.medicines.length > 0) {
+          const validMeds = aiParsed.medicines.filter((m) => (m.name || '').trim().length > 0);
+          if (validMeds.length > 0) {
+            setMedicines(validMeds);
+          }
+        }
+        if (typeof aiParsed.advice === 'string' && aiParsed.advice.trim()) {
+          setAdvice(aiParsed.advice.trim());
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      setRecordSeconds(0);
+      setIsCloudRecording(true);
+      setInterimText('');
+      recorder.start();
+
+      if (recordTimerRef.current) window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = window.setInterval(() => {
+        setRecordSeconds((s) => {
+          const next = s + 1;
+          // Auto-stop at 120s so clips stay safely under the 6MB base64 limit
+          if (next >= 120) {
+            stopCloudRecordingAndTranscribe();
+          }
+          return next;
+        });
+      }, 1000);
+    } catch (err: any) {
+      releaseCloudStream();
+      setIsCloudRecording(false);
+      const name = String(err?.name || '');
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        setMicError(
+          isAppleDevice
+            ? 'Microphone access blocked. Tap "aA" / Settings → Website Settings → Microphone → Allow, then tap Record again.'
+            : 'Microphone permission denied. Please allow mic access in browser settings.'
+        );
+      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        setMicError('No microphone detected on this device.');
+      } else {
+        setMicError('Could not start recording. Check microphone permissions and try again.');
+      }
+    }
+  }, [isAppleDevice, isTranscribingAudio, open, releaseCloudStream, stopCloudRecordingAndTranscribe, stopRecognition]);
+
+  const handleSwitchVoiceEngine = useCallback((next: 'cloud' | 'live') => {
+    if (next === voiceEngine) return;
+    setMicError(null);
+    stopVoicePrompt();
+    stopRecognition();
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.onstop = null;
+        mediaRecorderRef.current.stop();
+      } catch {}
+    }
+    releaseCloudStream();
+    mediaRecorderRef.current = null;
+    setIsCloudRecording(false);
+    setRecordSeconds(0);
+    setIsMicOn(false);
+    isMicOnRef.current = false;
+    setVoiceEngine(next);
+  }, [releaseCloudStream, stopRecognition, voiceEngine]);
+
   const handleToggleMic = useCallback(() => {
+    if (voiceEngine === 'cloud') {
+      if (isTranscribingAudio) return;
+      if (isCloudRecording) {
+        stopCloudRecordingAndTranscribe();
+      } else {
+        void startCloudRecording();
+      }
+      return;
+    }
+
     if (isMicOnRef.current) {
       startedFromGestureRef.current = false;
       isMicOnRef.current = false;
@@ -1153,12 +1404,16 @@ export default function ConsultationVoiceModal({
     } else {
       setIsMicOn(true);
     }
-  }, [startRecognition, stopRecognition, ttsEnabled]);
+  }, [isCloudRecording, isTranscribingAudio, startCloudRecording, startRecognition, stopCloudRecordingAndTranscribe, stopRecognition, ttsEnabled, voiceEngine]);
 
   const handleRetryMicPermission = useCallback(async () => {
     setMicError(null);
     quickEndCountRef.current = 0;
     lastErrorWasFatalRef.current = false;
+    if (voiceEngine === 'cloud') {
+      void startCloudRecording();
+      return;
+    }
     const perm = await requestMicrophonePermission();
     if (!mountedRef.current) return;
     if (!perm.granted) {
@@ -1168,16 +1423,15 @@ export default function ConsultationVoiceModal({
       return;
     }
     setMicError(null);
-    // Permission is now granted; invite one direct tap on iOS if needed, or start immediately
     isMicOnRef.current = true;
     setIsMicOn(true);
     startedFromGestureRef.current = true;
     startRecognition();
-  }, [startRecognition]);
+  }, [startCloudRecording, startRecognition, voiceEngine]);
 
   // Browser tab visibility recovery: pause mic cleanly when tab hides, resume seamlessly when visible again
   useEffect(() => {
-    if (!open) return;
+    if (!open || voiceEngine === 'cloud') return;
     const onVisibilityChange = () => {
       if (!mountedRef.current) return;
       if (document.hidden) {
@@ -1188,11 +1442,11 @@ export default function ConsultationVoiceModal({
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, [open, startRecognition, stopRecognition]);
+  }, [open, startRecognition, stopRecognition, voiceEngine]);
 
   // Single unified effect for TTS prompts + clean delayed mic restart across language switches
   useEffect(() => {
-    if (!open || !speechSupported) return;
+    if (!open || !speechSupported || voiceEngine === 'cloud') return;
     const step = STEPS[stepIndex];
     const activeMed = medicines[activeMedIdx];
     const spokenLine = step.getQuestion(activeMedIdx + 1, activeMed);
@@ -1690,7 +1944,7 @@ export default function ConsultationVoiceModal({
         >
           {/* Left / Main Workspace */}
           <div className="flex flex-col min-h-0 overflow-hidden gap-3">
-            {!speechSupported ? (
+            {!speechSupported && !canRecordAudio ? (
               <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 max-w-md mx-auto my-auto text-center space-y-2">
                 <AlertCircle className="w-7 h-7 text-amber-500 mx-auto" />
                 <p className="text-sm font-bold text-foreground">Voice recognition is not supported in this browser.</p>
@@ -1705,28 +1959,55 @@ export default function ConsultationVoiceModal({
                   <button
                     type="button"
                     onClick={handleToggleMic}
+                    disabled={isTranscribingAudio}
                     className={cn(
                       'w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all shadow-sm border',
-                      isMicOn
-                        ? 'bg-primary text-primary-foreground border-primary/50 animate-pulse'
-                        : 'bg-muted text-muted-foreground border-border'
+                      voiceEngine === 'cloud' && isCloudRecording
+                        ? 'bg-red-500 text-white border-red-400 animate-pulse'
+                        : isTranscribingAudio
+                          ? 'bg-primary/20 text-primary border-primary/40'
+                          : isMicOn
+                            ? 'bg-primary text-primary-foreground border-primary/50 animate-pulse'
+                            : 'bg-muted text-muted-foreground border-border'
                     )}
-                    title={isMicOn ? 'Pause mic' : 'Tap to allow mic & start'}
+                    title={
+                      voiceEngine === 'cloud'
+                        ? isCloudRecording
+                          ? 'Tap to stop & transcribe'
+                          : 'Tap to record voice edit'
+                        : isMicOn
+                          ? 'Pause mic'
+                          : 'Tap to allow mic & start'
+                    }
                   >
-                    {isMicOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+                    {isTranscribingAudio ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : voiceEngine === 'cloud' ? (
+                      <Mic className="w-4 h-4" />
+                    ) : isMicOn ? (
+                      <Mic className="w-4 h-4" />
+                    ) : (
+                      <MicOff className="w-4 h-4" />
+                    )}
                   </button>
                   <div className="min-w-0">
                     <p className="text-xs font-extrabold text-foreground flex items-center gap-2">
                       Here is your full prescription preview
                     </p>
                     <p className="text-[11px] text-muted-foreground truncate">
-                      {interimText
-                        ? `"${interimText}"`
-                        : lastHeardText
-                          ? `Heard: "${lastHeardText}"`
-                          : isAppleDevice && !isMicOn
-                            ? 'Tap the mic button to start listening'
-                            : 'Say any field name to edit ("Diagnosis", "Medicine 1 dosage"), or say "Submit"'}
+                      {isTranscribingAudio
+                        ? 'Transcribing your voice with AI...'
+                        : voiceEngine === 'cloud' && isCloudRecording
+                          ? `Recording ${Math.floor(recordSeconds / 60)}:${String(recordSeconds % 60).padStart(2, '0')} — tap mic to stop & update`
+                          : interimText
+                            ? `"${interimText}"`
+                            : lastHeardText
+                              ? `Heard: "${lastHeardText}"`
+                              : voiceEngine === 'cloud'
+                                ? 'Tap mic to record an edit ("Change Paracetamol to 500mg"), then tap again'
+                                : isAppleDevice && !isMicOn
+                                  ? 'Tap the mic button to start listening'
+                                  : 'Say any field name to edit ("Diagnosis", "Medicine 1 dosage"), or say "Submit"'}
                     </p>
                   </div>
                 </div>
@@ -1776,78 +2057,161 @@ export default function ConsultationVoiceModal({
                 <button
                   type="button"
                   onClick={handleToggleMic}
+                  disabled={isTranscribingAudio}
                   className="relative w-10 h-10 flex items-center justify-center focus:outline-none shrink-0"
-                  title={isMicOn ? 'Tap to pause mic' : 'Tap to allow mic & start'}
+                  title={
+                    voiceEngine === 'cloud'
+                      ? isCloudRecording
+                        ? 'Tap to stop & transcribe'
+                        : 'Tap to record voice prescription'
+                      : isMicOn
+                        ? 'Tap to pause mic'
+                        : 'Tap to allow mic & start'
+                  }
                 >
                   <motion.div
                     animate={{
-                      scale: isSpeakingPrompt || (isListening && interimText) ? [1, 1.18, 1] : 1,
-                      opacity: isMicOn || isSpeakingPrompt ? [0.25, 0.55, 0.25] : 0,
+                      scale: isCloudRecording || isSpeakingPrompt || (isListening && interimText) ? [1, 1.2, 1] : 1,
+                      opacity: isCloudRecording || isMicOn || isSpeakingPrompt ? [0.25, 0.6, 0.25] : 0,
                     }}
-                    transition={{ repeat: Infinity, duration: 1.4, ease: 'easeInOut' }}
-                    className="absolute inset-0 rounded-full bg-primary/40 blur-md"
+                    transition={{ repeat: Infinity, duration: 1.2, ease: 'easeInOut' }}
+                    className={cn(
+                      'absolute inset-0 rounded-full blur-md',
+                      isCloudRecording ? 'bg-red-500/50' : 'bg-primary/40'
+                    )}
                   />
                   <div
                     className={cn(
                       'relative w-9 h-9 rounded-full flex items-center justify-center border shadow-sm transition-all',
-                      isSpeakingPrompt
-                        ? 'bg-primary/90 text-primary-foreground border-primary'
-                        : isMicOn
-                          ? 'bg-primary text-primary-foreground border-primary/40'
-                          : 'bg-muted text-muted-foreground border-border'
+                      isCloudRecording
+                        ? 'bg-red-500 text-white border-red-400'
+                        : isTranscribingAudio
+                          ? 'bg-primary/15 text-primary border-primary/40'
+                          : isSpeakingPrompt
+                            ? 'bg-primary/90 text-primary-foreground border-primary'
+                            : isMicOn
+                              ? 'bg-primary text-primary-foreground border-primary/40'
+                              : 'bg-muted text-muted-foreground border-border'
                     )}
                   >
-                    {isMicOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+                    {isTranscribingAudio ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : voiceEngine === 'cloud' ? (
+                      <Mic className="w-4 h-4" />
+                    ) : isMicOn ? (
+                      <Mic className="w-4 h-4" />
+                    ) : (
+                      <MicOff className="w-4 h-4" />
+                    )}
                   </div>
                 </button>
 
                 <div className="flex-1 min-w-0 text-left">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-primary">
-                      {isSpeakingPrompt
-                        ? 'Asking'
-                        : isListening
-                          ? 'Listening'
-                          : isMicOn
-                            ? 'Ready'
-                            : isAppleDevice
-                              ? 'Tap Mic to Start'
-                              : 'Paused'}
+                    <span className={cn(
+                      'text-[10px] font-black uppercase tracking-wider',
+                      isCloudRecording ? 'text-red-500' : 'text-primary'
+                    )}>
+                      {voiceEngine === 'cloud'
+                        ? isTranscribingAudio
+                          ? 'Transcribing...'
+                          : isCloudRecording
+                            ? `Recording ${Math.floor(recordSeconds / 60)}:${String(recordSeconds % 60).padStart(2, '0')}`
+                            : 'Tap to Record'
+                        : isSpeakingPrompt
+                          ? 'Asking'
+                          : isListening
+                            ? 'Listening'
+                            : isMicOn
+                              ? 'Ready'
+                              : isAppleDevice
+                                ? 'Tap Mic to Start'
+                                : 'Paused'}
                     </span>
                     <span className="text-[10px] font-semibold text-muted-foreground">
                       · {freeSpeakMode ? 'AI Free Speak (1 → 4)' : currentStep.section}
                     </span>
                   </div>
                   <p className="text-xs font-semibold text-foreground truncate">
-                    {interimText
-                      ? `"${interimText}"`
-                      : lastHeardText
-                        ? `Heard: "${lastHeardText}"`
-                        : isAppleDevice && !isMicOn
-                          ? 'Tap the microphone button to allow access and start dictating'
-                          : freeSpeakMode
-                            ? 'Speak in English, Tanglish, or Japanese — auto-translated to English'
-                            : currentStep.getQuestion(activeMedIdx + 1, activeMed)}
+                    {isTranscribingAudio
+                      ? 'Converting speech into English prescription fields...'
+                      : voiceEngine === 'cloud' && isCloudRecording
+                        ? 'Speak freely — tap the red mic button when done'
+                        : interimText
+                          ? `"${interimText}"`
+                          : lastHeardText
+                            ? `Heard: "${lastHeardText}"`
+                            : voiceEngine === 'cloud'
+                              ? 'Reliable iPad/iPhone mode: tap mic, speak English/Tanglish/Japanese, tap again'
+                              : isAppleDevice && !isMicOn
+                                ? 'Tap the microphone button to allow access and start dictating'
+                                : freeSpeakMode
+                                  ? 'Speak in English, Tanglish, or Japanese — auto-translated to English'
+                                  : currentStep.getQuestion(activeMedIdx + 1, activeMed)}
                   </p>
                 </div>
+
+                {canRecordAudio && speechSupported && (
+                  <div className="flex items-center p-0.5 rounded-full bg-muted/80 border border-border/70 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchVoiceEngine('cloud')}
+                      className={cn(
+                        'px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider transition-all',
+                        voiceEngine === 'cloud'
+                          ? 'bg-background text-primary shadow-xs'
+                          : 'text-muted-foreground hover:text-foreground'
+                      )}
+                      title="Record audio and transcribe via AI (Best for iPad & iPhone)"
+                    >
+                      Cloud
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchVoiceEngine('live')}
+                      className={cn(
+                        'px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider transition-all',
+                        voiceEngine === 'live'
+                          ? 'bg-background text-primary shadow-xs'
+                          : 'text-muted-foreground hover:text-foreground'
+                      )}
+                      title="Browser live dictation (Best for Chrome / Android)"
+                    >
+                      Live
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
-            {speechSupported && micError && (
+            {(speechSupported || canRecordAudio) && micError && (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl border border-destructive/30 bg-destructive/10 text-destructive shrink-0">
                 <div className="flex items-start gap-2 min-w-0">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <p className="text-[11px] font-semibold leading-snug break-words">{micError}</p>
                 </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void handleRetryMicPermission()}
-                  className="h-7 px-3 rounded-full text-[11px] font-bold border-destructive/40 text-destructive hover:bg-destructive/15 shrink-0 self-start sm:self-center gap-1"
-                >
-                  <Mic className="w-3 h-3" /> Enable Mic
-                </Button>
+                <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-center">
+                  {voiceEngine === 'cloud' && speechSupported && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleSwitchVoiceEngine('live')}
+                      className="h-7 px-3 rounded-full text-[11px] font-bold border-destructive/30 text-destructive hover:bg-destructive/15"
+                    >
+                      Use Live
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleRetryMicPermission()}
+                    className="h-7 px-3 rounded-full text-[11px] font-bold border-destructive/40 text-destructive hover:bg-destructive/15 gap-1"
+                  >
+                    <Mic className="w-3 h-3" /> {voiceEngine === 'cloud' ? 'Try Again' : 'Enable Mic'}
+                  </Button>
+                </div>
               </div>
             )}
 

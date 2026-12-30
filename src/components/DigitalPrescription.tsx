@@ -614,6 +614,7 @@ export default function DigitalPrescription({
     const staticNeedsRedrawRef = useRef(false);
     const requestRef = useRef<number>();
     const activePointerIdRef = useRef<number | null>(null);
+    const lastPenTimestampRef = useRef<number>(0);
 
     // Pinch-to-zoom state
     const lastTouchDistanceRef = useRef<number | null>(null);
@@ -1152,18 +1153,37 @@ export default function DigitalPrescription({
     const [canvasTransform, setCanvasTransform] = useState({ x: 0, y: 0, scale: 1 });
     const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
+    // Dynamic palm rejection helper (safe for both Apple Pencil and cheaper third-party styluses)
+    const isLikelyPalmTouch = useCallback((e: any): boolean => {
+        if (!e || e.pointerType !== 'touch') return false;
+        const w = Number(e.width || 0);
+        const h = Number(e.height || 0);
+        // Resting palm/heel of hand creates a wide contact ellipse
+        if (w > 28 || h > 28) return true;
+        // Suppress accidental single-touch palm drags while writing or right after a stylus stroke
+        if (isDrawingRef.current) return true;
+        if (performance.now() - lastPenTimestampRef.current < 2500) return true;
+        return false;
+    }, []);
+
     // Bind gestures (touch/finger only — pen is handled separately)
     useGesture(
         {
-            onDrag: ({ offset: [x, y], event }) => {
-                if ((event as any).pointerType === 'touch') {
-                    setCanvasTransform(t => ({ ...t, x, y }));
-                }
+            onDrag: ({ offset: [x, y], event, touches }) => {
+                const pe = event as any;
+                if (pe?.pointerType !== 'touch') return;
+                if (isDrawingRef.current) return;
+                // Ignore single-touch resting palms; intentional 2-finger drags still pan freely
+                if (touches <= 1 && isLikelyPalmTouch(pe)) return;
+                setCanvasTransform(t => ({ ...t, x, y }));
             },
-            onPinch: ({ offset: [d, a], event }) => {
-                if ((event as any).pointerType === 'touch') {
-                    setCanvasTransform(t => ({ ...t, scale: Math.max(0.5, Math.min(4, d)) }));
-                }
+            onPinch: ({ offset: [d], event }) => {
+                const pe = event as any;
+                if (pe?.pointerType !== 'touch') return;
+                // Prevent palm + cheap stylus tip from triggering accidental zoom while writing
+                if (isDrawingRef.current) return;
+                if (performance.now() - lastPenTimestampRef.current < 300) return;
+                setCanvasTransform(t => ({ ...t, scale: Math.max(0.5, Math.min(4, d)) }));
             },
         },
         {
@@ -1171,11 +1191,9 @@ export default function DigitalPrescription({
             drag: {
                 from: () => [canvasTransform.x, canvasTransform.y],
                 filterTaps: true,
-                enabled: !isDrawingRef.current,
             },
             pinch: {
                 from: () => [canvasTransform.scale, 0],
-                enabled: !isDrawingRef.current,
             },
         }
     );
@@ -1183,9 +1201,11 @@ export default function DigitalPrescription({
     // ── Global gesture/selection suppression (WebKit / iPad Chrome)
     useEffect(() => {
         const prevent = (e: Event) => e.preventDefault();
-        // Only prevent touchmove if we are actually drawing
+        // Suppress native touchmove while drawing or briefly between strokes so palms don't jitter/scroll
         const preventTouch = (e: TouchEvent) => {
-            if (isDrawingRef.current) e.preventDefault();
+            if (isDrawingRef.current || performance.now() - lastPenTimestampRef.current < 600) {
+                e.preventDefault();
+            }
         };
         document.addEventListener('gesturestart', prevent, { passive: false });
         document.addEventListener('gesturechange', prevent, { passive: false });
@@ -1217,9 +1237,12 @@ export default function DigitalPrescription({
     const onPointerDown = (e: React.PointerEvent) => {
         e.preventDefault();
 
-        // Restore Palm Rejection: Strictly ONLY allow Stylus/Pen or Mouse for drawing. 
-        // This ensures fingers can still be used for Pinch-to-zoom gestures.
-        if (e.pointerType === 'touch' && toolMode !== 'select') return;
+        if (e.pointerType === 'pen') {
+            lastPenTimestampRef.current = performance.now();
+        }
+
+        // Strict Palm Rejection: Allow Stylus/Pen or Mouse for drawing; block touch & palm contacts.
+        if (e.pointerType === 'touch' && (toolMode !== 'select' || isLikelyPalmTouch(e))) return;
 
         if (toolMode === 'eraser' && eraserCursorRef.current) {
             eraserCursorRef.current.style.display = 'block';
@@ -1344,8 +1367,12 @@ export default function DigitalPrescription({
     const onPointerMove = (e: React.PointerEvent) => {
         e.preventDefault();
 
-        // Restore palm rejection: Only track the active pen or mouse
-        if (e.pointerType === 'touch' && toolMode !== 'select') return;
+        if (e.pointerType === 'pen') {
+            lastPenTimestampRef.current = performance.now();
+        }
+
+        // Strict palm rejection: Only track the active pen or mouse (and block palms in select mode)
+        if (e.pointerType === 'touch' && (toolMode !== 'select' || isLikelyPalmTouch(e))) return;
         
         if (eraserCursorRef.current) {
             if (toolMode === 'eraser') {
@@ -1465,7 +1492,11 @@ export default function DigitalPrescription({
 
     // Shared commit logic for pointerup / pointercancel / pointerleave
     const commitStroke = (e?: React.PointerEvent) => {
+        if (e && e.pointerType === 'pen') {
+            lastPenTimestampRef.current = performance.now();
+        }
         if (e && e.pointerType === 'touch' && toolMode !== 'select') return;
+        if (e && activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
 
         if (toolMode === 'select' && isResizingSelection) {
             setIsResizingSelection(false);
@@ -1934,7 +1965,9 @@ export default function DigitalPrescription({
 
     const onPointerUp = (e?: React.PointerEvent) => commitStroke(e);
     const onPointerCancel = (e: React.PointerEvent) => {
-        // Immediately discard any in-progress stroke — do NOT commit it
+        if (e.pointerType === 'touch' && toolMode !== 'select') return;
+        if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
+        // Immediately discard only if the active drawing pointer itself was canceled
         isDrawingRef.current = false;
         activePointerIdRef.current = null;
         if (toolbarRef.current) toolbarRef.current.style.opacity = '1';

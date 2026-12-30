@@ -75,14 +75,22 @@ serve(async (req) => {
 
     // 2. Validate request input & payload size
     const body = await req.json().catch(() => ({}))
-    const { message, mode, currentStep, activeMedIndex, currentState, languageHint, alternatives, knownMedicines, clinicId, userRole, clinicContext, history, imageBase64, imageMimeType, extraImages } = body
+    const { message, mode, currentStep, activeMedIndex, currentState, languageHint, alternatives, knownMedicines, clinicId, userRole, clinicContext, history, imageBase64, imageMimeType, extraImages, audioBase64, audioMimeType } = body
 
     const validExtraImages = Array.isArray(extraImages)
       ? extraImages.filter((img: any) => typeof img?.base64 === 'string' && img.base64.length > 0).slice(0, 4)
       : []
     const hasImage = (typeof imageBase64 === 'string' && imageBase64.length > 0) || validExtraImages.length > 0
-    if ((!message || typeof message !== 'string' || message.trim().length === 0) && !hasImage) {
-      return new Response(JSON.stringify({ error: 'Invalid query: message content or image is required.' }), {
+    const hasAudio = typeof audioBase64 === 'string' && audioBase64.length > 0
+    if ((!message || typeof message !== 'string' || message.trim().length === 0) && !hasImage && !hasAudio) {
+      return new Response(JSON.stringify({ error: 'Invalid query: message content, image, or audio is required.' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    if (hasAudio && audioBase64.length > 6_000_000) {
+      return new Response(JSON.stringify({ error: 'Audio recording is too large. Please keep each recording under ~2 minutes.' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
@@ -113,10 +121,12 @@ serve(async (req) => {
     }
 
     // 4. Explicit patient lookup with strict clinic multi-tenant isolation
-    const qLower = message.toLowerCase().trim()
+    const qLower = typeof message === 'string' ? message.toLowerCase().trim() : ''
     const isExplicitPatientLookup =
-      /^(find|search|lookup|open|show|fetch|get)\s+(patient|record|details)\b/i.test(qLower) ||
-      /\b(search patient|find patient|lookup patient|patient details|patient record|patient profile|patient history|details for patient|details of patient|patient pathi|patient oda)\b/i.test(qLower)
+      qLower.length > 0 && (
+        /^(find|search|lookup|open|show|fetch|get)\s+(patient|record|details)\b/i.test(qLower) ||
+        /\b(search patient|find patient|lookup patient|patient details|patient record|patient profile|patient history|details for patient|details of patient|patient pathi|patient oda)\b/i.test(qLower)
+      )
 
     let patientMatches: any[] = []
     if (isExplicitPatientLookup && clinicId && typeof clinicId === 'string') {
@@ -353,11 +363,29 @@ SCHEMA RULES:
 - Return ONLY raw JSON matching this exact schema:
 {"diagnoses":["..."],"clinicalNotes":"...","vitals":{"weight":"","blood_pressure":"","pulse_rate":"","spo2":"","temperature":"","cbg":""},"medicines":[{"type":"Tab.","name":"...","dosage":"...","count":"","route":"Oral","frequency":"1-0-1","duration":"3 Days","notes":"After food"}],"advice":"..."}`
 
-        const rxInputText = `languageHint: ${String(languageHint || 'en-IN')}\ncurrentStep: ${String(currentStep || 'free_dictation')}\nactiveMedIndex: ${Number(activeMedIndex ?? 0)}\ncurrentState: ${JSON.stringify(currentState || {})}\nspokenUtterance: ${safeMessage}${safeAlts.length > 0 ? `\nalternativeTranscripts: ${JSON.stringify(safeAlts)}` : ''}`
+        const cleanAudioMime = (() => {
+          const raw = typeof audioMimeType === 'string' && audioMimeType ? audioMimeType : 'audio/mp4'
+          return raw.split(';')[0].trim().toLowerCase() || 'audio/mp4'
+        })()
+
+        const rxInputText = hasAudio
+          ? `languageHint: ${String(languageHint || 'en-IN')}\ncurrentStep: ${String(currentStep || 'free_dictation')}\nactiveMedIndex: ${Number(activeMedIndex ?? 0)}\ncurrentState: ${JSON.stringify(currentState || {})}\nTASK: First transcribe the attached doctor's spoken audio accurately (English US/India, Tamil/Tanglish, or Japanese), then extract and merge into the clinical English prescription JSON. Include an extra top-level string field "transcript" with what was spoken (translated/cleaned into English if needed, or exact concise text). If the audio is silent/unclear, return empty "transcript": "" and preserve currentState unchanged.`
+          : `languageHint: ${String(languageHint || 'en-IN')}\ncurrentStep: ${String(currentStep || 'free_dictation')}\nactiveMedIndex: ${Number(activeMedIndex ?? 0)}\ncurrentState: ${JSON.stringify(currentState || {})}\nspokenUtterance: ${safeMessage}${safeAlts.length > 0 ? `\nalternativeTranscripts: ${JSON.stringify(safeAlts)}` : ''}`
+
+        const rxParts: any[] = [{ text: rxInputText }]
+        if (hasAudio) {
+          rxParts.push({
+            inlineData: {
+              mimeType: cleanAudioMime,
+              data: audioBase64,
+            },
+          })
+        }
+
         for (const model of modelsToTry.slice(0, 3)) {
           const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiApiKey)}`
           const controller = new AbortController()
-          const timer = setTimeout(() => controller.abort(), 7000)
+          const timer = setTimeout(() => controller.abort(), hasAudio ? 18000 : 7000)
           try {
             const gRes = await fetch(geminiUrl, {
               method: 'POST',
@@ -365,7 +393,7 @@ SCHEMA RULES:
               signal: controller.signal,
               body: JSON.stringify({
                 systemInstruction: { parts: [{ text: rxSystemPrompt }] },
-                contents: [{ role: 'user', parts: [{ text: rxInputText }] }],
+                contents: [{ role: 'user', parts: rxParts }],
                 generationConfig: { temperature: 0.1, maxOutputTokens: 1500, responseMimeType: 'application/json' },
               }),
             })
@@ -384,8 +412,9 @@ SCHEMA RULES:
               if (rawText) {
                 const parsedRaw = JSON.parse(rawText)
                 const parsed = Array.isArray(parsedRaw) ? (parsedRaw[0] || {}) : parsedRaw
+                const transcript = typeof parsed?.transcript === 'string' ? parsed.transcript.trim() : undefined
                 return new Response(
-                  JSON.stringify({ structuredRx: parsed }),
+                  JSON.stringify({ structuredRx: parsed, transcript }),
                   { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
                 )
               }
