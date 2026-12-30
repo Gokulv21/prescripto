@@ -387,6 +387,17 @@ export default function DigitalPrescription({
     const dropdownRef = React.useRef<HTMLDivElement>(null);
     const [isActionsMenuOpen, setIsActionsMenuOpen] = useState(false);
     const actionsMenuRef = React.useRef<HTMLDivElement>(null);
+    const brushPanelRef = React.useRef<HTMLDivElement>(null);
+    const [isColorPanelOpen, setIsColorPanelOpen] = useState(false);
+    const colorPanelRef = React.useRef<HTMLDivElement>(null);
+    const customColorInputRef = React.useRef<HTMLInputElement>(null);
+
+    const closeOtherMenus = (keep?: 'brush' | 'color' | 'snippets' | 'actions') => {
+        if (keep !== 'brush') setIsBrushPanelOpen(false);
+        if (keep !== 'color') setIsColorPanelOpen(false);
+        if (keep !== 'snippets') setIsDropdownOpen(false);
+        if (keep !== 'actions') setIsActionsMenuOpen(false);
+    };
 
     // Save Snippet Dialog State
     const [isSaveSnippetModalOpen, setIsSaveSnippetModalOpen] = useState(false);
@@ -494,16 +505,24 @@ export default function DigitalPrescription({
     }, [effectiveClinicId, effectiveDoctorId]);
 
     React.useEffect(() => {
-        const handleClickOutside = (e: MouseEvent) => {
-            if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        // Use capture-phase pointerdown so finger, stylus pen & mouse taps on canvas or outside always close popovers in 1 tap
+        const handlePointerDownOutside = (e: PointerEvent) => {
+            const target = e.target as Node;
+            if (dropdownRef.current && !dropdownRef.current.contains(target)) {
                 setIsDropdownOpen(false);
             }
-            if (actionsMenuRef.current && !actionsMenuRef.current.contains(e.target as Node)) {
+            if (actionsMenuRef.current && !actionsMenuRef.current.contains(target)) {
                 setIsActionsMenuOpen(false);
             }
+            if (brushPanelRef.current && !brushPanelRef.current.contains(target)) {
+                setIsBrushPanelOpen(false);
+            }
+            if (colorPanelRef.current && !colorPanelRef.current.contains(target)) {
+                setIsColorPanelOpen(false);
+            }
         };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
+        document.addEventListener('pointerdown', handlePointerDownOutside, { capture: true });
+        return () => document.removeEventListener('pointerdown', handlePointerDownOutside, { capture: true });
     }, []);
 
 
@@ -2188,7 +2207,7 @@ export default function DigitalPrescription({
             {/* ── Floating Draggable Canvas Toolbar (Ultra-Slim Single-Row Liquid Glass Capsule) ── */}
             <div 
                 ref={toolbarRef}
-                className="hidden md:flex fixed w-fit max-w-[calc(100vw-1rem)] flex-nowrap justify-start bg-white/75 dark:bg-slate-900/75 backdrop-blur-xl border border-white/80 dark:border-white/20 px-1.5 py-1 rounded-full items-center gap-1 shadow-[0_10px_28px_-8px_rgba(15,23,42,0.2),inset_0_1px_1px_rgba(255,255,255,0.9)] z-50 select-none touch-none"
+                className="hidden md:flex fixed w-fit max-w-[calc(100vw-1rem)] flex-nowrap justify-start bg-white/75 dark:bg-slate-900/75 backdrop-blur-xl border border-white/80 dark:border-white/20 px-1.5 py-1 rounded-full items-center gap-1 shadow-[0_10px_28px_-8px_rgba(15,23,42,0.2),inset_0_1px_1px_rgba(255,255,255,0.9)] z-50 select-none touch-manipulation"
                 style={{
                     transform: `translate3d(calc(-50% + ${toolbarPos.x}px), ${toolbarPos.y}px, 0) rotate(${toolbarTilt.toFixed(2)}deg)`,
                     transition: isDraggingToolbarRef.current ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
@@ -2202,8 +2221,8 @@ export default function DigitalPrescription({
                 onPointerUp={handleToolbarPointerUp}
                 onPointerCancel={handleToolbarPointerUp}
             >
-                {/* Drag Handle */}
-                <div className="drag-handle cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 pl-0.5 pr-1 border-r border-border py-0.5 shrink-0">
+                {/* Drag Handle (touch-none isolated strictly to handle so buttons tap crisply with finger or pen) */}
+                <div className="drag-handle touch-none cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 pl-0.5 pr-1 border-r border-border py-0.5 shrink-0">
                     <GripVertical className="w-3.5 h-3.5" />
                 </div>
 
@@ -2238,20 +2257,22 @@ export default function DigitalPrescription({
 
                     <div className="flex items-center gap-0.5 bg-muted/50 dark:bg-slate-800/50 p-0.5 rounded-full flex-nowrap shrink-0">
                         <div className="flex items-center gap-0.5">
-                            <Button variant={toolMode === 'eraser' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('eraser'); setSelectedPathIndices([]);}} className={`h-7 w-7 p-0 rounded-full ${toolMode==='eraser' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Eraser">
+                            <Button variant={toolMode === 'eraser' ? "secondary" : "ghost"} size="sm" onClick={() => { closeOtherMenus(); setToolMode('eraser'); setSelectedPathIndices([]); }} className={`h-7 w-7 p-0 rounded-full ${toolMode==='eraser' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Eraser">
                                 <Eraser className={`w-3.5 h-3.5 ${toolMode==='eraser' ? 'text-blue-600' : 'text-muted-foreground'}`} />
                             </Button>
-                            <Button variant={toolMode === 'lasso' ? "secondary" : "ghost"} size="sm" onClick={() => {setToolMode('lasso'); setSelectedPathIndices([]);}} className={`h-7 w-7 p-0 rounded-full ${toolMode==='lasso' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Lasso Select">
+                            <Button variant={toolMode === 'lasso' ? "secondary" : "ghost"} size="sm" onClick={() => { closeOtherMenus(); setToolMode('lasso'); setSelectedPathIndices([]); }} className={`h-7 w-7 p-0 rounded-full ${toolMode==='lasso' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Lasso Select">
                                 <Scissors className={`w-3.5 h-3.5 ${toolMode==='lasso' ? 'text-blue-600' : 'text-muted-foreground'}`} />
                             </Button>
-                            <div className="relative">
+                            <div className="relative" ref={brushPanelRef}>
                                 <Button
                                     variant={(toolMode === 'pen' || toolMode === 'highlighter') ? "secondary" : "ghost"}
                                     size="sm"
                                     onClick={() => {
+                                        closeOtherMenus('brush');
                                         if (toolMode !== 'pen' && toolMode !== 'highlighter') {
                                             setToolMode(activeBrush === 'marker' ? 'highlighter' : 'pen');
                                             setSelectedPathIndices([]);
+                                            setIsBrushPanelOpen(true);
                                         } else {
                                             setIsBrushPanelOpen((v) => !v);
                                         }
@@ -2338,8 +2359,11 @@ export default function DigitalPrescription({
                                                     <button
                                                         key={rc}
                                                         type="button"
-                                                        onClick={() => setPenColor(rc)}
-                                                        className={`w-5 h-5 rounded-full border ${penColor === rc ? 'ring-2 ring-primary border-white scale-110' : 'border-black/15'}`}
+                                                        onClick={() => {
+                                                            setPenColor(rc);
+                                                            setIsBrushPanelOpen(false);
+                                                        }}
+                                                        className={`w-6 h-6 rounded-full border ${penColor === rc ? 'ring-2 ring-primary border-white scale-110' : 'border-black/15'}`}
                                                         style={{ backgroundColor: rc }}
                                                     />
                                                 ))}
@@ -2369,7 +2393,10 @@ export default function DigitalPrescription({
                                       <Button 
                                           variant="ghost" 
                                           size="sm" 
-                                          onClick={() => setIsActionsMenuOpen(!isActionsMenuOpen)} 
+                                          onClick={() => {
+                                              closeOtherMenus('actions');
+                                              setIsActionsMenuOpen((v) => !v);
+                                          }} 
                                           className="h-8 w-8 p-0 text-slate-600 bg-slate-50 hover:bg-slate-100 rounded-md"
                                           title="More actions"
                                       >
@@ -2449,27 +2476,79 @@ export default function DigitalPrescription({
                                         <button
                                             key={swatch}
                                             type="button"
-                                            onClick={() => setPenColor(swatch)}
-                                            className={`w-4 h-4 rounded-full border transition-transform ${penColor === swatch ? 'scale-125 ring-2 ring-primary/50 border-white' : 'border-black/15 hover:scale-110'}`}
+                                            onClick={() => {
+                                                closeOtherMenus();
+                                                setPenColor(swatch);
+                                            }}
+                                            className={`w-5 h-5 rounded-full border transition-transform ${penColor === swatch ? 'scale-115 ring-2 ring-primary/50 border-white' : 'border-black/15 hover:scale-110'}`}
                                             style={{ backgroundColor: swatch }}
                                             title={`Ink ${swatch}`}
                                         />
                                     ))}
-                                    <label
-                                        className="relative w-6 h-6 ml-0.5 rounded-full cursor-pointer shrink-0 p-[4px] shadow-sm transition-transform hover:scale-110 active:scale-95"
-                                        style={{
-                                            background: 'conic-gradient(from 0deg, #ef4444, #f97316, #eab308, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
-                                        }}
-                                        title="Custom Color Wheel"
-                                    >
-                                        <span className="block w-full h-full rounded-full bg-white dark:bg-slate-900 ring-1 ring-black/10" />
+                                    <div className="relative flex items-center" ref={colorPanelRef}>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                closeOtherMenus('color');
+                                                setIsColorPanelOpen((v) => !v);
+                                            }}
+                                            className={`relative w-6 h-6 ml-0.5 rounded-full cursor-pointer shrink-0 p-[4px] shadow-sm transition-transform hover:scale-110 active:scale-95 ${isColorPanelOpen ? 'ring-2 ring-primary' : ''}`}
+                                            style={{
+                                                background: 'conic-gradient(from 0deg, #ef4444, #f97316, #eab308, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
+                                            }}
+                                            title="More Ink Colors"
+                                            aria-label="Choose ink color"
+                                        >
+                                            <span
+                                                className="block w-full h-full rounded-full ring-1 ring-black/15"
+                                                style={{ backgroundColor: penColor }}
+                                            />
+                                        </button>
                                         <input
+                                            ref={customColorInputRef}
                                             type="color"
                                             value={penColor}
-                                            onChange={(e) => setPenColor(e.target.value)}
-                                            className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                                            onChange={(e) => {
+                                                setPenColor(e.target.value);
+                                                setIsColorPanelOpen(false);
+                                            }}
+                                            className="sr-only"
+                                            tabIndex={-1}
+                                            aria-hidden="true"
                                         />
-                                    </label>
+                                        {isColorPanelOpen && (
+                                            <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-56 rounded-2xl border border-white/80 dark:border-white/15 bg-white/85 dark:bg-slate-900/90 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-3 z-[120] space-y-2.5 animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
+                                                <div className="flex items-center justify-between">
+                                                    <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Ink Colors</p>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => customColorInputRef.current?.click()}
+                                                        className="text-[10px] font-bold text-primary hover:underline px-1.5 py-0.5 rounded-md"
+                                                    >
+                                                        Custom Wheel
+                                                    </button>
+                                                </div>
+                                                <div className="grid grid-cols-6 gap-2">
+                                                    {[
+                                                        '#0f172a', '#00009F', '#2563eb', '#0284c7', '#0d9488', '#16a34a',
+                                                        '#ca8a04', '#ea580c', '#dc2626', '#db2777', '#7c3aed', '#64748b',
+                                                    ].map((c) => (
+                                                        <button
+                                                            key={c}
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setPenColor(c);
+                                                                setIsColorPanelOpen(false);
+                                                            }}
+                                                            className={`w-6 h-6 rounded-full border transition-transform ${penColor.toLowerCase() === c.toLowerCase() ? 'ring-2 ring-primary border-white scale-115 shadow-sm' : 'border-black/15 hover:scale-110'}`}
+                                                            style={{ backgroundColor: c }}
+                                                            aria-label={`Select color ${c}`}
+                                                        />
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                             )}
                         </div>
@@ -2576,7 +2655,10 @@ export default function DigitalPrescription({
                                <Button 
                                    variant="ghost" 
                                    size="sm" 
-                                   onClick={() => setIsDropdownOpen(!isDropdownOpen)} 
+                                   onClick={() => {
+                                       closeOtherMenus('snippets');
+                                       setIsDropdownOpen((v) => !v);
+                                   }} 
                                    className="h-7 px-2 text-[11px] text-blue-600 bg-blue-50/80 hover:bg-blue-100 font-bold rounded-full flex items-center gap-1"
                                >
                                   <BookOpen className="w-3.5 h-3.5" /> Snippets
