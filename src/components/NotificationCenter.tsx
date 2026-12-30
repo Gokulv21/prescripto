@@ -329,7 +329,9 @@ export default function NotificationCenter() {
           ? (slug ? `${slug}/billing?tab=approvals` : 'billing?tab=approvals')
           : nType === 'shift_approval'
             ? (slug ? `${slug}/appointments?tab=schedules` : 'appointments?tab=schedules')
-            : (slug ? `${slug}/dashboard` : 'dashboard');
+            : (nType === 'appointment_booked' || nType === 'appointment_cancelled')
+              ? (slug ? `${slug}/appointments` : 'appointments')
+              : (slug ? `${slug}/dashboard` : 'dashboard');
         triggerNativePwaNotification({
           title: nTitle,
           body: nMsg,
@@ -598,6 +600,13 @@ export default function NotificationCenter() {
                     key={notif.id}
                     onClick={() => {
                       if (!notif.is_read) markAsRead(notif.id);
+                      if (notif.type === 'appointment_booked' || notif.type === 'appointment_cancelled') {
+                        setMenuOpen(false);
+                        navigate(slug ? `/${slug}/appointments` : '/appointments');
+                      } else if (notif.type === 'shift_approval') {
+                        setMenuOpen(false);
+                        navigate(slug ? `/${slug}/appointments?tab=schedules` : '/appointments?tab=schedules');
+                      }
                     }}
                     className={cn(
                       "p-3.5 rounded-xl border transition-all relative group mb-1.5 cursor-pointer",

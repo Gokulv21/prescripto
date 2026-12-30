@@ -158,6 +158,8 @@ export default function Appointments() {
   // Owner Schedule Editor state (grouped & collapsible by role)
   const [editingMemberId, setEditingMemberId] = useState('');
   const [savingDay, setSavingDay] = useState<number | null>(null);
+  const [cancelTargetAppt, setCancelTargetAppt] = useState<ClinicAppointment | null>(null);
+  const [cancellingAppt, setCancellingAppt] = useState(false);
   const [expandedRoles, setExpandedRoles] = useState<Record<'owner' | 'doctor' | 'staff', boolean>>({
     owner: true,
     doctor: true,
@@ -175,7 +177,7 @@ export default function Appointments() {
       .catch(() => {});
   }, [qrModalOpen, publicBookingUrl]);
 
-  // Load clinic active team members (Doctors + Staff + Owner; NEVER platform superadmin)
+  // Load clinic active team members (Doctors & Owners first, then Staff; NEVER platform superadmin)
   const { data: teamMembers = [] } = useQuery<TeamMember[]>({
     queryKey: ['clinicTeamForAppointments', clinic?.id],
     enabled: !!clinic?.id,
@@ -185,13 +187,15 @@ export default function Appointments() {
         .select('user_id, id, full_name, role, email, is_superadmin')
         .eq('clinic_id', clinic.id);
       if (error) throw error;
+      const order: Record<'owner' | 'doctor' | 'staff', number> = { doctor: 0, owner: 1, staff: 2 };
       return (data || [])
         .filter((p: any) => p.role && !String(p.role).startsWith('former_') && !isPlatformSuperadminUser(p))
         .map((p: any) => ({
           id: p.user_id || p.id,
           full_name: p.full_name || 'Member',
           role: (p.role === 'owner' || p.role === 'staff' ? p.role : 'doctor') as 'owner' | 'doctor' | 'staff',
-        }));
+        }))
+        .sort((a, b) => order[a.role] - order[b.role] || a.full_name.localeCompare(b.full_name));
     },
   });
 
@@ -200,8 +204,9 @@ export default function Appointments() {
     [teamMembers]
   );
 
+  // Default to a Doctor or Owner (never silently select a collapsed Nurse row by accident)
   const effectiveEditMember =
-    teamMembers.find((m) => m.id === editingMemberId) || teamMembers[0] || null;
+    teamMembers.find((m) => m.id === editingMemberId) || doctorsList[0] || teamMembers[0] || null;
 
   const { data: schedulesRes, refetch: refetchSchedules } = useQuery({
     queryKey: ['clinicSchedules', clinic?.id],
@@ -241,9 +246,14 @@ export default function Appointments() {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'appointments', filter: `clinic_id=eq.${clinic.id}` },
-        () => {
+        (payload: any) => {
+          if (payload?.eventType === 'INSERT' && payload?.new?.booking_source === 'qr_public') {
+            toast.info(`New QR Appointment: ${payload.new.patient_name}`, {
+              description: `${payload.new.doctor_name} · ${formatSlotDisplay(payload.new.slot_time)} (${payload.new.appointment_date})`,
+            });
+          }
           if (apptsTimer) clearTimeout(apptsTimer);
-          apptsTimer = setTimeout(() => refetchAppts(), 600);
+          apptsTimer = setTimeout(() => refetchAppts(), 450);
         }
       )
       .on(
@@ -768,11 +778,7 @@ export default function Appointments() {
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                onClick={async () => {
-                                  await updateAppointmentStatus(appt.id, 'cancelled');
-                                  toast.info('Appointment cancelled');
-                                  refetchAppts();
-                                }}
+                                onClick={() => setCancelTargetAppt(appt)}
                                 className="h-8 rounded-xl text-xs font-bold text-rose-600"
                               >
                                 Cancel
@@ -971,8 +977,29 @@ export default function Appointments() {
                     })}
                   </div>
 
+                  {doctorsList.length > 0 &&
+                    !schedules.some(
+                      (s) => s.is_active && (s.staff_role === 'doctor' || s.staff_role === 'owner')
+                    ) && (
+                      <div className="rounded-2xl border border-amber-300/80 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <span>
+                          <strong>No Doctor or Owner shifts are enabled yet.</strong> Patients scanning your Public Booking QR only see Doctors/Owners with active days. Select a Doctor above and turn on their days.
+                        </span>
+                      </div>
+                    )}
+
                   {effectiveEditMember && (
                     <div className="divide-y divide-border/60 rounded-2xl border border-border overflow-hidden">
+                      <div className="px-3.5 py-2.5 bg-muted/40 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs font-black text-foreground">
+                          <Stethoscope className="w-3.5 h-3.5 text-primary" />
+                          <span>Configuring shifts for: {effectiveEditMember.full_name}</span>
+                          <Badge variant="secondary" className="text-[10px] uppercase font-black px-2 py-0 rounded-full">
+                            {effectiveEditMember.role === 'staff' ? 'Staff / Nurse (Internal)' : effectiveEditMember.role}
+                          </Badge>
+                        </div>
+                      </div>
                       {DAY_NAMES.map((dayName, dow) => {
                         const s = schedules.find(
                           (item) => item.user_id === effectiveEditMember.id && item.day_of_week === dow
@@ -1604,6 +1631,74 @@ export default function Appointments() {
               Send Approval Request
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Cancel Appointment Warning Confirmation Overlay */}
+      <Dialog open={Boolean(cancelTargetAppt)} onOpenChange={(open) => !open && !cancellingAppt && setCancelTargetAppt(null)}>
+        <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl shadow-2xl p-6">
+          {cancelTargetAppt && (
+            <>
+              <DialogHeader className="space-y-2.5 text-left">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
+                  </div>
+                  <div>
+                    <DialogTitle className="text-base font-black text-foreground">
+                      Cancel Appointment?
+                    </DialogTitle>
+                    <p className="text-xs font-bold text-rose-600 dark:text-rose-400">
+                      {cancelTargetAppt.patient_name} · {formatSlotDisplay(cancelTargetAppt.slot_time)}
+                    </p>
+                  </div>
+                </div>
+                <DialogDescription className="text-xs sm:text-sm text-muted-foreground leading-relaxed pt-1">
+                  Warning: Cancelling <strong>{cancelTargetAppt.patient_name}</strong>&apos;s appointment with <strong>{cancelTargetAppt.doctor_name}</strong> on <strong>{cancelTargetAppt.appointment_date}</strong> will immediately release this time slot for other bookings.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter className="flex flex-row gap-2.5 sm:justify-end pt-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={cancellingAppt}
+                  onClick={() => setCancelTargetAppt(null)}
+                  className="rounded-full font-bold text-xs flex-1 sm:flex-none"
+                >
+                  Keep Appointment
+                </Button>
+                <Button
+                  type="button"
+                  disabled={cancellingAppt}
+                  onClick={async () => {
+                    setCancellingAppt(true);
+                    try {
+                      await updateAppointmentStatus(cancelTargetAppt.id, 'cancelled');
+                      try {
+                        await (supabase as any).rpc('notify_clinic_team', {
+                          p_clinic_id: clinic.id,
+                          p_title: 'Appointment Cancelled',
+                          p_message: `${cancelTargetAppt.patient_name} (${cancelTargetAppt.doctor_name}, ${cancelTargetAppt.appointment_date} at ${cancelTargetAppt.slot_time}) was cancelled by staff.`,
+                          p_type: 'appointment_cancelled',
+                        });
+                      } catch {}
+                      toast.info('Appointment cancelled');
+                      setCancelTargetAppt(null);
+                      refetchAppts();
+                    } catch (err: any) {
+                      toast.error(err?.message || 'Could not cancel appointment');
+                    } finally {
+                      setCancellingAppt(false);
+                    }
+                  }}
+                  className="rounded-full font-black text-xs flex-1 sm:flex-none bg-rose-600 hover:bg-rose-700 text-white"
+                >
+                  {cancellingAppt && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />}
+                  Yes, Cancel
+                </Button>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 
