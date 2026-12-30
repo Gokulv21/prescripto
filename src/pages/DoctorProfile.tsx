@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SwipeableTabContent } from "@/components/ui/swipeable-tabs";
 import { toast } from 'sonner';
 import { getPatientCurrentAge, formatAge, parseProfileBio, isDigitalSignatureEnabled } from '@/lib/utils';
 import { clearPrescriptionProfileCache } from '@/components/PrescriptionTemplate';
@@ -1414,7 +1415,7 @@ export default function DoctorProfile() {
             </div>
 
             <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full space-y-6 sm:space-y-8">
-                <div className="bg-slate-900/[0.06] dark:bg-white/[0.08] backdrop-blur-xl p-1.5 rounded-2xl sm:rounded-full border border-slate-900/[0.05] dark:border-white/[0.08] w-full sm:w-fit grid grid-cols-2 sm:flex sm:items-center gap-1 shadow-inner">
+                <div className="bg-slate-900/[0.06] dark:bg-white/[0.08] backdrop-blur-xl p-1.5 rounded-full border border-slate-900/[0.05] dark:border-white/[0.08] w-fit max-w-full flex items-center gap-1 overflow-x-auto scrollbar-none shadow-inner">
                     {[
                         { id: 'overview', label: 'Overview', icon: LayoutDashboard },
                         { id: 'analytics', label: 'Analytics', icon: BarChart3 },
@@ -1429,7 +1430,7 @@ export default function DoctorProfile() {
                                 type="button"
                                 onClick={() => handleTabChange(t.id)}
                                 className={cn(
-                                    "relative z-10 flex items-center justify-center gap-1.5 rounded-xl sm:rounded-full px-3 sm:px-5 py-2 font-extrabold text-[11px] sm:text-xs uppercase tracking-wider transition-colors whitespace-nowrap",
+                                    "relative z-10 flex items-center justify-center gap-1.5 rounded-full px-3.5 sm:px-5 py-2 font-extrabold text-[11px] sm:text-xs uppercase tracking-wider transition-colors whitespace-nowrap shrink-0",
                                     isActive
                                         ? "text-slate-900 dark:text-white"
                                         : "text-muted-foreground hover:text-foreground"
@@ -1439,7 +1440,7 @@ export default function DoctorProfile() {
                                     <motion.span
                                         layoutId="profile-tab-pill"
                                         transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                                        className="absolute inset-0 rounded-xl sm:rounded-full bg-white dark:bg-slate-800 shadow-[0_2px_10px_rgba(15,23,42,0.12)] -z-10"
+                                        className="absolute inset-0 rounded-full bg-white dark:bg-slate-800 shadow-[0_2px_10px_rgba(15,23,42,0.12)] -z-10"
                                     />
                                 )}
                                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -1449,6 +1450,11 @@ export default function DoctorProfile() {
                     })}
                 </div>
 
+                <SwipeableTabContent
+                    tabs={['overview', 'analytics', 'protocols', 'settings'] as const}
+                    value={(activeTab as 'overview' | 'analytics' | 'protocols' | 'settings')}
+                    onChange={(next) => handleTabChange(next)}
+                >
                 <TabsContent value="overview" className="space-y-6 focus-visible:outline-none">
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                         {/* Card 1: Total Patients Treated — Clean Apple Glass (no harsh top color bar) */}
@@ -2136,6 +2142,7 @@ export default function DoctorProfile() {
                             </Button>
                         </div>
                     </form></TabsContent>
+                </SwipeableTabContent>
             </Tabs>
 
             {/* Add Protocol Dialog */}

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { SwipeableTabContent } from '@/components/ui/swipeable-tabs';
 import { toast } from 'sonner';
 import QRCode from 'qrcode';
 import { 
@@ -786,8 +787,8 @@ export default function ClinicSettings() {
         </div>
       )}
 
-      {/* ── TOP HORIZONTAL SETTINGS TAB BAR (Responsive: 2x2 Grid on Mobile, Seamless Strip on Desktop) ── */}
-      <div className="bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl rounded-2xl sm:rounded-full border border-slate-900/[0.06] dark:border-white/[0.04] p-2 sm:p-1.5 shadow-[0_8px_24px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.65)] grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-1.5 sm:overflow-x-auto scrollbar-none">
+      {/* ── TOP HORIZONTAL SETTINGS TAB BAR (Unified Rounded-Full Pill Bar across Mobile & Desktop) ── */}
+      <div className="bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl rounded-full border border-slate-900/[0.06] dark:border-white/[0.04] p-1.5 shadow-[0_8px_24px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.65)] flex items-center gap-1.5 overflow-x-auto scrollbar-none">
         {[
           { 
             id: 'clinic_info', 
@@ -838,7 +839,7 @@ export default function ClinicSettings() {
               type="button"
               onClick={() => setActiveTab(tab.id as any)}
               className={cn(
-                "relative z-10 w-full flex items-center gap-2 sm:gap-2.5 p-2 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-full transition-colors group sm:flex-1 sm:min-w-[170px]",
+                "relative z-10 shrink-0 flex items-center gap-2 sm:gap-2.5 px-3.5 py-2 rounded-full transition-colors group sm:flex-1 sm:min-w-[170px]",
                 isActive
                   ? "text-primary-foreground font-bold"
                   : "bg-slate-50/70 sm:bg-transparent dark:bg-slate-800/40 sm:dark:bg-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-medium"
@@ -848,11 +849,11 @@ export default function ClinicSettings() {
                 <motion.span
                   layoutId="settings-tab-pill"
                   transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                  className="absolute inset-0 rounded-xl sm:rounded-full bg-[linear-gradient(135deg,hsl(var(--primary))_0%,color-mix(in_srgb,hsl(var(--primary))_78%,#0f172a)_100%)] shadow-[0_6px_18px_-5px_hsl(var(--primary)/0.45),inset_0_1px_0_rgba(255,255,255,0.28)] -z-10"
+                  className="absolute inset-0 rounded-full bg-[linear-gradient(135deg,hsl(var(--primary))_0%,color-mix(in_srgb,hsl(var(--primary))_78%,#0f172a)_100%)] shadow-[0_6px_18px_-5px_hsl(var(--primary)/0.45),inset_0_1px_0_rgba(255,255,255,0.28)] -z-10"
                 />
               )}
               <div className={cn(
-                "p-1.5 sm:p-2 rounded-lg sm:rounded-full transition-colors shrink-0",
+                "p-1.5 sm:p-2 rounded-full transition-colors shrink-0",
                 isActive 
                   ? "bg-white/20 text-primary-foreground" 
                   : "bg-white/90 dark:bg-slate-800 text-slate-500 shadow-2xs group-hover:text-primary dark:group-hover:text-primary"
@@ -879,7 +880,12 @@ export default function ClinicSettings() {
         })}
       </div>
 
-      {/* Main Settings Grid Layout */}
+      {/* Main Settings Grid Layout (Swipe left/right between Clinic Settings tabs) */}
+      <SwipeableTabContent
+        tabs={['clinic_info', 'prescriptions', 'billing', 'subscription', 'themes'] as const}
+        value={activeTab}
+        onChange={(next) => setActiveTab(next)}
+      >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
         {/* ── ACTIVE FORM / CONFIGURATION COLUMN ── */}
@@ -2115,6 +2121,7 @@ export default function ClinicSettings() {
         )}
 
       </div>
+      </SwipeableTabContent>
     </div>
   );
 }

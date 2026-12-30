@@ -1,5 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SwipeableTabContent } from "@/components/ui/swipeable-tabs";
 import pikoLogo from "@/assets/piko-logo.png";
 import { CreditCard, Activity, ShieldAlert, Wrench, Shield, Clock, User, Fingerprint, Search, MessageSquare } from "lucide-react";
 import PageBanner from "@/components/PageBanner";
@@ -23,6 +24,7 @@ import { adminOverrideSubscription, getSubscriptionSnapshot } from "@/lib/subscr
 import SubscriptionCheckoutModal from "@/components/SubscriptionCheckoutModal";
 
 export default function SaaSManagement() {
+  const [activeTab, setActiveTab] = useState<'subscription' | 'usage' | 'piko' | 'audit'>('subscription');
   const [pikoSearchTerm, setPikoSearchTerm] = useState("");
   const [checkoutClinic, setCheckoutClinic] = useState<any | null>(null);
 
@@ -98,22 +100,27 @@ export default function SaaSManagement() {
       </PageBanner>
 
       <div className="px-4 md:px-8 mt-8">
-         <Tabs defaultValue="subscription" className="w-full">
-            <TabsList className="bg-card w-full flex border-b border-border p-1 rounded-2xl shadow-sm mb-6 h-auto">
-               <TabsTrigger value="subscription" className="flex-1 py-3 text-xs md:text-sm font-bold gap-2 data-[state=active]:bg-blue-500/10 data-[state=active]:text-blue-600 rounded-xl">
+         <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="w-full">
+            <TabsList className="bg-slate-900/[0.06] dark:bg-white/[0.08] w-full flex border border-slate-900/[0.05] dark:border-white/[0.08] p-1 rounded-full shadow-sm mb-6 h-auto overflow-x-auto scrollbar-none">
+               <TabsTrigger value="subscription" className="flex-1 py-2.5 text-xs md:text-sm font-bold gap-2 rounded-full">
                  <CreditCard className="w-4 h-4" /> Subscription
                </TabsTrigger>
-               <TabsTrigger value="usage" className="flex-1 py-3 text-xs md:text-sm font-bold gap-2 data-[state=active]:bg-purple-500/10 data-[state=active]:text-purple-600 rounded-xl">
+               <TabsTrigger value="usage" className="flex-1 py-2.5 text-xs md:text-sm font-bold gap-2 rounded-full">
                  <Activity className="w-4 h-4" /> Usage Limits
                </TabsTrigger>
-               <TabsTrigger value="piko" className="flex-1 py-3 text-xs md:text-sm font-bold gap-2 data-[state=active]:bg-emerald-500/10 data-[state=active]:text-emerald-600 rounded-xl">
+               <TabsTrigger value="piko" className="flex-1 py-2.5 text-xs md:text-sm font-bold gap-2 rounded-full">
                  <img src={pikoLogo} alt="ぴこ AI" className="w-4 h-4 object-contain" /> ぴこ AI Searches
                </TabsTrigger>
-               <TabsTrigger value="audit" className="flex-1 py-3 text-xs md:text-sm font-bold gap-2 data-[state=active]:bg-amber-500/10 data-[state=active]:text-amber-600 rounded-xl">
+               <TabsTrigger value="audit" className="flex-1 py-2.5 text-xs md:text-sm font-bold gap-2 rounded-full">
                  <ShieldAlert className="w-4 h-4" /> Audit Logs
                </TabsTrigger>
             </TabsList>
 
+            <SwipeableTabContent
+              tabs={['subscription', 'usage', 'piko', 'audit'] as const}
+              value={activeTab}
+              onChange={setActiveTab}
+            >
             <TabsContent value="subscription" className="space-y-4">
               <Card className="rounded-[2rem] overflow-hidden">
                 <CardHeader className="border-b border-border/60">
@@ -380,6 +387,7 @@ export default function SaaSManagement() {
                     </CardContent>
                 </Card>
             </TabsContent>
+            </SwipeableTabContent>
          </Tabs>
       </div>
     </div>

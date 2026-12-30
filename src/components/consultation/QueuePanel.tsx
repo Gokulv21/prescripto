@@ -4,6 +4,10 @@ import { Badge } from '@/components/ui/badge';
 import { cn, formatAge } from '@/lib/utils';
 import { Loader2, RefreshCw, Users, Bell, Clock, AlertTriangle } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { SwipeableTabContent } from '@/components/ui/swipeable-tabs';
+
+const QUEUE_TABS = ['all', 'waiting', 'in_consultation'] as const;
+type QueueTab = typeof QUEUE_TABS[number];
 
 interface QueuePanelProps {
   queue: any[];
@@ -23,7 +27,7 @@ export default function QueuePanel({
   onCallPatient,
 }: QueuePanelProps) {
   const [now, setNow] = React.useState(Date.now());
-  const [statusFilter, setStatusFilter] = React.useState<'all' | 'waiting' | 'in_consultation'>('all');
+  const [statusFilter, setStatusFilter] = React.useState<QueueTab>('all');
   const [sortBy, setSortBy] = React.useState<'token' | 'wait' | 'priority'>('token');
 
   React.useEffect(() => {
@@ -109,7 +113,7 @@ export default function QueuePanel({
         {/* Apple-style Segmented Control & Sort Pill */}
         <div className="px-4 pb-3 border-b border-slate-900/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 flex-wrap shrink-0">
           <div className="flex items-center p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.04] dark:border-white/[0.06]">
-            {(['all', 'waiting', 'in_consultation'] as const).map((st) => {
+            {QUEUE_TABS.map((st) => {
               const isActive = statusFilter === st;
               return (
                 <button
@@ -147,8 +151,14 @@ export default function QueuePanel({
           </select>
         </div>
 
-        {/* Patient Cards List */}
-        <div className="flex-1 overflow-y-auto p-2.5 space-y-2 bg-slate-900/[0.025] dark:bg-black/10">
+        {/* Patient Cards List (Supports Instagram-like horizontal swipe between All / Wait / Active) */}
+        <SwipeableTabContent
+          tabs={QUEUE_TABS}
+          value={statusFilter}
+          onChange={setStatusFilter}
+          className="flex-1 overflow-y-auto p-2.5 bg-slate-900/[0.025] dark:bg-black/10 select-none sm:select-auto"
+          innerClassName="space-y-2"
+        >
         {(() => {
           const filteredQueue = queue
             .filter((v) => statusFilter === 'all' || v.status === statusFilter)
@@ -269,7 +279,7 @@ export default function QueuePanel({
             );
           });
         })()}
-        </div>
+        </SwipeableTabContent>
       </div>
     </div>
   );

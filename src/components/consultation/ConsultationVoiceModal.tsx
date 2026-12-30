@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
 import {
   Mic,
   MicOff,
@@ -30,6 +30,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { AgentState, Orb } from '@/components/ui/orb';
 import { cn, formatAge } from '@/lib/utils';
 import { useModalBackHandler } from '@/lib/backNavigation';
 import { printPrescription } from '@/lib/printPrescription';
@@ -61,6 +62,8 @@ import {
   type StructuredVoiceVitals,
   type VoiceLang,
 } from '@/lib/voiceRecognition';
+
+type VoiceEditSection = 'diagnosis' | 'notes' | 'medicines' | 'advice';
 
 type VoiceStepId =
   | 'diagnosis'
@@ -294,6 +297,18 @@ export default function ConsultationVoiceModal({
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
   const [showProtocolMenu, setShowProtocolMenu] = useState(false);
   const [printOnStationery, setPrintOnStationery] = useState(false);
+  const [activeEditSection, setActiveEditSection] = useState<VoiceEditSection | null>(null);
+  const [activeEditMedIdx, setActiveEditMedIdx] = useState<number | null>(null);
+
+  const workspaceScrollRef = useRef<HTMLDivElement | null>(null);
+  const sectionRefs = useRef<Record<VoiceEditSection, HTMLDivElement | null>>({
+    diagnosis: null,
+    notes: null,
+    medicines: null,
+    advice: null,
+  });
+  const medRowRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const editHighlightTimerRef = useRef<number | null>(null);
 
   const recognitionRef = useRef<any>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -438,6 +453,10 @@ export default function ConsultationVoiceModal({
 
     return () => {
       mountedRef.current = false;
+      if (editHighlightTimerRef.current) {
+        window.clearTimeout(editHighlightTimerRef.current);
+        editHighlightTimerRef.current = null;
+      }
       if (aiFlushTimerRef.current) {
         window.clearTimeout(aiFlushTimerRef.current);
         aiFlushTimerRef.current = null;
@@ -606,6 +625,94 @@ export default function ConsultationVoiceModal({
     );
   }, []);
 
+  const triggerSectionEditHighlight = useCallback((section: VoiceEditSection, medIdx?: number) => {
+    setActiveEditSection(section);
+    setActiveEditMedIdx(typeof medIdx === 'number' ? medIdx : null);
+    if (editHighlightTimerRef.current) {
+      window.clearTimeout(editHighlightTimerRef.current);
+    }
+    editHighlightTimerRef.current = window.setTimeout(() => {
+      if (!mountedRef.current) return;
+      setActiveEditSection(null);
+      setActiveEditMedIdx(null);
+    }, 2400);
+
+    // Scroll actively edited section into the clear upper area above the floating Live Orb
+    window.setTimeout(() => {
+      if (!mountedRef.current) return;
+      const container = workspaceScrollRef.current;
+      const target =
+        section === 'medicines' && typeof medIdx === 'number' && medRowRefs.current[medIdx]
+          ? medRowRefs.current[medIdx]
+          : sectionRefs.current[section];
+      if (!container || !target) return;
+      const containerRect = container.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      const nextTop = container.scrollTop + (targetRect.top - containerRect.top) - 10;
+      container.scrollTo({ top: Math.max(0, nextTop), behavior: 'smooth' });
+    }, 60);
+  }, []);
+
+  const detectAndHighlightRxChanges = useCallback(
+    (
+      prevRx: StructuredVoiceRx,
+      nextPartial: {
+        diagnoses?: string[];
+        clinicalNotes?: string;
+        medicines?: Medicine[];
+        advice?: string;
+      },
+      preferredMedIdx?: number
+    ) => {
+      const dxChanged =
+        Array.isArray(nextPartial.diagnoses) &&
+        JSON.stringify(nextPartial.diagnoses) !== JSON.stringify(prevRx.diagnoses || []);
+      const notesChanged =
+        typeof nextPartial.clinicalNotes === 'string' &&
+        nextPartial.clinicalNotes.trim() !== (prevRx.clinicalNotes || '').trim();
+
+      const validNextMeds = Array.isArray(nextPartial.medicines)
+        ? nextPartial.medicines.filter((m) => (m.name || '').trim().length > 0)
+        : [];
+      const validPrevMeds = (prevRx.medicines || []).filter((m) => (m.name || '').trim().length > 0);
+      let medsChanged = false;
+      let changedMedIdx = preferredMedIdx ?? 0;
+      if (validNextMeds.length > 0) {
+        if (validNextMeds.length !== validPrevMeds.length) {
+          medsChanged = true;
+          changedMedIdx = Math.max(0, validNextMeds.length - 1);
+        } else {
+          for (let i = 0; i < validNextMeds.length; i++) {
+            if (JSON.stringify(validNextMeds[i]) !== JSON.stringify(validPrevMeds[i])) {
+              medsChanged = true;
+              changedMedIdx = i;
+              break;
+            }
+          }
+        }
+      }
+
+      const adviceChanged =
+        typeof nextPartial.advice === 'string' &&
+        nextPartial.advice.trim() !== (prevRx.advice || '').trim();
+
+      if (dxChanged && (prevRx.diagnoses || []).length === 0) {
+        triggerSectionEditHighlight('diagnosis');
+      } else if (dxChanged && !notesChanged && !medsChanged && !adviceChanged) {
+        triggerSectionEditHighlight('diagnosis');
+      } else if (adviceChanged) {
+        triggerSectionEditHighlight('advice');
+      } else if (medsChanged) {
+        triggerSectionEditHighlight('medicines', changedMedIdx);
+      } else if (notesChanged) {
+        triggerSectionEditHighlight('notes');
+      } else if (dxChanged) {
+        triggerSectionEditHighlight('diagnosis');
+      }
+    },
+    [triggerSectionEditHighlight]
+  );
+
   const runAiClinicalMapping = useCallback(
     async (spokenText: string, stepId: string, medIdxSnapshot: number, isFreeMode: boolean) => {
       if (isFreeMode) {
@@ -673,15 +780,22 @@ export default function ConsultationVoiceModal({
             if (/\b(?:uri|cold|coryza)\b/i.test(normalizedFull)) dxMatches.push('URI');
             if (/\bcough\b/i.test(normalizedFull)) dxMatches.push('COUGH');
             if (/\bafi\b/i.test(normalizedFull)) dxMatches.push('AFI');
-            if (dxMatches.length > 0) {
+            const nextDxList = dxMatches.length > 0
+              ? Array.from(new Set([...(snapshotState.diagnoses || []), ...dxMatches]))
+              : undefined;
+            if (nextDxList) {
               setDiagnoses((prev) => Array.from(new Set([...prev, ...dxMatches])));
             }
 
+            let nextAdvStr: string | undefined;
             if (/\b(rest|water|fluids|advice)\b/i.test(normalizedFull)) {
               const advParts: string[] = [];
               if (/\brest\b/i.test(normalizedFull)) advParts.push('Take adequate rest.');
               if (/\b(water|fluids)\b/i.test(normalizedFull)) advParts.push('Drink plenty of fluids.');
-              if (advParts.length > 0) setAdvice(advParts.join(' '));
+              if (advParts.length > 0) {
+                nextAdvStr = advParts.join(' ');
+                setAdvice(nextAdvStr);
+              }
             }
 
             // Do not overwrite already-polished clinical notes with raw fallback dictation when AI is offline
@@ -689,9 +803,20 @@ export default function ConsultationVoiceModal({
               .replace(/\b(?:tablet|capsule|syrup|injection|paracetamol|dolo|amoxicillin|azithromycin|cetirizine|pantop|after food|before food|take adequate rest|drink plenty of water|advice)\b/gi, ' ')
               .replace(/\s+/g, ' ')
               .trim();
-            if (noteClean && !/[\u0B80-\u0BFF]/.test(noteClean) && !snapshotState.clinicalNotes) {
-              setClinicalNotes(noteClean.charAt(0).toUpperCase() + noteClean.slice(1));
+            const nextNotesStr =
+              noteClean && !/[\u0B80-\u0BFF]/.test(noteClean) && !snapshotState.clinicalNotes
+                ? noteClean.charAt(0).toUpperCase() + noteClean.slice(1)
+                : undefined;
+            if (nextNotesStr) {
+              setClinicalNotes(nextNotesStr);
             }
+
+            detectAndHighlightRxChanges(snapshotState, {
+              diagnoses: nextDxList,
+              clinicalNotes: nextNotesStr,
+              medicines: hasMedCue && parsedMeds.name ? [parsedMeds] : undefined,
+              advice: nextAdvStr,
+            });
           }
           return;
         }
@@ -765,6 +890,34 @@ export default function ConsultationVoiceModal({
             setAdvice(nextAdvice);
           }
         }
+
+        detectAndHighlightRxChanges(
+          snapshotState,
+          {
+            diagnoses: Array.isArray(aiParsed.diagnoses)
+              ? isFreeMode || stepId === 'preview_edit'
+                ? aiParsed.diagnoses
+                : aiParsed.diagnoses.length > 0
+                  ? Array.from(new Set([...(snapshotState.diagnoses || []), ...aiParsed.diagnoses]))
+                  : snapshotState.diagnoses
+              : undefined,
+            clinicalNotes:
+              typeof aiParsed.clinicalNotes === 'string' &&
+              (isFreeMode || stepId === 'preview_edit' || aiParsed.clinicalNotes.trim())
+                ? aiParsed.clinicalNotes.trim()
+                : undefined,
+            medicines:
+              Array.isArray(aiParsed.medicines) && aiParsed.medicines.length > 0
+                ? aiParsed.medicines
+                : undefined,
+            advice:
+              typeof aiParsed.advice === 'string' &&
+              (isFreeMode || stepId === 'preview_edit' || aiParsed.advice.trim())
+                ? aiParsed.advice.trim()
+                : undefined,
+          },
+          medIdxSnapshot
+        );
       } finally {
         if (isFreeMode) {
           aiInFlightRef.current = false;
@@ -933,11 +1086,13 @@ export default function ConsultationVoiceModal({
           const parsed = parseDiagnosisSpeech(cleanText);
           if (parsed.length > 0) {
             setDiagnoses((prev) => Array.from(new Set([...prev, ...parsed])));
+            triggerSectionEditHighlight('diagnosis');
           }
           if (shouldAiRefine) void runAiClinicalMapping(cleanText, activeStep, medIdxSnapshot, false);
         } else if (activeStep === 'notes') {
           const formatted = cleanText.charAt(0).toUpperCase() + cleanText.slice(1);
           setClinicalNotes((prev) => (prev ? `${prev.trim()} ${formatted}` : formatted));
+          triggerSectionEditHighlight('notes');
           if (shouldAiRefine) void runAiClinicalMapping(cleanText, activeStep, medIdxSnapshot, false);
         } else if (activeStep === 'med_type') {
           const { type: detectedType, stripped } = extractMedicineTypeSpeech(cleanText);
@@ -1036,6 +1191,7 @@ export default function ConsultationVoiceModal({
         } else if (activeStep === 'advice') {
           const formatted = cleanText.charAt(0).toUpperCase() + cleanText.slice(1);
           setAdvice((prev) => (prev ? `${prev.trim()}. ${formatted}` : formatted));
+          triggerSectionEditHighlight('advice');
           if (wordCount >= 2) void runAiClinicalMapping(cleanText, activeStep, medIdxSnapshot, false);
         }
       }
@@ -1063,6 +1219,7 @@ export default function ConsultationVoiceModal({
       medicines,
       runAiClinicalMapping,
       scheduleFreeSpeakFlush,
+      triggerSectionEditHighlight,
       updateActiveMed,
     ]
   );
@@ -1333,6 +1490,12 @@ export default function ConsultationVoiceModal({
         if (typeof aiParsed.advice === 'string') {
           setAdvice(aiParsed.advice.trim());
         }
+        detectAndHighlightRxChanges(snapshotState, {
+          diagnoses: Array.isArray(aiParsed.diagnoses) ? aiParsed.diagnoses : undefined,
+          clinicalNotes: typeof aiParsed.clinicalNotes === 'string' ? aiParsed.clinicalNotes.trim() : undefined,
+          medicines: Array.isArray(aiParsed.medicines) ? aiParsed.medicines : undefined,
+          advice: typeof aiParsed.advice === 'string' ? aiParsed.advice.trim() : undefined,
+        });
       };
 
       mediaRecorderRef.current = recorder;
@@ -1385,10 +1548,28 @@ export default function ConsultationVoiceModal({
     mediaRecorderRef.current = null;
     setIsCloudRecording(false);
     setRecordSeconds(0);
-    setIsMicOn(false);
-    isMicOnRef.current = false;
     setVoiceEngine(next);
-  }, [releaseCloudStream, stopRecognition, voiceEngine]);
+
+    if (next === 'live' && speechSupported) {
+      quickEndCountRef.current = 0;
+      lastErrorWasFatalRef.current = false;
+      isMicOnRef.current = true;
+      const step = STEPS[stepIndexRef.current];
+      const shouldSpeakPrompt = ttsEnabled && (!freeSpeakModeRef.current || step.id === 'preview');
+      if (!shouldSpeakPrompt) {
+        startedFromGestureRef.current = true;
+        setIsSpeakingPrompt(false);
+        isSpeakingRef.current = false;
+        setIsMicOn(true);
+        startRecognition();
+      } else {
+        setIsMicOn(true);
+      }
+    } else {
+      setIsMicOn(false);
+      isMicOnRef.current = false;
+    }
+  }, [releaseCloudStream, speechSupported, startRecognition, stopRecognition, ttsEnabled, voiceEngine]);
 
   const handleToggleMic = useCallback(() => {
     if (voiceEngine === 'cloud') {
@@ -1571,11 +1752,11 @@ export default function ConsultationVoiceModal({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[80] flex flex-col bg-background/95 backdrop-blur-2xl text-foreground p-2.5 sm:p-5 overflow-hidden"
+        className="fixed inset-0 z-[80] flex flex-col skynex-mesh-bg text-foreground p-2.5 sm:p-5 overflow-hidden"
       >
         {/* 1. Top Control Header */}
         <div className="w-full max-w-5xl mx-auto shrink-0 space-y-1.5 sm:space-y-2">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2.5 px-3.5 py-2 rounded-[22px] bg-white/65 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_10px_30px_-10px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_34px_-10px_rgba(0,0,0,0.6)]">
             <div className="flex items-center justify-between gap-2 min-w-0">
               <div className="flex items-center gap-2 min-w-0">
                 <div className="min-w-0">
@@ -1654,7 +1835,7 @@ export default function ConsultationVoiceModal({
 
             <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2">
               {/* AI Free Speak vs Guided Segmented Toggle */}
-              <div className="inline-flex p-0.5 rounded-full bg-muted border border-border">
+              <div className="inline-flex p-0.5 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08] backdrop-blur-md">
                 <button
                   type="button"
                   onClick={() => {
@@ -1688,7 +1869,7 @@ export default function ConsultationVoiceModal({
                 value={voiceLang}
                 onChange={(e) => setVoiceLang(e.target.value as VoiceLang)}
                 aria-label="Voice recognition language"
-                className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-full bg-card border border-border text-[11px] font-bold text-foreground outline-none cursor-pointer"
+                className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-full bg-white/75 dark:bg-slate-800/75 backdrop-blur-xl border border-slate-900/[0.06] dark:border-white/[0.08] text-[11px] font-bold text-foreground outline-none cursor-pointer shadow-2xs"
               >
                 <option value="en-IN">English (India)</option>
                 <option value="en-US">English (US)</option>
@@ -1723,11 +1904,11 @@ export default function ConsultationVoiceModal({
             </div>
           </div>
 
-          {/* 2. Clinical Parity Strip: Single-Row Compact Horizontal Scroll on Mobile (Vitals + Actions) */}
-          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-card/85 border border-border/80 shadow-xs overflow-x-auto scrollbar-none flex-nowrap">
-            <div className="flex items-center gap-1.5 text-[11px] shrink-0 whitespace-nowrap">
+          {/* 2. Clinical Parity Strip: Multi-line Wrapping (All Vitals & Actions visible in one view without horizontal scroll) */}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2 rounded-[22px] bg-white/65 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_30px_-10px_rgba(0,0,0,0.6)]">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               {patient && (
-                <span className="font-bold text-muted-foreground mr-0.5">
+                <span className="font-bold text-muted-foreground mr-0.5 whitespace-nowrap">
                   {formatAge(patient)}/{patient?.sex?.charAt(0) ?? '—'}
                 </span>
               )}
@@ -1742,7 +1923,7 @@ export default function ConsultationVoiceModal({
                 <span
                   key={item.k}
                   className={cn(
-                    'px-1.5 py-0.5 rounded-md border font-semibold text-[10px]',
+                    'px-1.5 py-0.5 rounded-md border font-semibold text-[10px] whitespace-nowrap',
                     item.v
                       ? 'bg-primary/5 border-primary/20 text-foreground'
                       : 'bg-muted/40 border-border/50 text-muted-foreground'
@@ -1753,7 +1934,7 @@ export default function ConsultationVoiceModal({
               ))}
             </div>
 
-            <div className="flex items-center gap-1 shrink-0 whitespace-nowrap">
+            <div className="flex flex-wrap items-center gap-1">
               {(onSaveVitals || onOpenVitalsEdit) && (
                 <Button
                   type="button"
@@ -1967,7 +2148,8 @@ export default function ConsultationVoiceModal({
           )}
         >
           {/* Left / Main Workspace */}
-          <div className="flex flex-col min-h-0 overflow-hidden gap-3">
+          <LayoutGroup id="voice-rx-mic">
+            <div className="relative flex flex-col min-h-0 overflow-hidden gap-3">
             {!speechSupported && !canRecordAudio ? (
               <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 max-w-md mx-auto my-auto text-center space-y-2">
                 <AlertCircle className="w-7 h-7 text-amber-500 mx-auto" />
@@ -1978,7 +2160,7 @@ export default function ConsultationVoiceModal({
               </div>
             ) : isPreviewStep ? (
               /* Compact Slim Mic Header on Preview so 75%+ screen is devoted to Full Prescription */
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-card border border-border shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-[22px] bg-white/65 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-sm shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
                   <button
                     type="button"
@@ -2075,13 +2257,19 @@ export default function ConsultationVoiceModal({
                   </label>
                 </div>
               </div>
-            ) : (
-              /* Compact Slim Mic Pill Bar (Leaves maximum viewport height for Ordered Checklist 1 -> 4!) */
-              <div className="flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-card/90 border border-border/80 shadow-xs shrink-0">
-                <button
+            ) : voiceEngine === 'live' ? null : (
+              /* Compact Slim Mic Pill Bar (Normal Cloud / Record mode) */
+              <motion.div
+                layout
+                transition={{ type: 'spring', stiffness: 260, damping: 26 }}
+                className="flex items-center gap-2.5 px-3 py-1.5 rounded-[22px] bg-white/65 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.12)] shrink-0"
+              >
+                <motion.button
+                  layoutId="voice-mic-orb"
                   type="button"
                   onClick={handleToggleMic}
                   disabled={isTranscribingAudio}
+                  transition={{ type: 'spring', stiffness: 260, damping: 24 }}
                   className="relative w-10 h-10 flex items-center justify-center focus:outline-none shrink-0"
                   title={
                     voiceEngine === 'cloud'
@@ -2128,7 +2316,7 @@ export default function ConsultationVoiceModal({
                       <MicOff className="w-4 h-4" />
                     )}
                   </div>
-                </button>
+                </motion.button>
 
                 <div className="flex-1 min-w-0 text-left">
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -2205,7 +2393,7 @@ export default function ConsultationVoiceModal({
                     </button>
                   </div>
                 )}
-              </div>
+              </motion.div>
             )}
 
             {(speechSupported || canRecordAudio) && micError && (
@@ -2269,7 +2457,13 @@ export default function ConsultationVoiceModal({
                 </div>
               </div>
             ) : (
-              <div className="flex-1 min-h-0 overflow-y-auto rounded-3xl bg-card/85 border border-border/80 shadow-sm p-4 sm:p-5 space-y-4">
+              <div
+                ref={workspaceScrollRef}
+                className={cn(
+                  'flex-1 min-h-0 overflow-y-auto rounded-[26px] bg-white/60 dark:bg-slate-900/55 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.05] shadow-[0_14px_40px_-12px_rgba(15,23,42,0.16)] dark:shadow-[0_16px_44px_-12px_rgba(0,0,0,0.65)] p-4 sm:p-5 space-y-4',
+                  voiceEngine === 'live' && 'pb-36 sm:pb-40'
+                )}
+              >
                 {aiStatus === 'fallback' && aiFallbackNote && (
                   <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-xs font-medium text-amber-700 dark:text-amber-300 flex items-center justify-between gap-2">
                     <span>{aiFallbackNote}</span>
@@ -2313,7 +2507,17 @@ export default function ConsultationVoiceModal({
                     </div>
 
                     {/* Step 1: Diagnosis */}
-                    <div className="rounded-2xl border border-border bg-background/60 p-3.5 space-y-2">
+                    <div
+                      ref={(el) => {
+                        sectionRefs.current.diagnosis = el;
+                      }}
+                      className={cn(
+                        'rounded-[20px] border p-3.5 space-y-2 transition-all duration-300 backdrop-blur-xl',
+                        activeEditSection === 'diagnosis'
+                          ? 'border-primary/70 ring-2 ring-primary/35 bg-primary/[0.06] shadow-[0_0_24px_-6px_rgba(59,130,246,0.3)]'
+                          : 'border-slate-900/[0.06] dark:border-white/[0.05] bg-white/75 dark:bg-slate-800/65 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]'
+                      )}
+                    >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <span
@@ -2329,6 +2533,17 @@ export default function ConsultationVoiceModal({
                           <span className="text-xs font-extrabold uppercase tracking-wider text-foreground">
                             1. Diagnosis
                           </span>
+                          {activeEditSection === 'diagnosis' && (
+                            <motion.span
+                              initial={{ opacity: 0, scale: 0.85 }}
+                              animate={{ opacity: [1, 0.3, 1] }}
+                              transition={{ repeat: Infinity, duration: 0.75, ease: 'easeInOut' }}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/15 text-primary text-[9px] font-black uppercase tracking-wider border border-primary/30"
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+                              Updating
+                            </motion.span>
+                          )}
                         </div>
                         <span className="text-[10px] font-semibold text-muted-foreground">
                           {diagnoses.length > 0 ? `${diagnoses.length} added` : 'Say e.g. "Viral fever" or "URI"'}
@@ -2419,7 +2634,17 @@ export default function ConsultationVoiceModal({
                     </div>
 
                     {/* Step 2: Clinical Notes */}
-                    <div className="rounded-2xl border border-border bg-background/60 p-3.5 space-y-2">
+                    <div
+                      ref={(el) => {
+                        sectionRefs.current.notes = el;
+                      }}
+                      className={cn(
+                        'rounded-[20px] border p-3.5 space-y-2 transition-all duration-300 backdrop-blur-xl',
+                        activeEditSection === 'notes'
+                          ? 'border-primary/70 ring-2 ring-primary/35 bg-primary/[0.06] shadow-[0_0_24px_-6px_rgba(59,130,246,0.3)]'
+                          : 'border-slate-900/[0.06] dark:border-white/[0.05] bg-white/75 dark:bg-slate-800/65 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]'
+                      )}
+                    >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <span
@@ -2435,6 +2660,17 @@ export default function ConsultationVoiceModal({
                           <span className="text-xs font-extrabold uppercase tracking-wider text-foreground">
                             2. Clinical Notes & Symptoms
                           </span>
+                          {activeEditSection === 'notes' && (
+                            <motion.span
+                              initial={{ opacity: 0, scale: 0.85 }}
+                              animate={{ opacity: [1, 0.3, 1] }}
+                              transition={{ repeat: Infinity, duration: 0.75, ease: 'easeInOut' }}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/15 text-primary text-[9px] font-black uppercase tracking-wider border border-primary/30"
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+                              Updating
+                            </motion.span>
+                          )}
                         </div>
                         <span className="text-[10px] font-semibold text-muted-foreground">
                           Say duration, fever temp, cough, exam findings
@@ -2449,7 +2685,17 @@ export default function ConsultationVoiceModal({
                     </div>
 
                     {/* Step 3: Medicines (ALL columns always visible in exact line) */}
-                    <div className="rounded-2xl border border-border bg-background/60 p-3.5 space-y-3">
+                    <div
+                      ref={(el) => {
+                        sectionRefs.current.medicines = el;
+                      }}
+                      className={cn(
+                        'rounded-[20px] border p-3.5 space-y-3 transition-all duration-300 backdrop-blur-xl',
+                        activeEditSection === 'medicines'
+                          ? 'border-primary/70 ring-2 ring-primary/35 bg-primary/[0.06] shadow-[0_0_24px_-6px_rgba(59,130,246,0.3)]'
+                          : 'border-slate-900/[0.06] dark:border-white/[0.05] bg-white/75 dark:bg-slate-800/65 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]'
+                      )}
+                    >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <span
@@ -2465,6 +2711,17 @@ export default function ConsultationVoiceModal({
                           <span className="text-xs font-extrabold uppercase tracking-wider text-foreground">
                             3. Medicines ({filledMedsCount})
                           </span>
+                          {activeEditSection === 'medicines' && (
+                            <motion.span
+                              initial={{ opacity: 0, scale: 0.85 }}
+                              animate={{ opacity: [1, 0.3, 1] }}
+                              transition={{ repeat: Infinity, duration: 0.75, ease: 'easeInOut' }}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/15 text-primary text-[9px] font-black uppercase tracking-wider border border-primary/30"
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+                              Updating
+                            </motion.span>
+                          )}
                         </div>
                         <Button
                           type="button"
@@ -2483,7 +2740,15 @@ export default function ConsultationVoiceModal({
                           return (
                             <div
                               key={idx}
-                              className="rounded-xl border border-border bg-card p-2.5 space-y-2"
+                              ref={(el) => {
+                                medRowRefs.current[idx] = el;
+                              }}
+                              className={cn(
+                                'rounded-2xl border p-2.5 space-y-2 transition-all duration-300',
+                                activeEditSection === 'medicines' && activeEditMedIdx === idx
+                                  ? 'border-primary ring-2 ring-primary/40 bg-primary/[0.06] animate-pulse'
+                                  : 'border-slate-900/[0.06] dark:border-white/[0.06] bg-white/80 dark:bg-slate-900/60'
+                              )}
                             >
                               <div className="grid grid-cols-2 sm:grid-cols-7 gap-2 items-end">
                                 <div>
@@ -2632,7 +2897,17 @@ export default function ConsultationVoiceModal({
                     </div>
 
                     {/* Step 4: Advice */}
-                    <div className="rounded-2xl border border-border bg-background/60 p-3.5 space-y-2">
+                    <div
+                      ref={(el) => {
+                        sectionRefs.current.advice = el;
+                      }}
+                      className={cn(
+                        'rounded-[20px] border p-3.5 space-y-2 transition-all duration-300 backdrop-blur-xl',
+                        activeEditSection === 'advice'
+                          ? 'border-primary/70 ring-2 ring-primary/35 bg-primary/[0.06] shadow-[0_0_24px_-6px_rgba(59,130,246,0.3)]'
+                          : 'border-slate-900/[0.06] dark:border-white/[0.05] bg-white/75 dark:bg-slate-800/65 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]'
+                      )}
+                    >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <span
@@ -2648,6 +2923,17 @@ export default function ConsultationVoiceModal({
                           <span className="text-xs font-extrabold uppercase tracking-wider text-foreground">
                             4. Patient Advice & Follow-up
                           </span>
+                          {activeEditSection === 'advice' && (
+                            <motion.span
+                              initial={{ opacity: 0, scale: 0.85 }}
+                              animate={{ opacity: [1, 0.3, 1] }}
+                              transition={{ repeat: Infinity, duration: 0.75, ease: 'easeInOut' }}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/15 text-primary text-[9px] font-black uppercase tracking-wider border border-primary/30"
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+                              Updating
+                            </motion.span>
+                          )}
                         </div>
                         <span className="text-[10px] font-semibold text-muted-foreground">
                           Say e.g. "Take adequate rest, drink plenty of water"
@@ -2978,11 +3264,104 @@ export default function ConsultationVoiceModal({
                 )}
               </div>
             )}
+
+            {/* Floating Live Orb (No blocking middle container; background checklist fills full viewport and auto-scrolls) */}
+            {!isPreviewStep && (speechSupported || canRecordAudio) && voiceEngine === 'live' && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-2 z-20 flex flex-col items-center gap-1.5 px-3">
+                <motion.button
+                  layoutId="voice-mic-orb"
+                  type="button"
+                  onClick={handleToggleMic}
+                  transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+                  className="pointer-events-auto group relative flex items-center justify-center rounded-full focus:outline-none"
+                  title={isMicOn ? 'Tap Orb to pause mic' : 'Tap Orb to start listening'}
+                >
+                  <div className="bg-muted/95 relative h-20 w-20 sm:h-24 sm:w-24 rounded-full p-1 shadow-[0_14px_34px_-6px_rgba(59,130,246,0.45),0_6px_16px_rgba(0,0,0,0.22),inset_0_2px_8px_rgba(0,0,0,0.1)] dark:shadow-[0_14px_34px_-6px_rgba(96,165,250,0.38),0_6px_20px_rgba(0,0,0,0.55),inset_0_2px_8px_rgba(0,0,0,0.5)] transition-transform duration-200 group-hover:scale-[1.04] group-active:scale-95">
+                    <div className="bg-background h-full w-full overflow-hidden rounded-full shadow-[inset_0_0_12px_rgba(0,0,0,0.05)] dark:shadow-[inset_0_0_12px_rgba(0,0,0,0.3)] relative">
+                      <Orb
+                        colors={['#CADCFC', '#A0B9D1']}
+                        seed={1000}
+                        agentState={
+                          (isSpeakingPrompt
+                            ? 'talking'
+                            : aiStatus === 'mapping'
+                              ? 'thinking'
+                              : isMicOn || isListening
+                                ? 'listening'
+                                : null) as AgentState
+                        }
+                        volumeMode={isListening && interimText ? 'manual' : 'auto'}
+                        manualInput={isListening && interimText ? 0.85 : 0.32}
+                        manualOutput={isSpeakingPrompt ? 0.78 : 0.22}
+                      />
+                      {!isMicOn && !isSpeakingPrompt && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-background/40 backdrop-blur-[1.5px]">
+                          <MicOff className="w-4 h-4 text-muted-foreground" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </motion.button>
+
+                <div className="pointer-events-auto inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl backdrop-saturate-200 border border-white/70 dark:border-white/[0.08] shadow-[0_12px_36px_-8px_rgba(15,23,42,0.22)] max-w-[95%]">
+                  <span
+                    className={cn(
+                      'inline-block w-2 h-2 rounded-full shrink-0',
+                      isSpeakingPrompt
+                        ? 'bg-sky-500 animate-pulse'
+                        : aiStatus === 'mapping'
+                          ? 'bg-amber-500 animate-pulse'
+                          : isListening || isMicOn
+                            ? 'bg-emerald-500 animate-pulse'
+                            : 'bg-muted-foreground/40'
+                    )}
+                  />
+                  <span className="text-[11px] font-semibold text-foreground truncate min-w-0 max-w-[185px] sm:max-w-[300px]">
+                    {isSpeakingPrompt
+                      ? currentStep.getQuestion(activeMedIdx + 1, activeMed)
+                      : aiStatus === 'mapping'
+                        ? 'Updating prescription...'
+                        : interimText
+                          ? `"${interimText}"`
+                          : lastHeardText
+                            ? `Heard: "${lastHeardText}"`
+                            : !isMicOn
+                              ? isAppleDevice
+                                ? 'Tap Orb to start'
+                                : 'Paused — tap Orb'
+                              : freeSpeakMode
+                                ? 'Listening · Speak naturally...'
+                                : currentStep.getQuestion(activeMedIdx + 1, activeMed)}
+                  </span>
+                  {canRecordAudio && speechSupported && (
+                    <div className="flex items-center p-0.5 rounded-full bg-muted/90 border border-border/70 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchVoiceEngine('cloud')}
+                        className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider transition-all text-muted-foreground hover:text-foreground"
+                        title="Switch to Cloud Record mode"
+                      >
+                        Cloud
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchVoiceEngine('live')}
+                        className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider transition-all bg-background text-primary shadow-xs"
+                        title="Live dictation mode"
+                      >
+                        Live
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
+          </LayoutGroup>
 
           {/* Right / Collapsible Visit History Side Drawer */}
           {showHistoryDrawer && (
-            <aside className="rounded-3xl bg-card/90 border border-border/80 shadow-sm p-4 flex flex-col min-h-0 overflow-hidden">
+            <aside className="rounded-[26px] bg-white/65 dark:bg-slate-900/60 backdrop-blur-2xl backdrop-saturate-150 border border-slate-900/[0.06] dark:border-white/[0.05] shadow-[0_14px_40px_-12px_rgba(15,23,42,0.16)] p-4 flex flex-col min-h-0 overflow-hidden">
               <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-border">
                 <div className="flex items-center gap-2">
                   <History className="w-4 h-4 text-primary" />

@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { SwipeableTabContent } from '@/components/ui/swipeable-tabs';
 import { useAuth } from '@/lib/auth';
 import PageBanner from '@/components/PageBanner';
 import appointmentsImg from '@/assets/Appointments.png';
@@ -589,17 +590,24 @@ export default function Appointments() {
         <>
           {/* Tab Switcher + Quick Actions */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-3">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08] backdrop-blur-md">
               <button
                 type="button"
                 onClick={() => setActiveTab('appointments')}
                 className={cn(
-                  'px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2',
+                  'relative z-10 px-4 py-1.5 rounded-full text-xs font-extrabold transition-colors flex items-center gap-2 whitespace-nowrap',
                   activeTab === 'appointments'
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'bg-muted/60 text-muted-foreground hover:text-foreground'
+                    ? 'text-slate-900 dark:text-white'
+                    : 'text-muted-foreground hover:text-foreground'
                 )}
               >
+                {activeTab === 'appointments' && (
+                  <motion.span
+                    layoutId="appointments-tab-pill"
+                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                    className="absolute inset-0 rounded-full bg-white dark:bg-slate-800 shadow-[0_2px_10px_rgba(15,23,42,0.12)] -z-10"
+                  />
+                )}
                 <Calendar className="w-3.5 h-3.5" />
                 Appointments ({appointments.length})
               </button>
@@ -607,16 +615,23 @@ export default function Appointments() {
                 type="button"
                 onClick={() => setActiveTab('schedules')}
                 className={cn(
-                  'px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2',
+                  'relative z-10 px-4 py-1.5 rounded-full text-xs font-extrabold transition-colors flex items-center gap-2 whitespace-nowrap',
                   activeTab === 'schedules'
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'bg-muted/60 text-muted-foreground hover:text-foreground'
+                    ? 'text-slate-900 dark:text-white'
+                    : 'text-muted-foreground hover:text-foreground'
                 )}
               >
+                {activeTab === 'schedules' && (
+                  <motion.span
+                    layoutId="appointments-tab-pill"
+                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                    className="absolute inset-0 rounded-full bg-white dark:bg-slate-800 shadow-[0_2px_10px_rgba(15,23,42,0.12)] -z-10"
+                  />
+                )}
                 <Clock className="w-3.5 h-3.5" />
                 Doctor &amp; Staff Shifts
                 {isOwner && pendingShiftCount > 0 && (
-                  <Badge className="bg-amber-500 text-white text-[10px] px-1.5 py-0 h-4 border-none">
+                  <Badge className="bg-amber-500 text-white text-[10px] px-1.5 py-0 h-4 border-none rounded-full">
                     {pendingShiftCount}
                   </Badge>
                 )}
@@ -647,6 +662,11 @@ export default function Appointments() {
             </div>
           </div>
 
+          <SwipeableTabContent
+            tabs={['appointments', 'schedules'] as const}
+            value={activeTab}
+            onChange={setActiveTab}
+          >
           {activeTab === 'appointments' ? (
             <div className="space-y-4">
               {/* Filter Bar */}
@@ -1057,6 +1077,7 @@ export default function Appointments() {
               </Card>
             </div>
           )}
+          </SwipeableTabContent>
         </>
       )}
 

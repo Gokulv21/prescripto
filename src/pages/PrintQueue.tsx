@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { SwipeableTabContent } from '@/components/ui/swipeable-tabs';
 import { Input } from '@/components/ui/input';
 import PageBanner from '@/components/PageBanner';
 import { Printer, CheckCircle, Clock, RefreshCw, BellRing, Loader2, Receipt, Lock, Pencil, Search, X, ChevronDown } from 'lucide-react';
@@ -882,6 +883,11 @@ export default function PrintQueue() {
           </div>
         </div>
 
+        <SwipeableTabContent
+          tabs={['prescriptions', 'billing'] as const}
+          value={activeTab}
+          onChange={setActiveTab}
+        >
         {/* Tab 1: Dedicated Prescription Print Queue */}
         <TabsContent value="prescriptions" className="mt-0 space-y-4">
           {isLoading ? (
@@ -1027,6 +1033,7 @@ export default function PrintQueue() {
             </>
           )}
         </TabsContent>
+        </SwipeableTabContent>
       </Tabs>
 
       {billingSettings && billTargetRx && (

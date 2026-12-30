@@ -257,7 +257,7 @@ export default function ConsultationForm({
         
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
           <div className="hidden xl:block">{getSyncBadge()}</div>
-          <div className="flex items-center gap-1 bg-muted p-1 rounded-xl shrink-0 border border-border">
+          <div className="flex items-center gap-1 bg-slate-900/[0.06] dark:bg-white/[0.08] p-1 rounded-full shrink-0 border border-slate-900/[0.05] dark:border-white/[0.08] backdrop-blur-md">
             <Button
               variant={!isWritingMode && !showVoiceModal ? "secondary" : "ghost"}
               size="sm"
@@ -265,7 +265,7 @@ export default function ConsultationForm({
                 setIsWritingMode(false);
                 setLastInputWay('typing');
               }}
-              className={cn("h-8 px-2.5 sm:px-3 text-[11px] font-bold rounded-lg", !isWritingMode && !showVoiceModal && "bg-background shadow-sm")}
+              className={cn("h-8 px-3 sm:px-3.5 text-[11px] font-bold rounded-full", !isWritingMode && !showVoiceModal && "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-[0_2px_8px_rgba(15,23,42,0.1)]")}
             >
               Typing
             </Button>
@@ -276,7 +276,7 @@ export default function ConsultationForm({
                 setIsWritingMode(true);
                 setLastInputWay('writing');
               }}
-              className={cn("h-8 px-2.5 sm:px-3 text-[11px] font-bold rounded-lg", isWritingMode && "bg-background shadow-sm")}
+              className={cn("h-8 px-3 sm:px-3.5 text-[11px] font-bold rounded-full", isWritingMode && "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-[0_2px_8px_rgba(15,23,42,0.1)]")}
             >
               Writing
             </Button>
@@ -287,8 +287,8 @@ export default function ConsultationForm({
                 setShowVoiceBetaNotice(true);
               }}
               className={cn(
-                "h-8 px-2.5 sm:px-3 text-[11px] font-bold rounded-lg gap-1.5 text-primary hover:bg-primary/10",
-                showVoiceModal && "bg-background shadow-sm"
+                "h-8 px-3 sm:px-3.5 text-[11px] font-bold rounded-full gap-1.5 text-primary hover:bg-primary/10",
+                showVoiceModal && "bg-white dark:bg-slate-800 shadow-[0_2px_8px_rgba(15,23,42,0.1)]"
               )}
               title="Voice Rx Live (Beta)"
             >
@@ -865,7 +865,7 @@ export default function ConsultationForm({
 
     {/* Voice Beta Notice Dialog */}
     <Dialog open={showVoiceBetaNotice} onOpenChange={setShowVoiceBetaNotice}>
-      <DialogContent className="max-w-md w-[94vw] rounded-3xl border border-border bg-card/95 backdrop-blur-2xl shadow-2xl p-6">
+      <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)] p-6">
         <DialogHeader className="space-y-2.5 text-left">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
@@ -894,7 +894,7 @@ export default function ConsultationForm({
             type="button"
             variant="outline"
             onClick={() => setShowVoiceBetaNotice(false)}
-            className="rounded-xl font-bold text-xs flex-1 sm:flex-none"
+            className="rounded-full font-bold text-xs flex-1 sm:flex-none bg-white/60 dark:bg-slate-800/60"
           >
             Cancel
           </Button>
@@ -906,7 +906,7 @@ export default function ConsultationForm({
               setLastInputWay('typing');
               openVoiceModal();
             }}
-            className="rounded-xl font-bold text-xs gap-1.5 flex-1 sm:flex-none"
+            className="rounded-full font-bold text-xs gap-1.5 flex-1 sm:flex-none"
           >
             <Mic className="w-3.5 h-3.5" />
             Continue to Voice Mode
