@@ -44,7 +44,7 @@ BEGIN
     WHERE r.clinic_id = v_clinic_id
       AND r.user_id = p_doctor_id
       AND r.status = 'approved'
-      AND (r.request_type = 'leave' OR COALESCE(r.reason, '') ~* '^\\[LEAVE\\b')
+      AND (r.request_type = 'leave' OR COALESCE(r.reason, '') ILIKE '[LEAVE%')
       AND r.target_dates IS NOT NULL
       AND p_appointment_date::text = ANY(r.target_dates)
   ) THEN
