@@ -23,6 +23,7 @@ import {
   Activity,
   UserX,
   Printer,
+  Loader2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -621,7 +622,7 @@ export default function ConsultationVoiceModal({
       setAiFallbackNote(null);
 
       try {
-        const result = await parseVoiceRxWithAI({
+        const invokeOpts = {
           transcript: spokenText,
           currentStep: isFreeMode ? 'free_dictation' : stepId,
           activeMedIndex: medIdxSnapshot,
@@ -629,7 +630,16 @@ export default function ConsultationVoiceModal({
           languageHint: voiceLangRef.current,
           alternatives: latestAltsRef.current,
           knownMedicines: knownMedicinesRef.current,
-        });
+        };
+
+        let result = await parseVoiceRxWithAI(invokeOpts);
+
+        // One silent automatic retry for transient network/model hiccups before showing fallback UI
+        if (!result.rx && result.fallbackReason !== 'edge_fn_outdated' && mountedRef.current) {
+          await new Promise((r) => window.setTimeout(r, 450));
+          if (!mountedRef.current) return;
+          result = await parseVoiceRxWithAI(invokeOpts);
+        }
 
         if (!mountedRef.current) return;
 
@@ -640,12 +650,16 @@ export default function ConsultationVoiceModal({
             setAiFallbackNote(
               result.fallbackReason === 'edge_fn_outdated'
                 ? 'Edge Function prescripto-piko needs redeploy for full AI Tamil→English translation'
-                : result.detail || 'AI unavailable — using local clinical parser'
+                : result.detail || 'AI temporarily unavailable — please check internet connection.'
             );
           }
 
           if (isFreeMode) {
-            const normalizedFull = normalizeTamilClinicalTranscript(spokenText);
+            const normalizedFull = normalizeTamilClinicalTranscript(spokenText)
+              .replace(/\b(\w+)(?:\s+\1\b)+/gi, '$1')
+              .replace(/^(?:this is(?: the)?|patient is)\s+/i, '')
+              .replace(/\s+/g, ' ')
+              .trim();
             if (!normalizedFull) return;
 
             const parsedMeds = parseMedicineSpeech(normalizedFull, { type: 'Tab.', route: 'Oral' });
@@ -658,6 +672,7 @@ export default function ConsultationVoiceModal({
             if (/\bfever\b/i.test(normalizedFull)) dxMatches.push('FEVER');
             if (/\b(?:uri|cold|coryza)\b/i.test(normalizedFull)) dxMatches.push('URI');
             if (/\bcough\b/i.test(normalizedFull)) dxMatches.push('COUGH');
+            if (/\bafi\b/i.test(normalizedFull)) dxMatches.push('AFI');
             if (dxMatches.length > 0) {
               setDiagnoses((prev) => Array.from(new Set([...prev, ...dxMatches])));
             }
@@ -669,12 +684,13 @@ export default function ConsultationVoiceModal({
               if (advParts.length > 0) setAdvice(advParts.join(' '));
             }
 
+            // Do not overwrite already-polished clinical notes with raw fallback dictation when AI is offline
             const noteClean = normalizedFull
               .replace(/\b(?:tablet|capsule|syrup|injection|paracetamol|dolo|amoxicillin|azithromycin|cetirizine|pantop|after food|before food|take adequate rest|drink plenty of water|advice)\b/gi, ' ')
               .replace(/\s+/g, ' ')
               .trim();
-            if (noteClean && !/[\u0B80-\u0BFF]/.test(noteClean)) {
-              setClinicalNotes(noteClean);
+            if (noteClean && !/[\u0B80-\u0BFF]/.test(noteClean) && !snapshotState.clinicalNotes) {
+              setClinicalNotes(noteClean.charAt(0).toUpperCase() + noteClean.slice(1));
             }
           }
           return;
@@ -704,8 +720,12 @@ export default function ConsultationVoiceModal({
           void onSaveVitalsRef.current?.(aiParsed.vitals);
         }
 
-        if (typeof aiParsed.clinicalNotes === 'string' && aiParsed.clinicalNotes.trim()) {
-          setClinicalNotes(aiParsed.clinicalNotes.trim());
+        // Allow AI to replace, move, OR clear clinicalNotes in free/preview mode
+        if (typeof aiParsed.clinicalNotes === 'string') {
+          const nextNotes = aiParsed.clinicalNotes.trim();
+          if (isFreeMode || stepId === 'preview_edit' || nextNotes) {
+            setClinicalNotes(nextNotes);
+          }
         }
 
         if (Array.isArray(aiParsed.medicines) && aiParsed.medicines.length > 0) {
@@ -738,8 +758,12 @@ export default function ConsultationVoiceModal({
           });
         }
 
-        if (typeof aiParsed.advice === 'string' && aiParsed.advice.trim()) {
-          setAdvice(aiParsed.advice.trim());
+        // Allow AI to replace, move, OR clear advice in free/preview mode
+        if (typeof aiParsed.advice === 'string') {
+          const nextAdvice = aiParsed.advice.trim();
+          if (isFreeMode || stepId === 'preview_edit' || nextAdvice) {
+            setAdvice(nextAdvice);
+          }
         }
       } finally {
         if (isFreeMode) {
@@ -1297,7 +1321,7 @@ export default function ConsultationVoiceModal({
           setLiveVitals((prev) => ({ ...prev, ...aiParsed.vitals }));
           void onSaveVitalsRef.current?.(aiParsed.vitals);
         }
-        if (typeof aiParsed.clinicalNotes === 'string' && aiParsed.clinicalNotes.trim()) {
+        if (typeof aiParsed.clinicalNotes === 'string') {
           setClinicalNotes(aiParsed.clinicalNotes.trim());
         }
         if (Array.isArray(aiParsed.medicines) && aiParsed.medicines.length > 0) {
@@ -1306,7 +1330,7 @@ export default function ConsultationVoiceModal({
             setMedicines(validMeds);
           }
         }
-        if (typeof aiParsed.advice === 'string' && aiParsed.advice.trim()) {
+        if (typeof aiParsed.advice === 'string') {
           setAdvice(aiParsed.advice.trim());
         }
       };

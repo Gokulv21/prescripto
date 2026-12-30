@@ -948,7 +948,7 @@ export async function parseVoiceRxWithAI(opts: {
         detail: data?.geminiError || (isOlderEdgeFn ? 'Deploy updated prescripto-piko Edge Function' : undefined),
       };
     }
-    return { rx: normalizeStructuredRxPayload(rx, opts.currentState) };
+    return { rx: normalizeStructuredRxPayload(data.structuredRx, opts.currentState) };
   } catch (err: any) {
     return { rx: null, fallbackReason: 'auth_or_network', detail: err?.message };
   }

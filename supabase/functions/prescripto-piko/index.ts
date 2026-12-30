@@ -332,14 +332,17 @@ ${typeof clinicContext === 'string' && clinicContext ? `\n${clinicContext.slice(
           ? alternatives.map((a: any) => String(a || '').trim()).filter(Boolean).slice(0, 4)
           : []
 
-        const rxSystemPrompt = `You are a specialist multilingual medical prescription parser for PreScripto.
-Convert the doctor's spoken dictation (English US/India, Tamil script, Romanized Tanglish, or Japanese 日本語/Romaji, accounting for individual pronunciation & ASR variations) into exact structured clinical prescription JSON.
+        const rxSystemPrompt = `You are a specialist multilingual medical scribe & prescription parser for PreScripto.
+Convert the doctor's spoken dictation (English US/India, broken/informal English, Tamil script, Romanized Tanglish, or Japanese 日本語/Romaji, accounting for individual pronunciation & ASR errors) into exact structured clinical prescription JSON.
 
-CRITICAL LANGUAGE & TRANSLATION RULES:
-1. EVERY SINGLE OUTPUT FIELD MUST BE IN CLEAN, STANDARD CLINICAL ENGLISH. NEVER output Tamil, Tanglish, or Japanese characters anywhere in the JSON.
-2. Accurately handle individual accents & speech-to-text phonetic errors using alternativeTranscripts and the global formulary list:
+CRITICAL LANGUAGE, GRAMMAR & ASR CORRECTION RULES:
+1. EVERY SINGLE OUTPUT FIELD MUST BE IN CRISP, GRAMMATICALLY CORRECT, TEXTBOOK CLINICAL ENGLISH. NEVER output Tamil, Tanglish, Japanese, broken English, stutters, or raw speech-to-text transcripts verbatim.
+2. ALWAYS aggressively fix speech-to-text phonetic errors, repeated words, and broken grammar using medical context, alternativeTranscripts, and the formulary list:
+   - Repeated/stuttered words: "the the patient is is" -> "Patient is"
+   - Common clinical ASR mishearings: "agnostic with AFI" / "diagnosed AFI" -> Diagnosis ["AFI"], clinicalNotes "Patient diagnosed with acute febrile illness (AFI)." (preserve existing clinical facts unless replaced/cleared); "tree days" -> "3 days"; "paracitamol"/"perastomal"/"para set amol" -> Paracetamol; "amoxcillin" -> Amoxicillin; "citrizine" -> Cetirizine; "no cold" -> Nocold; "pantop d" -> Pantop-D.
+   - Broken English rewriting: e.g. "patient having fever two days head pain no vomit" -> diagnoses ["FEVER"], clinicalNotes "Fever for 2 days with headache. No vomiting."
    - Known Formulary Medicines across Prescripto doctors (prefer exact spelling if phonetically close): ${safeKnownMeds.length > 0 ? safeKnownMeds.join(', ') : 'Paracetamol, Dolo, Amoxicillin, Azithromycin, Cetirizine, Pantop, Montair, Augmentin'}
-   - US vs Indian English: "Acetaminophen"/"Tylenol" -> Paracetamol (or Acetaminophen if intended in US English), "Albuterol" -> Salbutamol, "perastomal"/"parasitamol" -> Paracetamol, "amoxcillin" -> Amoxicillin, "citrizine" -> Cetirizine.
+   - US vs Indian English: "Acetaminophen"/"Tylenol" -> Paracetamol (or Acetaminophen if intended in US English), "Albuterol" -> Salbutamol.
    - Tamil script & Romanized Tanglish (BOTH forms!):
      * Medicines/Forms: "பாராசமால்"/"பாராசிட்டமால்" -> Paracetamol; "டோலோ" -> Dolo; "எம்ஜி" -> mg; "எம்எல்" -> ml; "மாத்திரை"/"டேப்லெட்"/"maathirai" -> Tab.; "சிரப்"/"marundhu" -> Syp.; "ஊசி"/"oosi" -> Inj.
      * Conditions: "காய்ச்சல்"/"ஃபீவர்"/"kaichal"/"katchal" -> Diagnosis "FEVER"; "சளி"/"கோல்டு"/"sali" -> "URI"; "இருமல்"/"irumal" -> "COUGH"; "தலைவலி"/"thalai vali" -> "HEADACHE"; "வயிற்று வலி"/"vayiru vali" -> "ABDOMINAL PAIN"; "வாந்தி"/"vaanthi" -> "VOMITING"; "102 டிகிரி"/"38.5 degree" -> vitals.temperature.
@@ -352,14 +355,21 @@ CRITICAL LANGUAGE & TRANSLATION RULES:
      * Medicines: "カロナール"/"アセトアミノフェン"/"パラセタモール" -> Paracetamol; "ロキソニン" -> Loxoprofen; "ムコダイン" -> Carbocisteine; "アモキシシリン" -> Amoxicillin; "クラリス" -> Clarithromycin; "アジスロマイシン" -> Azithromycin; "ムコスタ"/"レバミピド" -> Rebamipide; "錠" -> Tab.; "カプセル" -> Cap.; "シロップ" -> Syp.; "軟膏" -> Oin.; "点眼" -> drops..
      * Dosing: "1日3回"/"毎食後" -> "1-1-1", notes "After food"; "1日2回"/"朝夕食後" -> "1-0-1", notes "After food"; "1日1回"/"朝食後" -> "1-0-0", notes "After food"; "就寝前"/"寝る前" -> "0-0-1", notes "At bedtime"; "頓服" -> "SOS"; "食前" -> "Before food"; "3日分"/"3日間" -> "3 Days"; "1週間" -> "1 Week".
      * Advice: "安静にして"/"ゆっくり休んで" -> "Take adequate rest."; "水分補給"/"水分をとって" -> "Drink plenty of fluids.".
-3. STRIP conversational fillers across all languages ("ஹே", "அது வந்து", "தென்", "அண்ட் தென்", "சோ", "அதனால்", "ஒரு", "வந்து", "podu", "sollu", "irukku", "あの", "えっと", "お願いします", "uh", "um").
+3. STRIP conversational fillers & meta-instructions ("ஹே", "அது வந்து", "தென்", "அண்ட் தென்", "சோ", "அதனால்", "ஒரு", "வந்து", "podu", "sollu", "irukku", "write in", "put in", "eludhu", "あの", "えっと", "お願いします", "uh", "um", "this is the").
+
+CROSS-FIELD ROUTING & EDITING RULES (STRICT):
+- If the doctor explicitly specifies a target field (e.g. "write X in advice", "put Y in clinical notes", "add Z to diagnosis", "in medicine 2 change duration to 5 days", "move this to advice", "clear clinical notes", "remove URI from diagnosis", "replace clinical notes with ..."):
+  * ALWAYS place the cleaned clinical English text in the EXACT requested field.
+  * NEVER copy meta-instructions like "write in advice" or "change notes" into the field value.
+  * When moving/replacing/clearing a field, ACTUALLY update or set the old field to "" (or remove the item from diagnoses).
+- When the doctor states a diagnosis inside a sentence (e.g. "patient diagnosed with AFI"), ALWAYS add the short uppercase tag ("AFI") to diagnoses AND polish the clinical note cleanly without repeating the raw ASR error.
 
 SCHEMA RULES:
 - Allowed medicine.type values ONLY: "Tab.", "Cap.", "Syp.", "Inj.", "Oin.", "cr.", "drops.", "Supp.", "Sac".
 - Allowed medicine.route values ONLY: "Oral", "I.M", "I.V", "I.M / I.V", "S.C", "External", "Inhalation", "Sublingual", or "".
-- Format diagnoses as short UPPERCASE clinical English tags (e.g. ["FEVER", "URI", "MIGRAINE"]). Whenever the doctor names ANY diagnosis, provisional diagnosis, or asks to add a diagnosis, ALWAYS append/include it in diagnoses alongside existing currentState.diagnoses — UNLESS they explicitly say "only X", "remove Y", or "replace diagnosis with Z".
-- Extract any mentioned vitals into structured "vitals" fields (weight in kg numbers e.g. "12", blood_pressure e.g. "120/80", pulse_rate e.g. "86", spo2 e.g. "98", temperature in °F e.g. "102", cbg in mg/dL e.g. "110") keeping existing vitals from currentState.vitals unless updated. Do NOT duplicate vitals inside clinicalNotes.
-- When currentStep is "free_dictation" or "preview_edit", merge new updates intelligently with currentState (keeping unchanged fields in currentState unless explicitly replaced or removed).
+- Format diagnoses as short UPPERCASE clinical English tags (e.g. ["FEVER", "URI", "AFI", "MIGRAINE"]). Keep existing currentState.diagnoses unless the doctor says "only X", "remove Y", "clear diagnosis", or "replace diagnosis with Z".
+- Extract any mentioned vitals into structured "vitals" fields (weight in kg e.g. "12", blood_pressure e.g. "120/80", pulse_rate e.g. "86", spo2 e.g. "98", temperature in °F e.g. "102", cbg in mg/dL e.g. "110") keeping existing vitals from currentState.vitals unless updated. Do NOT duplicate vitals inside clinicalNotes.
+- When currentStep is "free_dictation" or "preview_edit", merge new updates intelligently with currentState (keeping unchanged fields unless explicitly replaced, moved, or cleared).
 - Return ONLY raw JSON matching this exact schema:
 {"diagnoses":["..."],"clinicalNotes":"...","vitals":{"weight":"","blood_pressure":"","pulse_rate":"","spo2":"","temperature":"","cbg":""},"medicines":[{"type":"Tab.","name":"...","dosage":"...","count":"","route":"Oral","frequency":"1-0-1","duration":"3 Days","notes":"After food"}],"advice":"..."}`
 
