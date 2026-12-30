@@ -6,7 +6,12 @@ import {
   pruneExpiredDraftsIDB,
   DRAFT_TTL_MS,
 } from '@/lib/draftStorage';
-import { isAppointmentSchemaMissing } from '@/lib/appointmentService';
+import {
+  encodeAppointmentNotesWithDemographics,
+  extractAppointmentDateFromText,
+  isAppointmentSchemaMissing,
+  splitAppointmentNotes,
+} from '@/lib/appointmentService';
 import { isBillingSchemaMissing } from '@/lib/billingService';
 import { isScribbleEraseGesture } from '@/lib/canvas/quickShape';
 import { computePointMetrics } from '@/lib/canvas/pressureEngine';
@@ -48,6 +53,44 @@ describe('Stability & Safety Regression Tests', () => {
       }
       expect(isBillingSchemaMissing({ code: '42P01', message: 'relation "clinic_bills" does not exist' })).toBe(true);
       expect(isBillingSchemaMissing({ code: 'PGRST205', message: 'Could not find the table' })).toBe(true);
+    });
+  });
+
+  describe('appointment metadata & notification date helpers', () => {
+    it('packs and unpacks public booking demographics alongside notes and cancel reason', () => {
+      const packed = encodeAppointmentNotesWithDemographics('Fever since yesterday', {
+        title: 'Mrs.',
+        age: '34',
+        ageUnit: 'years',
+        sex: 'Female',
+      });
+      expect(packed).toContain('Fever since yesterday');
+      expect(packed).toContain('[Demographics:');
+
+      const parsed = splitAppointmentNotes({
+        notes: `${packed} [Clinic Cancel Note: Doctor unavailable]`,
+        cancellation_reason: null,
+      });
+      expect(parsed.visitNotes).toBe('Fever since yesterday');
+      expect(parsed.cancellationReason).toBe('Doctor unavailable');
+      expect(parsed.demographics).toEqual({
+        title: 'Mrs.',
+        age: '34',
+        ageUnit: 'years',
+        sex: 'Female',
+      });
+    });
+
+    it('extracts ISO or DD Mon YYYY appointment dates from notification messages', () => {
+      expect(
+        extractAppointmentDateFromText(
+          'Gokul (9585052446) booked an appointment with Dr. Aravind on 31 Dec 2026 at 10:30 via Public QR.'
+        )
+      ).toBe('2026-12-31');
+      expect(
+        extractAppointmentDateFromText('Patient cancelled appointment on 2027-01-05')
+      ).toBe('2027-01-05');
+      expect(extractAppointmentDateFromText('No date mentioned here')).toBeNull();
     });
   });
 

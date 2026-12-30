@@ -32,6 +32,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { SwipeableTabContent } from '@/components/ui/swipeable-tabs';
 import {
   Dialog,
@@ -48,6 +55,7 @@ import QrCameraScannerModal from '@/components/QrCameraScannerModal';
 import {
   ClinicStaffSchedule,
   DAY_SHORT,
+  encodeAppointmentNotesWithDemographics,
   extractRegIdFromQrPayload,
   formatSlotDisplay,
   generateTimeSlotsForSchedule,
@@ -93,7 +101,11 @@ export default function PublicBooking() {
   const [patientType, setPatientType] = useState<'old' | 'new'>('old');
   const [regNo, setRegNo] = useState('');
   const [bookedViaQr, setBookedViaQr] = useState(false);
+  const [patientTitle, setPatientTitle] = useState('');
   const [patientName, setPatientName] = useState('');
+  const [patientAge, setPatientAge] = useState('');
+  const [patientAgeUnit, setPatientAgeUnit] = useState<'years' | 'months' | 'days'>('years');
+  const [patientSex, setPatientSex] = useState('');
   const [patientPhone, setPatientPhone] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -324,7 +336,14 @@ export default function PublicBooking() {
     });
   }, [schedules, bookedSlots, selectedDate, selectedTime, approvedOverrides]);
 
-  const isDetailsReady = patientName.trim().length >= 2 && patientPhone.replace(/\D/g, '').length === 10;
+  const isDetailsReady = Boolean(
+    patientTitle &&
+    patientName.trim().length >= 2 &&
+    patientAge.trim() &&
+    Number(patientAge) > 0 &&
+    patientSex &&
+    patientPhone.replace(/\D/g, '').length === 10
+  );
   const isSlotReady = Boolean(effectiveDoctorName && selectedTime);
   const completionSteps = (isDetailsReady ? 1 : 0) + (effectiveDoctorId || selectedDoctorId ? 1 : 0) + (selectedTime ? 1 : 0);
 
@@ -344,8 +363,24 @@ export default function PublicBooking() {
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!slug || !clinic) return;
-    if (!patientName.trim() || patientPhone.replace(/\D/g, '').length < 10) {
-      toast.error('Please enter your full name and 10-digit mobile number');
+    if (!patientTitle) {
+      toast.error('Please select Title (Mr., Mrs., Miss, Mast., Baby)');
+      return;
+    }
+    if (patientName.trim().length < 2) {
+      toast.error('Please enter your full name');
+      return;
+    }
+    if (!patientAge.trim() || Number(patientAge) <= 0) {
+      toast.error('Please enter a valid age');
+      return;
+    }
+    if (!patientSex) {
+      toast.error('Please select Gender');
+      return;
+    }
+    if (patientPhone.replace(/\D/g, '').length !== 10) {
+      toast.error('Please enter a valid 10-digit mobile number');
       return;
     }
 
@@ -356,6 +391,13 @@ export default function PublicBooking() {
       toast.error('Please select both a doctor and a time slot');
       return;
     }
+
+    const packedNotes = encodeAppointmentNotesWithDemographics(notes, {
+      title: patientTitle,
+      age: patientAge.trim(),
+      ageUnit: patientAgeUnit,
+      sex: patientSex,
+    });
 
     setSubmitting(true);
     try {
@@ -370,7 +412,7 @@ export default function PublicBooking() {
         p_appointment_date: selectedDate,
         p_slot_time: selectedTime,
         p_booked_via_qr: bookedViaQr,
-        p_notes: notes.trim() || null,
+        p_notes: packedNotes,
       });
       if (error) throw error;
 
@@ -614,7 +656,13 @@ export default function PublicBooking() {
               {patientAppointments.map((appt) => {
                 const isCancelled = appt.status === 'cancelled';
                 const isCheckedIn = appt.status === 'checked_in';
-                const { visitNotes, cancellationReason } = splitAppointmentNotes(appt);
+                const { visitNotes, cancellationReason, demographics } = splitAppointmentNotes(appt);
+                const unitShort =
+                  demographics?.ageUnit === 'months'
+                    ? 'Mo'
+                    : demographics?.ageUnit === 'days'
+                      ? 'Day'
+                      : 'Yrs';
                 return (
                   <div
                     key={appt.id}
@@ -665,7 +713,7 @@ export default function PublicBooking() {
                     <div className="p-5 space-y-4">
                       <div className="space-y-2">
                         <p className="text-sm font-black text-foreground">
-                          Hello {appt.patient_name},
+                          Hello {demographics?.title ? `${demographics.title} ` : ''}{appt.patient_name},
                         </p>
                         <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                           {isCancelled
@@ -703,6 +751,17 @@ export default function PublicBooking() {
                           <span className="text-muted-foreground font-semibold">Mobile</span>
                           <span className="font-bold text-foreground">{appt.patient_phone}</span>
                         </div>
+                        {(demographics?.age || demographics?.sex) && (
+                          <div className="flex justify-between gap-2">
+                            <span className="text-muted-foreground font-semibold">Age / Gender</span>
+                            <span className="font-bold text-foreground">
+                              {[
+                                demographics?.age ? `${demographics.age} ${unitShort}` : '',
+                                demographics?.sex || '',
+                              ].filter(Boolean).join(' · ')}
+                            </span>
+                          </div>
+                        )}
                         {appt.patient_reg_no && (
                           <div className="flex justify-between gap-2">
                             <span className="text-muted-foreground font-semibold">Reg ID</span>
@@ -880,32 +939,113 @@ export default function PublicBooking() {
                   )}
                 </AnimatePresence>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label className="text-xs font-bold">Patient Name *</Label>
-                    <Input
-                      value={patientName}
-                      onChange={(e) => setPatientName(e.target.value)}
-                      placeholder="Full name"
-                      className="h-10 rounded-xl bg-white/80 dark:bg-slate-800/75 border-white/80 dark:border-white/10"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between">
-                      <Label className="text-xs font-bold">Mobile Number *</Label>
-                      <span className="text-[10px] font-bold text-muted-foreground tabular-nums">
-                        {patientPhone.length}/10
-                      </span>
+                <div className="space-y-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <div className="sm:col-span-3 space-y-1">
+                      <Label className="text-xs font-bold">
+                        Title <span className="text-rose-500">*</span>
+                      </Label>
+                      <Select value={patientTitle} onValueChange={setPatientTitle}>
+                        <SelectTrigger className="h-10 rounded-xl bg-white/80 dark:bg-slate-800/75 border-white/80 dark:border-white/10">
+                          <SelectValue placeholder="Title" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Mr.">Mr.</SelectItem>
+                          <SelectItem value="Mast.">Mast.</SelectItem>
+                          <SelectItem value="Miss">Miss</SelectItem>
+                          <SelectItem value="Mrs.">Mrs.</SelectItem>
+                          <SelectItem value="Baby">Baby</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
-                    <Input
-                      type="tel"
-                      value={patientPhone}
-                      onChange={(e) => setPatientPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                      placeholder="10-digit mobile"
-                      className="h-10 rounded-xl bg-white/80 dark:bg-slate-800/75 border-white/80 dark:border-white/10"
-                      required
-                    />
+                    <div className="sm:col-span-5 space-y-1">
+                      <Label className="text-xs font-bold">
+                        Patient Name <span className="text-rose-500">*</span>
+                      </Label>
+                      <Input
+                        value={patientName}
+                        onChange={(e) => setPatientName(e.target.value)}
+                        placeholder="Full name"
+                        className="h-10 rounded-xl bg-white/80 dark:bg-slate-800/75 border-white/80 dark:border-white/10"
+                        required
+                      />
+                    </div>
+                    <div className="sm:col-span-4 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-xs font-bold">
+                          Mobile Number <span className="text-rose-500">*</span>
+                        </Label>
+                        <span className="text-[10px] font-bold text-muted-foreground tabular-nums">
+                          {patientPhone.length}/10
+                        </span>
+                      </div>
+                      <Input
+                        type="tel"
+                        value={patientPhone}
+                        onChange={(e) => setPatientPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                        placeholder="10-digit mobile"
+                        className="h-10 rounded-xl bg-white/80 dark:bg-slate-800/75 border-white/80 dark:border-white/10"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <Label className="text-xs font-bold">
+                        Age <span className="text-rose-500">*</span>
+                      </Label>
+                      <div className="flex gap-2">
+                        <Input
+                          type="number"
+                          step="0.1"
+                          min="0.1"
+                          value={patientAge}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (raw === '') {
+                              setPatientAge('');
+                              return;
+                            }
+                            const val = parseFloat(raw);
+                            if (!isNaN(val) && val > 1000) return;
+                            setPatientAge(raw);
+                          }}
+                          placeholder="Age"
+                          className="h-10 rounded-xl bg-white/80 dark:bg-slate-800/75 border-white/80 dark:border-white/10 flex-1"
+                          required
+                        />
+                        <Select
+                          value={patientAgeUnit}
+                          onValueChange={(v: 'years' | 'months' | 'days') => setPatientAgeUnit(v)}
+                        >
+                          <SelectTrigger className="h-10 w-[86px] rounded-xl bg-white/80 dark:bg-slate-800/75 border-white/80 dark:border-white/10">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="years">Yrs</SelectItem>
+                            <SelectItem value="months">Mo</SelectItem>
+                            <SelectItem value="days">Day</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label className="text-xs font-bold">
+                        Gender <span className="text-rose-500">*</span>
+                      </Label>
+                      <Select value={patientSex} onValueChange={setPatientSex}>
+                        <SelectTrigger className="h-10 rounded-xl bg-white/80 dark:bg-slate-800/75 border-white/80 dark:border-white/10">
+                          <SelectValue placeholder="Gender" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Male">Male</SelectItem>
+                          <SelectItem value="Female">Female</SelectItem>
+                          <SelectItem value="Other">Other</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
                 </div>
               </div>

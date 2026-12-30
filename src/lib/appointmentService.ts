@@ -53,29 +53,126 @@ export interface ClinicAppointment {
   created_at: string;
 }
 
+export interface PublicBookingDemographics {
+  title?: string;
+  age?: string;
+  ageUnit?: 'years' | 'months' | 'days';
+  sex?: string;
+}
+
 const CANCEL_NOTE_PREFIX = '[Clinic Cancel Note:';
+const DEMOGRAPHICS_NOTE_PREFIX = '[Demographics:';
+
+export function encodeAppointmentNotesWithDemographics(
+  notes?: string | null,
+  demographics?: PublicBookingDemographics | null
+): string | null {
+  const cleanNotes = (notes || '').trim();
+  const title = (demographics?.title || '').trim();
+  const age = (demographics?.age || '').trim();
+  const ageUnit = demographics?.ageUnit || 'years';
+  const sex = (demographics?.sex || '').trim();
+
+  if (!title && !age && !sex) {
+    return cleanNotes || null;
+  }
+
+  const parts = [
+    title ? `Title=${title}` : '',
+    age ? `Age=${age}` : '',
+    age ? `Unit=${ageUnit}` : '',
+    sex ? `Sex=${sex}` : '',
+  ].filter(Boolean);
+
+  const metaTag = `${DEMOGRAPHICS_NOTE_PREFIX} ${parts.join('|')}]`;
+  return cleanNotes ? `${cleanNotes} ${metaTag}` : metaTag;
+}
 
 export function splitAppointmentNotes(appt?: {
   notes?: string | null;
   cancellation_reason?: string | null;
-}): { visitNotes: string | null; cancellationReason: string | null } {
+}): {
+  visitNotes: string | null;
+  cancellationReason: string | null;
+  demographics: PublicBookingDemographics | null;
+} {
   const directReason = appt?.cancellation_reason?.trim() || '';
-  const rawNotes = appt?.notes?.trim() || '';
-  const markerIdx = rawNotes.indexOf(CANCEL_NOTE_PREFIX);
+  let workingNotes = appt?.notes?.trim() || '';
 
   let parsedFallback = '';
-  let cleanNotes = rawNotes;
-  if (markerIdx !== -1) {
-    cleanNotes = rawNotes.slice(0, markerIdx).trim();
-    const after = rawNotes.slice(markerIdx + CANCEL_NOTE_PREFIX.length);
+  const cancelIdx = workingNotes.indexOf(CANCEL_NOTE_PREFIX);
+  if (cancelIdx !== -1) {
+    const before = workingNotes.slice(0, cancelIdx).trim();
+    const after = workingNotes.slice(cancelIdx + CANCEL_NOTE_PREFIX.length);
     const closeIdx = after.indexOf(']');
     parsedFallback = (closeIdx !== -1 ? after.slice(0, closeIdx) : after).trim();
+    const trailing = closeIdx !== -1 ? after.slice(closeIdx + 1).trim() : '';
+    workingNotes = [before, trailing].filter(Boolean).join(' ').trim();
+  }
+
+  let demographics: PublicBookingDemographics | null = null;
+  const demoIdx = workingNotes.indexOf(DEMOGRAPHICS_NOTE_PREFIX);
+  if (demoIdx !== -1) {
+    const before = workingNotes.slice(0, demoIdx).trim();
+    const after = workingNotes.slice(demoIdx + DEMOGRAPHICS_NOTE_PREFIX.length);
+    const closeIdx = after.indexOf(']');
+    const rawMeta = (closeIdx !== -1 ? after.slice(0, closeIdx) : after).trim();
+    const trailing = closeIdx !== -1 ? after.slice(closeIdx + 1).trim() : '';
+    workingNotes = [before, trailing].filter(Boolean).join(' ').trim();
+
+    const parsedDemo: PublicBookingDemographics = {};
+    for (const seg of rawMeta.split('|')) {
+      const eq = seg.indexOf('=');
+      if (eq === -1) continue;
+      const k = seg.slice(0, eq).trim().toLowerCase();
+      const v = seg.slice(eq + 1).trim();
+      if (!v) continue;
+      if (k === 'title') parsedDemo.title = v;
+      else if (k === 'age') parsedDemo.age = v;
+      else if (k === 'unit' && (v === 'years' || v === 'months' || v === 'days')) parsedDemo.ageUnit = v;
+      else if (k === 'sex') parsedDemo.sex = v;
+    }
+    if (parsedDemo.title || parsedDemo.age || parsedDemo.sex) {
+      demographics = parsedDemo;
+    }
   }
 
   return {
-    visitNotes: cleanNotes || null,
+    visitNotes: workingNotes || null,
     cancellationReason: directReason || parsedFallback || null,
+    demographics,
   };
+}
+
+const MONTH_MAP: Record<string, string> = {
+  jan: '01',
+  feb: '02',
+  mar: '03',
+  apr: '04',
+  may: '05',
+  jun: '06',
+  jul: '07',
+  aug: '08',
+  sep: '09',
+  oct: '10',
+  nov: '11',
+  dec: '12',
+};
+
+/** Extracts YYYY-MM-DD from notification strings containing either YYYY-MM-DD or "DD Mon YYYY". */
+export function extractAppointmentDateFromText(text?: string | null): string | null {
+  if (!text) return null;
+  const isoMatch = text.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+  if (isoMatch) return isoMatch[1];
+
+  const dmyMatch = text.match(/\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{4})\b/i);
+  if (dmyMatch) {
+    const day = dmyMatch[1].padStart(2, '0');
+    const month = MONTH_MAP[dmyMatch[2].slice(0, 3).toLowerCase()];
+    const year = dmyMatch[3];
+    if (month) return `${year}-${month}-${day}`;
+  }
+  return null;
 }
 
 export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

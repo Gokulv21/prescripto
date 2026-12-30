@@ -9,10 +9,18 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { motion } from 'framer-motion';
 import {
   Receipt, Plus, Printer, Search, RefreshCw, Loader2,
-  Banknote, Smartphone, Clock, CheckCircle2, Settings, AlertTriangle, Eye, ShieldCheck, X, Pencil, BarChart3, Trash2, Archive
+  Banknote, Smartphone, Clock, CheckCircle2, Settings, AlertTriangle, Eye, ShieldCheck, X, Pencil, BarChart3, Trash2, Archive, MoreVertical
 } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Dialog,
   DialogContent,
@@ -23,6 +31,7 @@ import {
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { SwipeableTabContent } from '@/components/ui/swipeable-tabs';
 import BillingModal from '@/components/billing/BillingModal';
 import BillingAnalyticsTab from '@/components/billing/BillingAnalyticsTab';
 import {
@@ -53,6 +62,7 @@ export default function Billing() {
   const isOwnerOrAdmin = roles.includes('owner') || roles.includes('superadmin') || clinic?.owner_id === user?.id;
   const isClinicOwnerOnly = roles.includes('owner') || clinic?.owner_id === user?.id;
   const [deskScope, setDeskScope] = useState<'today' | 'saved' | 'deleted'>('today');
+  const [openActionInvoiceId, setOpenActionInvoiceId] = useState<string | null>(null);
   const [cancelTargetInvoice, setCancelTargetInvoice] = useState<ClinicInvoice | null>(null);
   const [cancelBillReason, setCancelBillReason] = useState('');
   const [submittingCancelBill, setSubmittingCancelBill] = useState(false);
@@ -367,54 +377,89 @@ export default function Billing() {
           </div>
 
           {/* Sub-Tab Switcher: Dashboard & Analytics -> Bill Edit Approvals -> Billing Desk */}
-          <div className="flex flex-wrap items-center gap-2 border-b border-border/70 pb-3">
-            {isOwnerOrAdmin && (
+          <div className="border-b border-border/70 pb-3">
+            <div className="inline-flex max-w-full overflow-x-auto no-scrollbar items-center p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08] backdrop-blur-md">
+              {isOwnerOrAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('analytics')}
+                  className={cn(
+                    "relative z-10 px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-extrabold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0",
+                    activeSubTab === 'analytics'
+                      ? "text-slate-900 dark:text-white"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {activeSubTab === 'analytics' && (
+                    <motion.span
+                      layoutId="billing-subtab-pill"
+                      transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                      className="absolute inset-0 rounded-full bg-white dark:bg-slate-800 shadow-[0_2px_10px_rgba(15,23,42,0.12)] -z-10"
+                    />
+                  )}
+                  <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Analytics</span>
+                  <span className="hidden md:inline">&amp; Dashboard</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setActiveSubTab('analytics')}
+                onClick={() => setActiveSubTab('approvals')}
                 className={cn(
-                  "px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2",
-                  activeSubTab === 'analytics'
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "bg-muted/60 text-muted-foreground hover:text-foreground"
+                  "relative z-10 px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-extrabold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0",
+                  activeSubTab === 'approvals'
+                    ? "text-slate-900 dark:text-white"
+                    : "text-muted-foreground hover:text-foreground"
                 )}
               >
-                <BarChart3 className="w-3.5 h-3.5" />
-                Dashboard &amp; Analytics
+                {activeSubTab === 'approvals' && (
+                  <motion.span
+                    layoutId="billing-subtab-pill"
+                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                    className="absolute inset-0 rounded-full bg-white dark:bg-slate-800 shadow-[0_2px_10px_rgba(15,23,42,0.12)] -z-10"
+                  />
+                )}
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Approvals</span>
+                {pendingRevisionsCount > 0 && (
+                  <Badge className="bg-amber-500 text-white text-[10px] px-1.5 py-0 h-4 border-none rounded-full">
+                    {pendingRevisionsCount}
+                  </Badge>
+                )}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('approvals')}
-              className={cn(
-                "px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2",
-                activeSubTab === 'approvals'
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "bg-muted/60 text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Bill Edit &amp; Delete Approvals
-              {pendingRevisionsCount > 0 && (
-                <Badge className="bg-amber-500 text-white text-[10px] px-1.5 py-0 h-4 border-none">
-                  {pendingRevisionsCount}
-                </Badge>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('desk')}
-              className={cn(
-                "px-4 py-2 rounded-xl text-xs font-bold transition-all",
-                activeSubTab === 'desk'
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "bg-muted/60 text-muted-foreground hover:text-foreground"
-              )}
-            >
-              Billing Desk
-            </button>
+              <button
+                type="button"
+                onClick={() => setActiveSubTab('desk')}
+                className={cn(
+                  "relative z-10 px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-extrabold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0",
+                  activeSubTab === 'desk'
+                    ? "text-slate-900 dark:text-white"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {activeSubTab === 'desk' && (
+                  <motion.span
+                    layoutId="billing-subtab-pill"
+                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                    className="absolute inset-0 rounded-full bg-white dark:bg-slate-800 shadow-[0_2px_10px_rgba(15,23,42,0.12)] -z-10"
+                  />
+                )}
+                <Receipt className="w-3.5 h-3.5 shrink-0" />
+                <span>Billing Desk</span>
+              </button>
+            </div>
           </div>
 
+          {(() => {
+            const subTabList = isOwnerOrAdmin
+              ? (['analytics', 'approvals', 'desk'] as const)
+              : (['approvals', 'desk'] as const);
+            return (
+          <SwipeableTabContent
+            tabs={subTabList}
+            value={activeSubTab}
+            onChange={(t) => setActiveSubTab(t)}
+          >
           {activeSubTab === 'analytics' && isOwnerOrAdmin ? (
             <BillingAnalyticsTab clinicId={clinic?.id} clinicName={clinic?.name} />
           ) : activeSubTab === 'approvals' ? (
@@ -431,7 +476,7 @@ export default function Billing() {
                   const delReason = isDeleteRequest ? extractCancelledBillReason(req.proposed_notes) : null;
                   return (
                     <Card key={req.id} className="rounded-[22px]">
-                      <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <CardContent className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
                         <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-black text-sm text-foreground">
@@ -539,8 +584,8 @@ export default function Billing() {
           ) : (
             <>
           {/* Saved Ledger Scope Filter (Today / All Saved Generated Bills / Deleted & Cancelled Archive) */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex items-center p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.04] dark:border-white/[0.06]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex max-w-full overflow-x-auto no-scrollbar items-center p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.04] dark:border-white/[0.06]">
               {(
                 [
                   { id: 'today', label: "Today's Bills" },
@@ -553,38 +598,57 @@ export default function Billing() {
                   type="button"
                   onClick={() => setDeskScope(tabOpt.id)}
                   className={cn(
-                    "px-3.5 py-1.5 rounded-full text-[11px] font-black transition-all flex items-center gap-1.5",
+                    "relative z-10 px-3.5 py-1.5 rounded-full text-[11px] font-black transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0",
                     deskScope === tabOpt.id
                       ? tabOpt.id === 'deleted'
-                        ? "bg-rose-600 text-white shadow-xs"
-                        : "bg-white dark:bg-slate-800 text-foreground shadow-xs"
+                        ? "text-white"
+                        : "text-foreground"
                       : "text-muted-foreground hover:text-foreground"
                   )}
                 >
-                  {tabOpt.id === 'deleted' && <Archive className="w-3 h-3" />}
+                  {deskScope === tabOpt.id && (
+                    <motion.span
+                      layoutId="billing-scope-pill"
+                      transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                      className={cn(
+                        "absolute inset-0 rounded-full shadow-xs -z-10",
+                        tabOpt.id === 'deleted'
+                          ? "bg-rose-600"
+                          : "bg-white dark:bg-slate-800"
+                      )}
+                    />
+                  )}
+                  {tabOpt.id === 'deleted' && <Archive className="w-3 h-3 shrink-0" />}
                   {tabOpt.label}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Actions & Search Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-md">
+          <SwipeableTabContent
+            tabs={['today', 'saved', 'deleted'] as const}
+            value={deskScope}
+            onChange={(s) => setDeskScope(s)}
+          >
+          <div className="space-y-4">
+
+          {/* Actions & Search Bar (Tablet & Mobile Responsive) */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+            <div className="relative w-full md:flex-1 md:max-w-md">
               <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
               <Input
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search invoice #, patient name, or token #..."
-                className="pl-9 rounded-xl bg-white/80 dark:bg-slate-900/60"
+                className="pl-9 h-9 rounded-xl bg-white/80 dark:bg-slate-900/60 w-full"
               />
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2 w-full md:w-auto">
               <select
                 aria-label="Sort invoices"
                 value={sortOrder}
                 onChange={(e) => handleSortOrderChange(e.target.value as 'newest' | 'oldest')}
-                className="h-9 rounded-xl border border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 px-3 text-xs font-bold"
+                className="h-9 rounded-xl border border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 px-2.5 sm:px-3 text-xs font-bold min-w-0"
               >
                 <option value="newest">Newest First</option>
                 <option value="oldest">Oldest First</option>
@@ -596,18 +660,18 @@ export default function Billing() {
                   e.currentTarget.blur();
                   refetch();
                 }}
-                className="rounded-xl gap-1.5 h-9"
+                className="rounded-xl gap-1.5 h-9 text-xs font-bold justify-center"
               >
-                <RefreshCw className={cn("w-3.5 h-3.5", isFetching && "animate-spin")} />
-                Refresh
+                <RefreshCw className={cn("w-3.5 h-3.5 shrink-0", isFetching && "animate-spin")} />
+                <span>Refresh</span>
               </Button>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setShowVisitPicker(v => !v)}
-                className="rounded-xl gap-1.5 h-9 font-bold"
+                className="rounded-xl gap-1.5 h-9 text-xs font-bold justify-center whitespace-nowrap"
               >
-                Unbilled Tokens ({unbilledVisits.length})
+                <span className="truncate">Unbilled ({unbilledVisits.length})</span>
               </Button>
             </div>
           </div>
@@ -680,26 +744,27 @@ export default function Billing() {
               filteredInvoices.map((inv) => {
                 const isCancelledBill = inv.payment_status === 'cancelled';
                 const cancelReasonText = isCancelledBill ? extractCancelledBillReason(inv.notes) : null;
+                const isMenuOpen = openActionInvoiceId === inv.id;
                 return (
-                <Card key={inv.id} className={cn("rounded-[22px] overflow-hidden", isCancelledBill && "opacity-90 border-rose-300/60 dark:border-rose-900/50")}>
-                  <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <Card key={inv.id} className={cn("rounded-[22px] overflow-hidden transition-shadow hover:shadow-md", isCancelledBill && "opacity-90 border-rose-300/60 dark:border-rose-900/50")}>
+                  <CardContent className="p-3.5 sm:p-4 flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-black text-xs px-2 py-0.5 rounded-lg bg-muted text-foreground font-mono">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <span className="font-black text-[11px] sm:text-xs px-2 py-0.5 rounded-lg bg-muted text-foreground font-mono shrink-0">
                           {inv.invoice_number}
                         </span>
-                        <span className={cn("font-bold text-base text-foreground truncate", isCancelledBill && "line-through text-muted-foreground")}>
+                        <span className={cn("font-bold text-sm sm:text-base text-foreground truncate max-w-full", isCancelledBill && "line-through text-muted-foreground")}>
                           {getInvoiceCustomerDisplayName(inv)}
                         </span>
                         {inv.visits?.token_number && (
-                          <Badge variant="secondary" className="bg-blue-500/10 text-blue-600 border-none text-[10px] font-black">
+                          <Badge variant="secondary" className="bg-blue-500/10 text-blue-600 border-none text-[10px] font-black shrink-0">
                             TOKEN #{inv.visits.token_number}
                           </Badge>
                         )}
                         <Badge
                           variant="secondary"
                           className={cn(
-                            "border-none text-[10px] font-black uppercase gap-1",
+                            "border-none text-[10px] font-black uppercase gap-1 shrink-0",
                             isCancelledBill
                               ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
                               : inv.payment_status === 'paid'
@@ -711,7 +776,7 @@ export default function Billing() {
                           {isCancelledBill ? 'Cancelled / Archived' : `${inv.payment_status} (${inv.payment_mode})`}
                         </Badge>
                       </div>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-[11px] sm:text-xs text-muted-foreground leading-relaxed break-words">
                         {new Date(inv.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} ·{' '}
                         {new Date(inv.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         {inv.clinic_invoice_items && inv.clinic_invoice_items.length > 0 && (
@@ -723,61 +788,112 @@ export default function Billing() {
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0">
-                      <span className={cn("font-black text-lg tabular-nums mr-1", isCancelledBill ? "line-through text-muted-foreground" : "text-foreground")}>
+                    <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                      <span className={cn("font-black text-base sm:text-lg tabular-nums", isCancelledBill ? "line-through text-muted-foreground" : "text-foreground")}>
                         ₹{Number(inv.total_amount).toFixed(0)}
                       </span>
-                      {!isCancelledBill && inv.payment_status !== 'paid' && (
-                        <div className="flex items-center gap-1">
-                          <Button size="sm" variant="outline" onClick={() => handleMarkPaid(inv, 'cash')} className="h-8 text-[11px] font-bold rounded-xl">
-                            Paid Cash
-                          </Button>
-                          <Button size="sm" variant="outline" onClick={() => handleMarkPaid(inv, 'upi')} className="h-8 text-[11px] font-bold rounded-xl">
-                            Paid UPI
-                          </Button>
-                        </div>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setSelectedInvoice(inv);
-                          setOpenInEditMode(false);
-                          setSelectedVisitForBill(null);
-                          setModalOpen(true);
-                        }}
-                        className="h-8 gap-1.5 rounded-xl font-bold text-xs"
+
+                      <DropdownMenu
+                        open={isMenuOpen}
+                        onOpenChange={(open) => setOpenActionInvoiceId(open ? inv.id : null)}
                       >
-                        <Printer className="w-3.5 h-3.5" /> Receipt
-                      </Button>
-                      {!isCancelledBill && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setSelectedInvoice(inv);
-                              setOpenInEditMode(true);
-                              setSelectedVisitForBill(null);
-                              setModalOpen(true);
-                            }}
-                            className="h-8 gap-1.5 rounded-xl font-bold text-xs text-blue-600 hover:text-blue-700"
+                        <DropdownMenuTrigger asChild>
+                          <motion.button
+                            type="button"
+                            aria-label={`Actions for ${inv.invoice_number}`}
+                            whileHover={{ scale: 1.05 }}
+                            whileTap={{ scale: 0.9 }}
+                            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+                            className={cn(
+                              "w-9 h-9 rounded-full border flex items-center justify-center transition-colors outline-none",
+                              isMenuOpen
+                                ? "bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white shadow-sm"
+                                : "bg-white/80 dark:bg-slate-800/75 border-slate-900/[0.08] dark:border-white/12 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+                            )}
                           >
-                            <Pencil className="w-3.5 h-3.5" /> Edit
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setCancelBillReason('');
-                              setCancelTargetInvoice(inv);
-                            }}
-                            className="h-8 gap-1.5 rounded-xl font-bold text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                            <motion.span
+                              animate={{ rotate: isMenuOpen ? 90 : 0 }}
+                              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+                              className="flex items-center justify-center"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </motion.span>
+                          </motion.button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          sideOffset={6}
+                          collisionPadding={12}
+                          className="w-52 p-1.5 rounded-2xl border border-slate-900/[0.08] dark:border-white/12 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl shadow-2xl"
+                        >
+                          <motion.div
+                            initial={{ opacity: 0, scale: 0.92, y: -6 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            transition={{ type: 'spring', stiffness: 480, damping: 30 }}
+                            className="space-y-0.5"
                           >
-                            <Trash2 className="w-3.5 h-3.5" /> Cancel
-                          </Button>
-                        </>
-                      )}
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setSelectedInvoice(inv);
+                                setOpenInEditMode(false);
+                                setSelectedVisitForBill(null);
+                                setModalOpen(true);
+                              }}
+                              className="rounded-xl px-2.5 py-2 text-xs font-bold gap-2.5 cursor-pointer text-slate-700 dark:text-slate-200 focus:bg-slate-100 dark:focus:bg-slate-800 focus:text-slate-900 dark:focus:text-white"
+                            >
+                              <Printer className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
+                              <span>View / Print Receipt</span>
+                            </DropdownMenuItem>
+
+                            {!isCancelledBill && inv.payment_status !== 'paid' && (
+                              <>
+                                <DropdownMenuItem
+                                  onClick={() => handleMarkPaid(inv, 'cash')}
+                                  className="rounded-xl px-2.5 py-2 text-xs font-bold gap-2.5 cursor-pointer text-emerald-700 dark:text-emerald-300 focus:text-emerald-800 dark:focus:text-emerald-200 focus:bg-emerald-500/15"
+                                >
+                                  <Banknote className="w-3.5 h-3.5" />
+                                  <span>Mark Paid (Cash)</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => handleMarkPaid(inv, 'upi')}
+                                  className="rounded-xl px-2.5 py-2 text-xs font-bold gap-2.5 cursor-pointer text-blue-700 dark:text-blue-300 focus:text-blue-800 dark:focus:text-blue-200 focus:bg-blue-500/15"
+                                >
+                                  <Smartphone className="w-3.5 h-3.5" />
+                                  <span>Mark Paid (UPI)</span>
+                                </DropdownMenuItem>
+                              </>
+                            )}
+
+                            {!isCancelledBill && (
+                              <>
+                                <DropdownMenuSeparator className="my-1 opacity-60" />
+                                <DropdownMenuItem
+                                  onClick={() => {
+                                    setSelectedInvoice(inv);
+                                    setOpenInEditMode(true);
+                                    setSelectedVisitForBill(null);
+                                    setModalOpen(true);
+                                  }}
+                                  className="rounded-xl px-2.5 py-2 text-xs font-bold gap-2.5 cursor-pointer text-blue-600 dark:text-blue-400 focus:text-blue-700 dark:focus:text-blue-300 focus:bg-blue-500/15"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                  <span>Edit Bill</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => {
+                                    setCancelBillReason('');
+                                    setCancelTargetInvoice(inv);
+                                  }}
+                                  className="rounded-xl px-2.5 py-2 text-xs font-bold gap-2.5 cursor-pointer text-rose-600 dark:text-rose-400 focus:text-rose-700 dark:focus:text-rose-300 focus:bg-rose-500/15"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>Cancel / Delete</span>
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                          </motion.div>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </CardContent>
                 </Card>
@@ -785,8 +901,13 @@ export default function Billing() {
               })
             )}
           </div>
+          </div>
+          </SwipeableTabContent>
             </>
           )}
+          </SwipeableTabContent>
+            );
+          })()}
         </>
       )}
 

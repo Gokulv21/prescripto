@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
+import { extractAppointmentDateFromText } from '@/lib/appointmentService';
 import { Bell, BellRing, Check, X, Loader2, Eye, EyeOff, ShieldCheck, PhoneCall, Trash2, Receipt, Volume2, VolumeX } from 'lucide-react';
 import {
   isRunningAsInstalledPwa,
@@ -325,12 +326,16 @@ export default function NotificationCenter() {
         });
         const base = import.meta.env.BASE_URL || '/';
         const nType = payload.new?.type;
+        const extractedApptDate =
+          nType === 'appointment_booked' || nType === 'appointment_cancelled'
+            ? extractAppointmentDateFromText(`${nTitle} ${nMsg}`)
+            : null;
         const targetRoute = nType === 'billing_approval'
           ? (slug ? `${slug}/billing?tab=approvals` : 'billing?tab=approvals')
           : nType === 'shift_approval'
             ? (slug ? `${slug}/appointments?tab=schedules` : 'appointments?tab=schedules')
             : (nType === 'appointment_booked' || nType === 'appointment_cancelled')
-              ? (slug ? `${slug}/appointments` : 'appointments')
+              ? `${slug ? `${slug}/appointments` : 'appointments'}${extractedApptDate ? `?date=${extractedApptDate}` : ''}`
               : (slug ? `${slug}/dashboard` : 'dashboard');
         triggerNativePwaNotification({
           title: nTitle,
@@ -601,8 +606,10 @@ export default function NotificationCenter() {
                     onClick={() => {
                       if (!notif.is_read) markAsRead(notif.id);
                       if (notif.type === 'appointment_booked' || notif.type === 'appointment_cancelled') {
+                        const apptDate = extractAppointmentDateFromText(`${notif.title || ''} ${notif.message || ''}`);
+                        const dateSuffix = apptDate ? `?date=${apptDate}` : '';
                         setMenuOpen(false);
-                        navigate(slug ? `/${slug}/appointments` : '/appointments');
+                        navigate(`${slug ? `/${slug}` : ''}/appointments${dateSuffix}`);
                       } else if (notif.type === 'shift_approval') {
                         setMenuOpen(false);
                         navigate(slug ? `/${slug}/appointments?tab=schedules` : '/appointments?tab=schedules');

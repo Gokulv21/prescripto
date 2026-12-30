@@ -117,8 +117,12 @@ export default function NurseEntry() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const pid = params.get('patientId');
+    const preTitle = params.get('prefillTitle');
     const preName = params.get('prefillName');
     const prePhone = params.get('prefillPhone');
+    const preAge = params.get('prefillAge');
+    const preAgeUnit = params.get('prefillAgeUnit');
+    const preSex = params.get('prefillSex');
     const docId = params.get('doctorId');
     const apptId = params.get('apptId');
 
@@ -128,12 +132,18 @@ export default function NurseEntry() {
       setAssignedDoctorId(docId);
     }
 
-    if (preName || prePhone) {
+    if (preTitle || preName || prePhone || preAge || preSex) {
       setPatient((f) => ({
         ...f,
+        title: preTitle || f.title,
         name: preName || f.name,
         phone: prePhone ? prePhone.replace(/\D/g, '').slice(0, 10) : f.phone,
+        age: preAge || f.age,
+        sex: preSex || f.sex,
       }));
+    }
+    if (preAgeUnit === 'years' || preAgeUnit === 'months' || preAgeUnit === 'days') {
+      setAgeUnit(preAgeUnit);
     }
 
     if (pid && clinic?.id) {

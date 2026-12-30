@@ -500,11 +500,52 @@ function SecuritySentinel() {
   return null;
 }
 
+function GlobalFieldEscapeClear() {
+  useEffect(() => {
+    const allowedInputTypes = new Set(['', 'text', 'search', 'number', 'tel', 'email', 'url', 'password']);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const target =
+        e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+          ? e.target
+          : document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement
+            ? document.activeElement
+            : null;
+      if (!target || target.disabled || target.readOnly) return;
+      if (target instanceof HTMLInputElement && !allowedInputTypes.has((target.type || '').toLowerCase())) {
+        return;
+      }
+      if (!target.value) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      const proto =
+        target instanceof HTMLTextAreaElement
+          ? window.HTMLTextAreaElement.prototype
+          : window.HTMLInputElement.prototype;
+      const nativeSetter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+      if (nativeSetter) {
+        nativeSetter.call(target, '');
+      } else {
+        target.value = '';
+      }
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
+  }, []);
+
+  return null;
+}
+
 const App = () => (
   <ErrorBoundary>
     <QueryClientProvider client={queryClient}>
       <ThemeProvider defaultTheme="system" storageKey="prescripto-theme">
         <TooltipProvider>
+          <GlobalFieldEscapeClear />
           <PencilScribbleSupport />
           <Toaster />
           <Sonner />

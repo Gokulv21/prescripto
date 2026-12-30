@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { format } from 'date-fns';
+import { addDays, format } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
 import QRCode from 'qrcode';
 import {
@@ -111,8 +111,49 @@ export default function Appointments() {
     } catch {}
   }, [activeTab, tabStorageKey]);
 
-  const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [customDateFilter, setCustomDateFilter] = useState<string>(() => {
+    const d = searchParams.get('date');
+    return d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d < todayStr ? d : '';
+  });
+  const [expandedDateGroups, setExpandedDateGroups] = useState<Record<string, boolean>>(() => {
+    const d = searchParams.get('date');
+    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+      return { [todayStr]: d === todayStr, [d]: true };
+    }
+    return { [todayStr]: true };
+  });
+  const [highlightedDate, setHighlightedDate] = useState<string | null>(() => {
+    const d = searchParams.get('date');
+    return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+  });
   const [doctorFilter, setDoctorFilter] = useState('all');
+
+  const tomorrowStr = useMemo(() => format(addDays(new Date(), 1), 'yyyy-MM-dd'), [todayStr]);
+  const dayAfterStr = useMemo(() => format(addDays(new Date(), 2), 'yyyy-MM-dd'), [todayStr]);
+
+  useEffect(() => {
+    const paramDate = searchParams.get('date');
+    if (paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate)) {
+      if (searchParams.get('tab') !== 'schedules') {
+        setActiveTab('appointments');
+      }
+      if (paramDate < todayStr) {
+        setCustomDateFilter(paramDate);
+      } else {
+        setCustomDateFilter('');
+      }
+      setExpandedDateGroups((prev) => ({ ...prev, [paramDate]: true }));
+      setHighlightedDate(paramDate);
+      const scrollTimer = setTimeout(() => {
+        document.getElementById(`appt-date-group-${paramDate}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 220);
+      const clearTimer = setTimeout(() => setHighlightedDate(null), 3200);
+      return () => {
+        clearTimeout(scrollTimer);
+        clearTimeout(clearTimer);
+      };
+    }
+  }, [searchParams, todayStr]);
 
   // Booking Modal state
   const [bookModalOpen, setBookModalOpen] = useState(false);
@@ -220,9 +261,9 @@ export default function Appointments() {
   const schemaMissing = Boolean(schedulesRes?.schemaMissing);
 
   const { data: appointments = [], isFetching: fetchingAppts, refetch: refetchAppts } = useQuery({
-    queryKey: ['clinicAppointments', clinic?.id, selectedDate],
+    queryKey: ['clinicAppointments', clinic?.id, customDateFilter || 'upcoming'],
     enabled: !!clinic?.id && !schemaMissing,
-    queryFn: () => fetchClinicAppointments(clinic?.id, selectedDate),
+    queryFn: () => fetchClinicAppointments(clinic?.id, customDateFilter || undefined),
   });
 
   const { data: bookDateAppts = [] } = useQuery({
@@ -442,7 +483,12 @@ export default function Appointments() {
       setBookViaQr(false);
       setBookNotes('');
       setBookTime('');
-      setSelectedDate(bookDate);
+      if (bookDate < todayStr) {
+        setCustomDateFilter(bookDate);
+      } else {
+        setCustomDateFilter('');
+      }
+      setExpandedDateGroups((prev) => ({ ...prev, [bookDate]: true }));
       refetchAppts();
     } catch (err: any) {
       toast.error(err?.message || 'Could not create appointment');
@@ -454,6 +500,10 @@ export default function Appointments() {
   // Direct Check-In -> Create Visit Token -> Navigate straight to Vitals in NurseEntry
   const checkInPatientDirectlyToVitals = async (appt: ClinicAppointment, patientId: string) => {
     if (!clinic?.id) return;
+    if (appt.appointment_date !== todayStr) {
+      toast.error(`Check-in is only enabled for today's appointments (${todayStr}). This slot is scheduled for ${appt.appointment_date}.`);
+      return;
+    }
     setCheckInLoading(true);
     try {
       // Determine next token number for today
@@ -497,6 +547,10 @@ export default function Appointments() {
   };
 
   const handleStartCheckIn = async (appt: ClinicAppointment) => {
+    if (appt.appointment_date !== todayStr) {
+      toast.error(`Add Entry / Check-In is only enabled for today (${todayStr}). This appointment is for ${appt.appointment_date}.`);
+      return;
+    }
     if (appt.patient_id) {
       await checkInPatientDirectlyToVitals(appt, appt.patient_id);
       return;
@@ -530,9 +584,62 @@ export default function Appointments() {
   }, [checkInTarget, clinic?.id, checkInSearch]);
 
   const filteredAppointments = useMemo(() => {
-    if (doctorFilter === 'all') return appointments;
-    return appointments.filter((a) => a.doctor_id === doctorFilter);
-  }, [appointments, doctorFilter]);
+    return appointments.filter((a) => {
+      if (customDateFilter) {
+        if (a.appointment_date !== customDateFilter) return false;
+      } else if (a.appointment_date < todayStr) {
+        return false;
+      }
+      if (doctorFilter !== 'all' && a.doctor_id !== doctorFilter) return false;
+      return true;
+    });
+  }, [appointments, customDateFilter, todayStr, doctorFilter]);
+
+  const groupedDateSections = useMemo(() => {
+    const map = new Map<string, ClinicAppointment[]>();
+    for (const appt of filteredAppointments) {
+      const list = map.get(appt.appointment_date) || [];
+      list.push(appt);
+      map.set(appt.appointment_date, list);
+    }
+
+    const formatSectionMeta = (dateStr: string) => {
+      if (dateStr === todayStr) {
+        return { label: 'Today', subLabel: format(new Date(`${dateStr}T00:00:00`), 'EEE, dd MMM yyyy') };
+      }
+      if (dateStr === tomorrowStr) {
+        return { label: 'Tomorrow', subLabel: format(new Date(`${dateStr}T00:00:00`), 'EEE, dd MMM yyyy') };
+      }
+      if (dateStr === dayAfterStr) {
+        return { label: 'Day After Tomorrow', subLabel: format(new Date(`${dateStr}T00:00:00`), 'EEE, dd MMM yyyy') };
+      }
+      return {
+        label: format(new Date(`${dateStr}T00:00:00`), 'EEE, dd MMM yyyy'),
+        subLabel: dateStr,
+      };
+    };
+
+    if (customDateFilter) {
+      const list = map.get(customDateFilter) || [];
+      const meta = formatSectionMeta(customDateFilter);
+      return [{ dateStr: customDateFilter, ...meta, items: list }];
+    }
+
+    const orderedDates: string[] = [todayStr];
+    if (map.has(tomorrowStr)) orderedDates.push(tomorrowStr);
+    if (map.has(dayAfterStr)) orderedDates.push(dayAfterStr);
+
+    const laterDates = Array.from(map.keys())
+      .filter((d) => d > dayAfterStr)
+      .sort();
+    orderedDates.push(...laterDates);
+
+    return orderedDates.map((dateStr) => ({
+      dateStr,
+      ...formatSectionMeta(dateStr),
+      items: map.get(dateStr) || [],
+    }));
+  }, [filteredAppointments, customDateFilter, todayStr, tomorrowStr, dayAfterStr]);
 
   const handleSaveScheduleDay = async (
     member: TeamMember,
@@ -621,7 +728,7 @@ export default function Appointments() {
                   />
                 )}
                 <Calendar className="w-3.5 h-3.5" />
-                Appointments ({appointments.length})
+                Appointments ({filteredAppointments.length})
               </button>
               <button
                 type="button"
@@ -664,7 +771,7 @@ export default function Appointments() {
                 type="button"
                 size="sm"
                 onClick={() => {
-                  setBookDate(selectedDate);
+                  setBookDate(customDateFilter || todayStr);
                   setBookModalOpen(true);
                 }}
                 className="h-9 rounded-xl text-xs font-bold gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
@@ -686,10 +793,28 @@ export default function Appointments() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Input
                     type="date"
-                    value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
+                    value={customDateFilter}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setCustomDateFilter(val);
+                      if (val) {
+                        setExpandedDateGroups((prev) => ({ ...prev, [val]: true }));
+                      }
+                    }}
+                    title="Filter to a specific date (leave empty for Today + Upcoming dropdowns)"
                     className="w-auto h-9 rounded-xl text-xs font-bold bg-white/80 dark:bg-slate-900/60"
                   />
+                  {customDateFilter && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setCustomDateFilter('')}
+                      className="h-9 rounded-xl text-xs font-bold"
+                    >
+                      Today &amp; Upcoming
+                    </Button>
+                  )}
                   <select
                     value={doctorFilter}
                     onChange={(e) => setDoctorFilter(e.target.value)}
@@ -715,99 +840,211 @@ export default function Appointments() {
                 </Button>
               </div>
 
-              {/* Appointments List */}
-              {filteredAppointments.length === 0 ? (
-                <Card className="rounded-3xl p-10 text-center text-muted-foreground space-y-2">
-                  <Calendar className="w-8 h-8 mx-auto opacity-30" />
-                  <p className="text-sm font-bold">No appointments for {selectedDate}</p>
-                  <p className="text-xs">
-                    Click <strong>New Appointment</strong> for phone/walk-in bookings, or share your <strong>Clinic Booking QR</strong>.
-                  </p>
-                </Card>
-              ) : (
-                <div className="space-y-2.5">
-                  {filteredAppointments.map((appt) => (
-                    <Card key={appt.id} className="rounded-[22px]">
-                      <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-black text-blue-600 dark:text-blue-400">
-                              {formatSlotDisplay(appt.slot_time)}
+              {/* Appointments Grouped Dropdown Sections */}
+              <div className="space-y-3">
+                {groupedDateSections.map((section) => {
+                  const isExpanded = customDateFilter
+                    ? true
+                    : Boolean(expandedDateGroups[section.dateStr]);
+                  const isTodaySection = section.dateStr === todayStr;
+                  const activeCount = section.items.filter(
+                    (a) => a.status === 'scheduled' || a.status === 'checked_in'
+                  ).length;
+
+                  return (
+                    <div
+                      key={section.dateStr}
+                      id={`appt-date-group-${section.dateStr}`}
+                      className={cn(
+                        'rounded-[24px] border bg-white/65 dark:bg-slate-900/55 backdrop-blur-xl transition-all overflow-hidden',
+                        highlightedDate === section.dateStr
+                          ? 'border-blue-500 ring-2 ring-blue-500/30 shadow-md'
+                          : 'border-slate-900/[0.07] dark:border-white/10'
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedDateGroups((prev) => ({
+                            ...prev,
+                            [section.dateStr]: !isExpanded,
+                          }))
+                        }
+                        className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.04] transition-colors text-left"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {isExpanded ? (
+                            <ChevronDown className="w-4 h-4 text-primary shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+                          )}
+                          <div className="min-w-0 flex flex-wrap items-baseline gap-x-2">
+                            <span className="text-sm font-black text-foreground">
+                              {section.label}
                             </span>
-                            <span className="font-black text-sm text-foreground truncate">
-                              {appt.patient_name}
-                            </span>
-                            <span className="text-xs font-semibold text-muted-foreground">
-                              · {appt.patient_phone}
-                            </span>
-                            <span
-                              className={cn(
-                                'text-[10px] font-black uppercase tracking-wider',
-                                appt.status === 'checked_in'
-                                  ? 'text-emerald-600'
-                                  : appt.status === 'cancelled'
-                                    ? 'text-rose-500'
-                                    : 'text-amber-600'
-                              )}
-                            >
-                              · {appt.status.replace('_', ' ')}
+                            <span className="text-[11px] font-semibold text-muted-foreground">
+                              {section.subLabel}
                             </span>
                           </div>
-                          <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-2">
-                            <span className="font-bold text-foreground/80">{appt.doctor_name}</span>
-                            <span>· {appt.booking_source === 'qr_public' ? 'Public QR' : appt.booking_source === 'phone' ? 'Phone' : 'Walk-In'}</span>
-                            {appt.booked_via_qr && appt.patient_id && (
-                              <span className="text-emerald-600 font-bold">· QR Linked (Express Vitals)</span>
-                            )}
-                            {(() => {
-                              const { visitNotes, cancellationReason } = splitAppointmentNotes(appt);
-                              return (
-                                <>
-                                  {visitNotes && <span>· {visitNotes}</span>}
-                                  {appt.status === 'cancelled' && cancellationReason && (
-                                    <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                                      · Cancel reason: {cancellationReason}
-                                    </span>
-                                  )}
-                                </>
-                              );
-                            })()}
-                          </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          {appt.status === 'scheduled' && (
-                            <>
-                              <Button
-                                type="button"
-                                size="sm"
-                                disabled={checkInLoading}
-                                onClick={() => handleStartCheckIn(appt)}
-                                className="h-8 rounded-xl text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
-                              >
-                                <UserCheck className="w-3.5 h-3.5" />
-                                {appt.patient_id ? 'Check-In → Vitals' : 'Match & Check-In'}
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                  setCancelReason('');
-                                  setCancelTargetAppt(appt);
-                                }}
-                                className="h-8 rounded-xl text-xs font-bold text-rose-600"
-                              >
-                                Cancel
-                              </Button>
-                            </>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {!isTodaySection && (
+                            <span className="hidden sm:inline-flex text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded-full">
+                              Entry locked until {section.dateStr}
+                            </span>
                           )}
+                          <Badge
+                            variant="secondary"
+                            className={cn(
+                              'rounded-full text-[11px] font-black px-2.5 py-0.5 border-none',
+                              isTodaySection
+                                ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                                : 'bg-slate-500/15 text-slate-700 dark:text-slate-200'
+                            )}
+                          >
+                            {section.items.length} {section.items.length === 1 ? 'appt' : 'appts'}
+                            {activeCount > 0 && activeCount !== section.items.length ? ` · ${activeCount} active` : ''}
+                          </Badge>
                         </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              )}
+                      </button>
+
+                      <AnimatePresence initial={false}>
+                        {isExpanded && (
+                          <motion.div
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: 'auto', opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{ duration: 0.22 }}
+                            className="overflow-hidden border-t border-slate-900/[0.05] dark:border-white/[0.06]"
+                          >
+                            <div className="p-3 sm:p-4 space-y-2.5">
+                              {section.items.length === 0 ? (
+                                <div className="py-7 px-4 text-center text-muted-foreground space-y-1.5">
+                                  <Calendar className="w-7 h-7 mx-auto opacity-30" />
+                                  <p className="text-xs font-bold">
+                                    No appointments scheduled for {section.label.toLowerCase()} ({section.dateStr})
+                                  </p>
+                                  <p className="text-[11px]">
+                                    Click <strong>New Appointment</strong> for phone/walk-in bookings, or share your <strong>Clinic Booking QR</strong>.
+                                  </p>
+                                </div>
+                              ) : (
+                                section.items.map((appt) => {
+                                  const isTodayAppt = appt.appointment_date === todayStr;
+                                  const { visitNotes, cancellationReason, demographics } = splitAppointmentNotes(appt);
+                                  const unitShort =
+                                    demographics?.ageUnit === 'months'
+                                      ? 'Mo'
+                                      : demographics?.ageUnit === 'days'
+                                        ? 'Day'
+                                        : 'Yrs';
+
+                                  return (
+                                    <Card key={appt.id} className="rounded-[20px]">
+                                      <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <div className="space-y-1 min-w-0">
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            <span className="text-xs font-black text-blue-600 dark:text-blue-400">
+                                              {formatSlotDisplay(appt.slot_time)}
+                                            </span>
+                                            <span className="font-black text-sm text-foreground truncate">
+                                              {demographics?.title ? `${demographics.title} ` : ''}{appt.patient_name}
+                                            </span>
+                                            {(demographics?.age || demographics?.sex) && (
+                                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                                                {[
+                                                  demographics?.age ? `${demographics.age} ${unitShort}` : '',
+                                                  demographics?.sex || '',
+                                                ].filter(Boolean).join(' · ')}
+                                              </span>
+                                            )}
+                                            <span className="text-xs font-semibold text-muted-foreground">
+                                              · {appt.patient_phone}
+                                            </span>
+                                            <span
+                                              className={cn(
+                                                'text-[10px] font-black uppercase tracking-wider',
+                                                appt.status === 'checked_in'
+                                                  ? 'text-emerald-600'
+                                                  : appt.status === 'cancelled'
+                                                    ? 'text-rose-500'
+                                                    : 'text-amber-600'
+                                              )}
+                                            >
+                                              · {appt.status.replace('_', ' ')}
+                                            </span>
+                                          </div>
+                                          <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-2">
+                                            <span className="font-bold text-foreground/80">{appt.doctor_name}</span>
+                                            <span>· {appt.booking_source === 'qr_public' ? 'Public QR' : appt.booking_source === 'phone' ? 'Phone' : 'Walk-In'}</span>
+                                            {appt.booked_via_qr && appt.patient_id && (
+                                              <span className="text-emerald-600 font-bold">· QR Linked (Express Vitals)</span>
+                                            )}
+                                            {visitNotes && <span>· {visitNotes}</span>}
+                                            {appt.status === 'cancelled' && cancellationReason && (
+                                              <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                                                · Cancel reason: {cancellationReason}
+                                              </span>
+                                            )}
+                                          </p>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                          {appt.status === 'scheduled' && (
+                                            <>
+                                              <Button
+                                                type="button"
+                                                size="sm"
+                                                disabled={checkInLoading || !isTodayAppt}
+                                                onClick={() => handleStartCheckIn(appt)}
+                                                title={
+                                                  isTodayAppt
+                                                    ? 'Check in and record vitals now'
+                                                    : `Check-in is only allowed on ${appt.appointment_date}`
+                                                }
+                                                className={cn(
+                                                  'h-8 rounded-xl text-xs font-bold gap-1.5',
+                                                  isTodayAppt
+                                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                                    : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                                                )}
+                                              >
+                                                <UserCheck className="w-3.5 h-3.5" />
+                                                {!isTodayAppt
+                                                  ? `Check-In (${appt.appointment_date})`
+                                                  : appt.patient_id
+                                                    ? 'Check-In → Vitals'
+                                                    : 'Match & Check-In'}
+                                              </Button>
+                                              <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => {
+                                                  setCancelReason('');
+                                                  setCancelTargetAppt(appt);
+                                                }}
+                                                className="h-8 rounded-xl text-xs font-bold text-rose-600"
+                                              >
+                                                Cancel
+                                              </Button>
+                                            </>
+                                          )}
+                                        </div>
+                                      </CardContent>
+                                    </Card>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           ) : (
             /* ── TAB 2: DOCTOR & STAFF 24/7 SHIFTS + APPROVALS ── */
@@ -1412,14 +1649,26 @@ export default function Appointments() {
             <Button
               type="button"
               variant="outline"
+              disabled={!checkInTarget || checkInTarget.appointment_date !== todayStr}
               onClick={() => {
                 if (!checkInTarget) return;
-                const q = new URLSearchParams({
+                if (checkInTarget.appointment_date !== todayStr) {
+                  toast.error(`Add Entry is only enabled on ${checkInTarget.appointment_date}.`);
+                  return;
+                }
+                const { demographics } = splitAppointmentNotes(checkInTarget);
+                const paramsObj: Record<string, string> = {
                   prefillName: checkInTarget.patient_name,
                   prefillPhone: checkInTarget.patient_phone,
                   apptId: checkInTarget.id,
                   doctorId: checkInTarget.doctor_id,
-                }).toString();
+                };
+                if (demographics?.title) paramsObj.prefillTitle = demographics.title;
+                if (demographics?.age) paramsObj.prefillAge = demographics.age;
+                if (demographics?.ageUnit) paramsObj.prefillAgeUnit = demographics.ageUnit;
+                if (demographics?.sex) paramsObj.prefillSex = demographics.sex;
+
+                const q = new URLSearchParams(paramsObj).toString();
                 setCheckInTarget(null);
                 navigate(`/${slug}/nurse?${q}`);
               }}

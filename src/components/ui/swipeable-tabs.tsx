@@ -61,7 +61,13 @@ export function useHorizontalSwipe({
   );
 
   const move = React.useCallback(
-    (x: number, y: number) => {
+    (x: number, y: number, nativeEvent?: any) => {
+      if (nativeEvent?._prescriptoSwipeDragging) {
+        startRef.current = null;
+        setDragX(0);
+        setIsDragging(false);
+        return;
+      }
       const start = startRef.current;
       if (!start || disabled) return;
       const dx = x - start.x;
@@ -73,6 +79,10 @@ export function useHorizontalSwipe({
       }
 
       if (start.locked === 'h') {
+        const canMoveThisWay = (dx < 0 && canSwipeLeft) || (dx > 0 && canSwipeRight);
+        if (canMoveThisWay && nativeEvent) {
+          nativeEvent._prescriptoSwipeDragging = true;
+        }
         setIsDragging(true);
         const atEdge = (dx > 0 && !canSwipeRight) || (dx < 0 && !canSwipeLeft);
         setDragX(atEdge ? dx * 0.16 : dx * 0.52);
@@ -82,7 +92,13 @@ export function useHorizontalSwipe({
   );
 
   const end = React.useCallback(
-    (endX: number) => {
+    (endX: number, nativeEvent?: any) => {
+      if (nativeEvent?._prescriptoSwipeHandled) {
+        startRef.current = null;
+        setDragX(0);
+        setIsDragging(false);
+        return;
+      }
       const start = startRef.current;
       startRef.current = null;
       setDragX(0);
@@ -91,12 +107,14 @@ export function useHorizontalSwipe({
 
       const dx = endX - start.x;
       if (dx <= -threshold && canSwipeLeft) {
+        if (nativeEvent) nativeEvent._prescriptoSwipeHandled = true;
         suppressClickRef.current = true;
         window.setTimeout(() => {
           suppressClickRef.current = false;
         }, 120);
         onSwipeLeft();
       } else if (dx >= threshold && canSwipeRight) {
+        if (nativeEvent) nativeEvent._prescriptoSwipeHandled = true;
         suppressClickRef.current = true;
         window.setTimeout(() => {
           suppressClickRef.current = false;
@@ -122,11 +140,11 @@ export function useHorizontalSwipe({
     },
     onTouchMove: (e: React.TouchEvent) => {
       if (e.touches.length === 1) {
-        move(e.touches[0].clientX, e.touches[0].clientY);
+        move(e.touches[0].clientX, e.touches[0].clientY, e.nativeEvent);
       }
     },
     onTouchEnd: (e: React.TouchEvent) => {
-      end(e.changedTouches[0]?.clientX ?? startRef.current?.x ?? 0);
+      end(e.changedTouches[0]?.clientX ?? startRef.current?.x ?? 0, e.nativeEvent);
     },
     onTouchCancel: cancel,
     onMouseDown: (e: React.MouseEvent) => {
@@ -136,17 +154,17 @@ export function useHorizontalSwipe({
     },
     onMouseMove: (e: React.MouseEvent) => {
       if (startRef.current?.isMouse) {
-        move(e.clientX, e.clientY);
+        move(e.clientX, e.clientY, e.nativeEvent);
       }
     },
     onMouseUp: (e: React.MouseEvent) => {
       if (startRef.current?.isMouse) {
-        end(e.clientX);
+        end(e.clientX, e.nativeEvent);
       }
     },
     onMouseLeave: (e: React.MouseEvent) => {
       if (startRef.current?.isMouse) {
-        end(e.clientX);
+        end(e.clientX, e.nativeEvent);
       }
     },
     onClickCapture: (e: React.MouseEvent) => {
