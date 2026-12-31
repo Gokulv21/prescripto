@@ -152,14 +152,16 @@ serve(async (req) => {
     // 5. Call Google Gemini AI with server-side secret API key (zero client leakage)
     const modelErrors: string[] = []
     if (geminiApiKey) {
-      // Cached model discovery prioritizing fast, reliable Gemini Flash models
+      // Cached model discovery prioritizing active 3.5 / 3.0 / latest Gemini Flash models
       let modelsToTry = [
-        'gemini-2.5-flash-lite',
-        'gemini-2.5-flash',
+        'gemini-3.5-flash-lite',
+        'gemini-3.0-flash',
+        'gemini-3-flash-preview',
+        'gemini-flash-lite-latest',
         'gemini-flash-latest',
         'gemini-2.0-flash',
-        'gemini-flash-lite-latest',
-        'gemini-3.0-flash',
+        'gemini-2.5-flash-lite',
+        'gemini-2.5-flash',
       ]
 
       const now = Date.now()
@@ -170,7 +172,7 @@ serve(async (req) => {
           const listController = new AbortController()
           const listTimer = setTimeout(() => listController.abort(), 1400)
           const listRes = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(geminiApiKey)}&pageSize=50`,
+            `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(geminiApiKey)}&pageSize=60`,
             { signal: listController.signal }
           )
           clearTimeout(listTimer)
@@ -182,18 +184,20 @@ serve(async (req) => {
                 m.supportedGenerationMethods.includes('generateContent') &&
                 typeof m?.name === 'string' &&
                 m.name.includes('gemini-') &&
-                !/(embedding|imagen|veo|tts|audio|live|robotics|computer-use|image-generation|aqa)/i.test(m.name)
+                !/(embedding|imagen|veo|tts|audio|live|robotics|computer-use|image-generation|-image\b|preview-image|aqa)/i.test(m.name)
               )
               .map((m: any) => String(m.name).replace(/^models\//, ''))
 
             if (discovered.length > 0) {
               discovered.sort((a: string, b: string) => {
                 const score = (id: string) =>
-                  (id.includes('2.5-flash') ? 30 : 0) +
-                  (id.includes('2.0-flash') ? 24 : 0) +
+                  (id.includes('3.5-flash') ? 55 : 0) +
+                  ((id.includes('3.0-flash') || id.includes('3-flash')) ? 45 : 0) +
+                  ((id.includes('flash-latest') || id.includes('flash-lite-latest')) ? 35 : 0) +
+                  (id.includes('2.0-flash') ? 28 : 0) +
                   (id.includes('flash') ? 15 : 0) +
-                  (id.includes('lite') ? 6 : 0) +
-                  (id.includes('latest') ? 5 : 0) -
+                  (id.includes('lite') ? 6 : 0) -
+                  (id.includes('2.5-flash') ? 25 : 0) -
                   (id.includes('pro') ? 10 : 0) -
                   (id.includes('preview') || id.includes('exp') ? 8 : 0)
                 return score(b) - score(a)
@@ -420,7 +424,7 @@ SCHEMA RULES:
           })
         }
 
-        for (const model of modelsToTry.slice(0, 3)) {
+        for (const model of modelsToTry.slice(0, 6)) {
           const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiApiKey)}`
           const controller = new AbortController()
           const timer = setTimeout(() => controller.abort(), hasAudio ? 18000 : 7000)
@@ -472,7 +476,7 @@ SCHEMA RULES:
         )
       }
 
-      for (const model of modelsToTry.slice(0, 3)) {
+      for (const model of modelsToTry.slice(0, 6)) {
         const res = await callModel(model)
         if (res.text) {
           return new Response(

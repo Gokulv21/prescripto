@@ -287,11 +287,11 @@ async function callGeminiAI(
 ): Promise<GeminiResult> {
   // Active Google Gemini models ordered from fastest/newest to latest aliases
   const candidateModels = [
-    'gemini-3.0-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-flash-latest',
-    'gemini-flash-lite-latest',
     'gemini-3.5-flash-lite',
+    'gemini-3.0-flash',
+    'gemini-flash-lite-latest',
+    'gemini-flash-latest',
+    'gemini-2.0-flash',
     'gemini-3.0-pro'
   ];
 
@@ -379,15 +379,18 @@ async function callGeminiAI(
             m.supportedGenerationMethods.includes('generateContent') &&
             typeof m?.name === 'string' &&
             m.name.includes('gemini-') &&
-            !/(embedding|imagen|veo|tts|audio|live|robotics|computer-use|image-generation|aqa|1\.5|2\.0)/i.test(m.name)
+            !/(embedding|imagen|veo|tts|audio|live|robotics|computer-use|image-generation|-image\b|preview-image|aqa|1\.5)/i.test(m.name)
           )
           .map((m: any) => String(m.name).replace(/^models\//, ''))
           .filter((id: string) => !tried.has(id))
           .sort((a: string, b: string) => {
             const score = (id: string) =>
+              (id.includes('3.5-flash') ? 25 : 0) +
+              (id.includes('3.0-flash') ? 20 : 0) +
               (id.includes('flash') ? 10 : 0) +
               (id.includes('lite') ? 4 : 0) +
               (id.includes('latest') ? 3 : 0) -
+              (id.includes('2.5-flash') ? 15 : 0) -
               (id.includes('pro') ? 2 : 0);
             return score(b) - score(a);
           })
