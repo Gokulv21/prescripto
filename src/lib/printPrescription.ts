@@ -31,6 +31,35 @@ function waitForMetadataReady(container: Element, timeoutMs = 3500): Promise<voi
     });
 }
 
+function showPrintAnimation(container: Element): () => void {
+    const lines = (container.textContent || '').split(/\s+/).map(value => value.trim()).filter(Boolean);
+    const details = lines.slice(0, 5).join(' ').slice(0, 88) || 'Preparing your document';
+    const overlay = document.createElement('div');
+    overlay.setAttribute('role', 'status');
+    overlay.setAttribute('aria-live', 'polite');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:rgba(15,23,42,.3);backdrop-filter:blur(7px);font-family:inherit;';
+    overlay.innerHTML = `<style>
+      @keyframes receiptFeed { 0% { transform:translateY(-8px); opacity:.2 } 35% { opacity:1 } 100% { transform:translateY(18px); opacity:1 } }
+      @keyframes receiptPulse { 0%,100% { transform:translateY(0) } 50% { transform:translateY(-4px) } }
+      @keyframes receiptDots { 0% { opacity:.2 } 50% { opacity:1 } 100% { opacity:.2 } }
+    </style>
+    <div style="width:min(360px,calc(100vw - 36px));padding:26px 24px 22px;border:1px solid rgba(255,255,255,.75);border-radius:26px;background:rgba(255,255,255,.96);box-shadow:0 24px 80px rgba(15,23,42,.24);text-align:center;color:#172033">
+      <div style="height:116px;position:relative;display:flex;justify-content:center;align-items:flex-end;margin-bottom:16px">
+        <div style="position:absolute;top:4px;width:76px;height:75px;padding:10px 11px;background:#fff;border:1px solid #dbe2eb;border-radius:10px;box-shadow:0 5px 14px #17203315;animation:receiptFeed 1.25s ease-in-out infinite alternate">
+          <i style="display:block;height:5px;width:34px;margin:4px auto 8px;border-radius:9px;background:#f59e0b"></i><i style="display:block;height:4px;margin:5px 0;border-radius:9px;background:#cbd5e1"></i><i style="display:block;height:4px;width:75%;margin:5px 0;border-radius:9px;background:#cbd5e1"></i><i style="display:block;height:4px;margin:5px 0;border-radius:9px;background:#cbd5e1"></i>
+        </div>
+        <div style="position:relative;width:156px;height:66px;border-radius:15px 15px 20px 20px;background:linear-gradient(135deg,#f8fafc,#e2e8f0);border:1px solid #cbd5e1;box-shadow:0 12px 28px #1720331c;animation:receiptPulse 1.1s ease-in-out infinite">
+          <div style="position:absolute;top:11px;left:19px;right:19px;height:8px;border-radius:8px;background:#64748b"></div><div style="position:absolute;top:29px;left:19px;right:19px;height:21px;border-radius:4px;background:#fff;border:1px solid #cbd5e1"></div><div style="position:absolute;bottom:-7px;left:45px;right:45px;height:8px;border-radius:0 0 8px 8px;background:#94a3b8"></div>
+        </div>
+      </div>
+      <div style="font-size:17px;font-weight:800;letter-spacing:-.02em">Printing your document</div>
+      <div style="margin:7px auto 0;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#64748b;font-size:12px;font-weight:600">${details.replace(/[&<>"']/g, '')}</div>
+      <div style="margin-top:12px;color:#64748b;font-size:11px;font-weight:700">Getting the paper ready<span style="animation:receiptDots .7s infinite"> · · ·</span></div>
+    </div>`;
+    document.body.appendChild(overlay);
+    return () => overlay.remove();
+}
+
 /**
  * printPrescription
  * ─────────────────
@@ -119,6 +148,12 @@ function waitForMetadataReady(container: Element, timeoutMs = 3500): Promise<voi
         // window.print() can return before the print spooler snapshots #print-mount,
         // which previously caused intermittent blank pages.
         const currentMount = printMount;
+        const removePrintAnimation = showPrintAnimation(freshContainer);
+        await new Promise(resolve => setTimeout(resolve, 900));
+        if (jobId !== activePrintJobId) {
+            removePrintAnimation();
+            return;
+        }
         let cleaned = false;
         const purgeMount = () => {
             if (cleaned) return;
@@ -126,6 +161,7 @@ function waitForMetadataReady(container: Element, timeoutMs = 3500): Promise<voi
             if (jobId === activePrintJobId && currentMount && currentMount.innerHTML !== '') {
                 currentMount.innerHTML = '';
             }
+            removePrintAnimation();
         };
 
         await new Promise<void>((resolve) => {

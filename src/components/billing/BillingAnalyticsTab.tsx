@@ -20,13 +20,14 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Banknote,
-  Calendar,
   CreditCard,
   Download,
+  Filter,
   IndianRupee,
   Lightbulb,
   Loader2,
   Percent,
+  RefreshCw,
   Receipt,
   Smartphone,
   Sparkles,
@@ -88,6 +89,7 @@ function csvEscape(value: string | number | null | undefined): string {
 
 export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAnalyticsTabProps) {
   const [rangeDays, setRangeDays] = useState<RangeOption>(30);
+  const [showRangeOptions, setShowRangeOptions] = useState(false);
 
   const { data, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['clinicBillingAnalytics', clinicId, rangeDays],
@@ -414,48 +416,44 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Controls Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[22px] border border-white/90 dark:border-white/15 bg-white/80 dark:bg-slate-900/90 shadow-[0_10px_28px_-10px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.95)] p-3 sm:p-4">
-        <div className="flex items-center gap-2 flex-wrap">
-          <Calendar className="w-4 h-4 text-primary shrink-0" />
-          <span className="text-xs font-black uppercase tracking-wider text-muted-foreground mr-1">
-            Period:
-          </span>
-          {RANGE_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => setRangeDays(opt.value)}
-              className={cn(
-                'px-3 py-1.5 rounded-xl text-xs font-bold transition-all',
-                rangeDays === opt.value
-                  ? 'bg-primary text-primary-foreground shadow-xs'
-                  : 'bg-muted/60 text-muted-foreground hover:text-foreground'
-              )}
-            >
-              {opt.label}
-            </button>
-          ))}
+      <div className="sticky top-[50px] z-20 flex min-h-11 items-center justify-between gap-2 rounded-2xl border border-white/45 bg-background/55 px-2 py-1.5 backdrop-blur-lg dark:border-white/10">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Button type="button" variant="outline" size="icon" aria-label="Choose analytics date range" title="Choose date range" onClick={() => setShowRangeOptions(value => !value)} className="h-8 w-8 shrink-0 rounded-full">
+            <Filter className="h-3.5 w-3.5" />
+          </Button>
+          <span className="text-xs font-bold text-muted-foreground">{RANGE_OPTIONS.find(option => option.value === rangeDays)?.label}</span>
+          {showRangeOptions && <div className="flex flex-wrap items-center gap-1">
+            {RANGE_OPTIONS.map((opt) => (
+              <button key={opt.value} type="button" onClick={() => { setRangeDays(opt.value); setShowRangeOptions(false); }} className={cn('rounded-full px-2.5 py-1 text-[11px] font-bold transition-all', rangeDays === opt.value ? 'bg-primary text-primary-foreground shadow-xs' : 'bg-muted/60 text-muted-foreground hover:text-foreground')}>
+                {opt.label}
+              </button>
+            ))}
+          </div>}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="icon"
+            aria-label="Refresh analytics"
+            title="Refresh analytics"
             onClick={() => refetch()}
-            className="h-8 rounded-xl text-xs font-bold"
+            className="h-8 w-8 rounded-full"
           >
-            {isFetching ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}
-            Refresh
+            <RefreshCw className={cn('h-3.5 w-3.5', isFetching && 'animate-spin')} />
           </Button>
           <Button
             type="button"
-            size="sm"
+            variant="outline"
+            size="icon"
+            aria-label="Export analytics CSV"
+            title="Export CSV"
             onClick={handleExportCsv}
             disabled={currentInvoices.length === 0}
-            className="h-8 rounded-xl text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+            className="h-8 w-8 rounded-full border-emerald-500/30 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
           >
-            <Download className="w-3.5 h-3.5" /> Export CSV
+            <Download className="w-3.5 h-3.5" />
           </Button>
         </div>
       </div>

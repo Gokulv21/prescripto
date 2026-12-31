@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { useOutletContext, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
@@ -18,7 +19,7 @@ import {
 } from '@/components/ui/select';
 import { motion } from 'framer-motion';
 import {
-  Receipt, Plus, Printer, Search, RefreshCw, Loader2,
+  Receipt, Plus, Printer, Search, RefreshCw, SlidersHorizontal, Loader2,
   Banknote, Smartphone, Clock, CheckCircle2, Settings, AlertTriangle, Eye, ShieldCheck, X, Pencil, BarChart3, Trash2, Archive, MoreVertical
 } from 'lucide-react';
 import {
@@ -127,6 +128,7 @@ export default function Billing() {
   });
 
   const [searchTerm, setSearchTerm] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const sortStorageKey = `prescripto_billing_sort_${user?.id || clinic?.id || 'default'}`;
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>(() => {
     if (typeof window === 'undefined') return 'newest';
@@ -158,7 +160,6 @@ export default function Billing() {
     const t = searchParams.get('tab');
     if (t === 'approvals') return 'approvals';
     if (t === 'desk') return 'desk';
-    if (isOwnerOrAdmin) return 'analytics';
     return 'desk';
   });
   useEffect(() => {
@@ -173,6 +174,55 @@ export default function Billing() {
   }, [searchParams, isOwnerOrAdmin]);
   const [previewRevision, setPreviewRevision] = useState<any>(null);
   const [actionRevisionId, setActionRevisionId] = useState<string | null>(null);
+  const [approvalScope, setApprovalScope] = useState<'pending' | 'processed'>('pending');
+  const [collectedBreakdownPosition, setCollectedBreakdownPosition] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    anchor: 'main' | 'dock';
+  } | null>(null);
+  const collectedBreakdownRef = useRef<HTMLDivElement>(null);
+
+  const openCollectedBreakdown = (event: ReactMouseEvent<HTMLButtonElement>, anchor: 'main' | 'dock') => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const panelWidth = Math.min(anchor === 'main' ? rect.width : 320, window.innerWidth - 24);
+    const opensFromDock = anchor === 'dock';
+    const nextLeft = opensFromDock ? rect.left - panelWidth + 2 : rect.left;
+    const nextTop = opensFromDock ? rect.top : rect.bottom + 10;
+    const position = {
+      left: Math.max(12, Math.min(nextLeft, window.innerWidth - panelWidth - 12)),
+      top: opensFromDock
+        ? Math.max(12, Math.min(nextTop, window.innerHeight - Math.min(360, window.innerHeight - 24) - 12))
+        : Math.max(12, Math.min(nextTop, window.innerHeight - 160)),
+      width: panelWidth,
+      anchor,
+    };
+    setCollectedBreakdownPosition((current) => current?.anchor === anchor ? null : position);
+  };
+
+  useEffect(() => {
+    if (!collectedBreakdownPosition) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (collectedBreakdownRef.current?.contains(event.target as Node)) return;
+      if ((event.target as HTMLElement | null)?.closest?.('[data-collected-breakdown-trigger]')) return;
+      setCollectedBreakdownPosition(null);
+    };
+    const closeOnScroll = (event: Event) => {
+      if (collectedBreakdownRef.current?.contains(event.target as Node)) return;
+      setCollectedBreakdownPosition(null);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCollectedBreakdownPosition(null);
+    };
+    document.addEventListener('pointerdown', closeOnOutsidePointer, true);
+    document.addEventListener('scroll', closeOnScroll, true);
+    window.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer, true);
+      document.removeEventListener('scroll', closeOnScroll, true);
+      window.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [collectedBreakdownPosition]);
 
   const { data: revisionRequests = [], refetch: refetchRevisions } = useQuery({
     queryKey: ['clinicInvoiceRevisions', clinic?.id],
@@ -182,9 +232,26 @@ export default function Billing() {
   });
 
   const pendingRevisionsCount = revisionRequests.filter((r: any) => r.status === 'pending').length;
-
   const settings = settingsRes?.settings;
   const schemaMissing = Boolean(settingsRes?.schemaMissing);
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const [summaryDocked, setSummaryDocked] = useState(false);
+
+  useEffect(() => {
+    const target = summaryRef.current;
+    if (!target) return;
+    const syncDockState = () => {
+      const bottom = target.getBoundingClientRect().bottom;
+      setSummaryDocked((wasDocked) => wasDocked ? bottom <= 140 : bottom <= 40);
+    };
+    syncDockState();
+    document.addEventListener('scroll', syncDockState, true);
+    window.addEventListener('resize', syncDockState);
+    return () => {
+      document.removeEventListener('scroll', syncDockState, true);
+      window.removeEventListener('resize', syncDockState);
+    };
+  }, [settings?.is_enabled]);
 
   const shiftStats = useMemo(() => {
     let totalCollected = 0;
@@ -204,6 +271,32 @@ export default function Billing() {
     });
 
     return { totalCollected, cashTotal, digitalTotal, pendingTotal };
+  }, [todayShiftInvoices]);
+
+  const collectedServiceBreakdown = useMemo(() => {
+    const services = new Map<string, { name: string; category: string; quantity: number; amount: number }>();
+    todayShiftInvoices
+      .filter((invoice) => invoice.payment_status === 'paid')
+      .forEach((invoice) => {
+        const invoiceItems = invoice.clinic_invoice_items || [];
+        const invoiceSubtotal = invoiceItems.reduce((sum, item) => sum + Number(item.line_total || 0), 0);
+        invoiceItems.forEach((item) => {
+          const key = `${item.category}:${item.item_name.trim().toLowerCase()}`;
+          const current = services.get(key) || {
+            name: item.item_name,
+            category: item.category,
+            quantity: 0,
+            amount: 0,
+          };
+          current.quantity += Number(item.quantity || 0);
+          const itemGross = Number(item.line_total || 0);
+          current.amount += invoiceSubtotal > 0
+            ? itemGross / invoiceSubtotal * Number(invoice.total_amount || 0)
+            : 0;
+          services.set(key, current);
+        });
+      });
+    return [...services.values()].sort((a, b) => b.amount - a.amount);
   }, [todayShiftInvoices]);
 
   const filteredInvoices = useMemo(() => {
@@ -325,6 +418,7 @@ export default function Billing() {
       ) : (
         <>
           {/* Quick Walk-In Bill Bar + Today's Shift Summary Cards */}
+          <div ref={summaryRef} className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-black uppercase tracking-wider text-muted-foreground">
               Today&apos;s Shift Summary
@@ -343,12 +437,22 @@ export default function Billing() {
             </Button>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <Card className="rounded-[22px]">
+            <Card className="rounded-[22px] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
               <CardContent className="p-4 space-y-1">
-                <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Today Collected</p>
-                <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
-                  ₹{shiftStats.totalCollected.toFixed(0)}
-                </p>
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={collectedBreakdownPosition?.anchor === 'main'}
+                  data-collected-breakdown-trigger
+                  aria-label={`View today's collected services, ₹${shiftStats.totalCollected.toFixed(0)}`}
+                  onClick={(event) => openCollectedBreakdown(event, 'main')}
+                  className="w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                >
+                  <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Today Collected <span className="ml-1 normal-case tracking-normal">· details</span></p>
+                  <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                    ₹{shiftStats.totalCollected.toFixed(0)}
+                  </p>
+                </button>
               </CardContent>
             </Card>
             <Card className="rounded-[22px]">
@@ -382,16 +486,71 @@ export default function Billing() {
               </CardContent>
             </Card>
           </div>
+          </div>
 
-          {/* Sub-Tab Switcher: Dashboard & Analytics -> Bill Edit Approvals -> Billing Desk */}
-          <div className="border-b border-border/70 pb-3">
-            <div className="inline-flex max-w-full overflow-x-auto no-scrollbar items-center p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08]">
+          <motion.aside
+            initial={false}
+            animate={{ opacity: summaryDocked ? 1 : 0 }}
+            transition={{ duration: 0.1, ease: 'easeOut' }}
+            aria-hidden={!summaryDocked}
+            className={cn('fixed right-4 top-[22%] z-40 hidden flex-col gap-2 rounded-2xl border border-white/40 bg-white/25 p-2 shadow-lg backdrop-blur-md dark:border-white/10 dark:bg-slate-900/25 xl:flex', !summaryDocked && 'pointer-events-none')}
+          >
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setSelectedInvoice(null);
+                setSelectedVisitForBill(null);
+                setOpenInEditMode(false);
+                setModalOpen(true);
+              }}
+              className="h-9 justify-center gap-1.5 rounded-xl bg-emerald-500/15 px-2 text-[11px] font-extrabold text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
+            >
+              <Plus className="h-3.5 w-3.5" /> Walk-In Bill
+            </Button>
+            {[
+              { label: 'Collected', value: shiftStats.totalCollected, color: 'text-emerald-600 dark:text-emerald-300' },
+              { label: 'Cash', value: shiftStats.cashTotal, color: 'text-foreground' },
+              { label: 'UPI / Card', value: shiftStats.digitalTotal, color: 'text-blue-600 dark:text-blue-300' },
+              { label: 'Pending', value: shiftStats.pendingTotal, color: 'text-amber-600 dark:text-amber-300' },
+            ].map((item) => item.label === 'Collected' ? (
+              <button
+                key={item.label}
+                type="button"
+                data-collected-breakdown-trigger
+                aria-haspopup="dialog"
+                aria-expanded={collectedBreakdownPosition?.anchor === 'dock'}
+                aria-label={`View today's collected services, ₹${item.value.toFixed(0)}`}
+                onClick={(event) => openCollectedBreakdown(event, 'dock')}
+                className="min-w-[110px] rounded-xl border border-white/35 bg-white/35 px-3 py-2 text-left transition-colors hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-white/10 dark:bg-white/[0.06] dark:hover:bg-white/10"
+              >
+                <p className="text-[9px] font-black uppercase tracking-wide text-muted-foreground">{item.label}</p>
+                <p className={cn('text-sm font-black tabular-nums', item.color)}>₹{item.value.toFixed(0)}</p>
+              </button>
+            ) : (
+              <div key={item.label} className="min-w-[110px] rounded-xl border border-white/35 bg-white/35 px-3 py-2 dark:border-white/10 dark:bg-white/[0.06]">
+                <p className="text-[9px] font-black uppercase tracking-wide text-muted-foreground">{item.label}</p>
+                <p className={cn('text-sm font-black tabular-nums', item.color)}>₹{item.value.toFixed(0)}</p>
+              </div>
+            ))}
+          </motion.aside>
+
+          {/* Sub-Tab Switcher: Billing Desk -> Approvals -> Analytics */}
+          <motion.div
+            animate={{
+              borderRadius: summaryDocked ? 22 : 0,
+              boxShadow: summaryDocked ? '0 8px 24px rgba(15,23,42,0.08)' : '0 0 0 rgba(15,23,42,0)',
+            }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            className={cn('sticky top-0 z-30 -mx-3 flex flex-wrap items-center justify-between gap-2 border px-3 py-2 backdrop-blur-xl transition-colors duration-300 sm:-mx-6 sm:px-6 md:-mx-8 md:px-8', summaryDocked ? 'border-white/65 bg-white/75 dark:border-white/10 dark:bg-slate-900/75' : 'border-transparent bg-transparent')}
+          >
+            <div className="inline-flex max-w-full overflow-x-auto no-scrollbar items-center p-1 rounded-full bg-slate-900/[0.025] dark:bg-white/[0.035] border border-transparent">
               {isOwnerOrAdmin && (
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('analytics')}
                   className={cn(
-                    "relative z-10 px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-extrabold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0",
+                    "relative z-10 order-last px-3.5 sm:px-4 py-1.5 rounded-full border border-white/45 bg-white/50 dark:border-white/10 dark:bg-white/[0.06] hover:bg-white/70 dark:hover:bg-white/[0.1] text-xs font-extrabold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0",
                     activeSubTab === 'analytics'
                       ? "text-slate-900 dark:text-white"
                       : "text-muted-foreground hover:text-foreground"
@@ -413,7 +572,7 @@ export default function Billing() {
                 type="button"
                 onClick={() => setActiveSubTab('approvals')}
                 className={cn(
-                  "relative z-10 px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-extrabold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0",
+                  "relative z-10 order-2 px-3.5 sm:px-4 py-1.5 rounded-full border border-white/45 bg-white/50 dark:border-white/10 dark:bg-white/[0.06] hover:bg-white/70 dark:hover:bg-white/[0.1] text-xs font-extrabold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0",
                   activeSubTab === 'approvals'
                     ? "text-slate-900 dark:text-white"
                     : "text-muted-foreground hover:text-foreground"
@@ -438,7 +597,7 @@ export default function Billing() {
                 type="button"
                 onClick={() => setActiveSubTab('desk')}
                 className={cn(
-                  "relative z-10 px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-extrabold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0",
+                  "relative z-10 order-first px-3.5 sm:px-4 py-1.5 rounded-full border border-white/45 bg-white/50 dark:border-white/10 dark:bg-white/[0.06] hover:bg-white/70 dark:hover:bg-white/[0.1] text-xs font-extrabold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0",
                   activeSubTab === 'desk'
                     ? "text-slate-900 dark:text-white"
                     : "text-muted-foreground hover:text-foreground"
@@ -455,12 +614,37 @@ export default function Billing() {
                 <span>Billing Desk</span>
               </button>
             </div>
-          </div>
+            {activeSubTab === 'desk' && (
+              <div className="flex items-center gap-1.5 ml-auto">
+                <Button type="button" variant="outline" size="icon" aria-label={searchOpen ? 'Close invoice search' : 'Search invoices'} title="Search invoices" onClick={() => { setSearchOpen(v => !v); if (searchOpen) setSearchTerm(''); }} className="h-9 w-9 rounded-full shrink-0">
+                  <Search className="w-4 h-4" />
+                </Button>
+                <motion.div initial={false} animate={{ width: searchOpen ? 220 : 0, opacity: searchOpen ? 1 : 0 }} className="overflow-hidden">
+                  <Input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Patient, invoice, token..." className="h-9 w-[210px] max-w-[40vw] rounded-full bg-white/70 dark:bg-slate-900/60" tabIndex={searchOpen ? 0 : -1} />
+                </motion.div>
+                <Select value={sortOrder} onValueChange={(v) => handleSortOrderChange(v as 'newest' | 'oldest')}>
+                  <SelectTrigger aria-label="Filter invoice order" title="Filter invoice order" className="h-9 w-9 rounded-full px-2 [&>span]:sr-only">
+                    <SlidersHorizontal className="w-4 h-4 shrink-0" /><SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="newest">Newest First</SelectItem>
+                    <SelectItem value="oldest">Oldest First</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button type="button" variant="outline" size="icon" aria-label="Refresh invoices" title="Refresh invoices" onClick={() => refetch()} className="h-9 w-9 rounded-full">
+                  <RefreshCw className={cn('w-4 h-4', isFetching && 'animate-spin')} />
+                </Button>
+                <Button type="button" variant="outline" size="sm" aria-label={`Show unbilled visits (${unbilledVisits.length})`} title="Unbilled visits" onClick={() => setShowVisitPicker(v => !v)} className="h-9 rounded-full px-2.5 text-xs font-bold">
+                  <span className="hidden sm:inline">Unbilled </span>{unbilledVisits.length}
+                </Button>
+              </div>
+            )}
+          </motion.div>
 
           {(() => {
             const subTabList = isOwnerOrAdmin
-              ? (['analytics', 'approvals', 'desk'] as const)
-              : (['approvals', 'desk'] as const);
+              ? (['desk', 'approvals', 'analytics'] as const)
+              : (['desk', 'approvals'] as const);
             return (
           <SwipeableTabContent
             tabs={subTabList}
@@ -471,12 +655,33 @@ export default function Billing() {
             <BillingAnalyticsTab clinicId={clinic?.id} clinicName={clinic?.name} />
           ) : activeSubTab === 'approvals' ? (
             <div className="space-y-3">
-              {revisionRequests.length === 0 ? (
+              <motion.div
+                animate={{ borderRadius: summaryDocked ? 18 : 0 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className={cn('sticky top-[50px] z-20 -mx-3 flex items-center gap-1.5 border px-3 py-2 backdrop-blur-xl transition-colors duration-300 sm:-mx-6 sm:px-6 md:-mx-8 md:px-8', summaryDocked ? 'border-white/60 bg-white/70 shadow-sm dark:border-white/10 dark:bg-slate-900/75' : 'border-transparent bg-transparent')}
+              >
+                {([
+                  { id: 'pending', label: 'Pending', count: pendingRevisionsCount },
+                  { id: 'processed', label: 'Processed', count: revisionRequests.length - pendingRevisionsCount },
+                ] as const).map((scope) => (
+                  <Button
+                    key={scope.id}
+                    type="button"
+                    size="sm"
+                    variant={approvalScope === scope.id ? 'default' : 'outline'}
+                    onClick={() => setApprovalScope(scope.id)}
+                    className="h-8 rounded-full px-3 text-xs font-bold"
+                  >
+                    {scope.label}<span className="ml-1 opacity-75">{scope.count}</span>
+                  </Button>
+                ))}
+              </motion.div>
+              {revisionRequests.filter((req: any) => approvalScope === 'pending' ? req.status === 'pending' : req.status !== 'pending').length === 0 ? (
                 <Card className="p-8 text-center text-muted-foreground text-sm">
-                  No bill edit approval requests yet.
+                  {approvalScope === 'pending' ? 'No pending approval requests.' : 'No processed requests yet.'}
                 </Card>
               ) : (
-                revisionRequests.map((req: any) => {
+                revisionRequests.filter((req: any) => approvalScope === 'pending' ? req.status === 'pending' : req.status !== 'pending').map((req: any) => {
                   const inv = req.clinic_invoices;
                   const pName = getInvoiceCustomerDisplayName(inv);
                   const isDeleteRequest = req.proposed_payment_status === 'cancelled';
@@ -593,8 +798,12 @@ export default function Billing() {
           ) : (
             <div className="space-y-4 pt-1">
           {/* Saved Ledger Scope Filter (Today / All Saved Generated Bills / Deleted & Cancelled Archive) */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex max-w-full overflow-x-auto no-scrollbar items-center p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.04] dark:border-white/[0.06]">
+          <motion.div
+            animate={{ borderRadius: summaryDocked ? 18 : 0 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            className={cn('sticky top-[50px] z-20 -mx-3 flex items-center justify-between gap-2 border px-3 py-2 backdrop-blur-xl transition-colors duration-300 sm:-mx-6 sm:px-6 md:-mx-8 md:px-8', summaryDocked ? 'border-white/60 bg-white/70 shadow-sm dark:border-white/10 dark:bg-slate-900/75' : 'border-transparent bg-transparent')}
+          >
+            <div className="inline-flex max-w-full overflow-x-auto no-scrollbar items-center p-1 rounded-full bg-slate-900/[0.025] dark:bg-white/[0.035] border border-transparent">
               {(
                 [
                   { id: 'today', label: "Today's Bills" },
@@ -607,7 +816,7 @@ export default function Billing() {
                   type="button"
                   onClick={() => setDeskScope(tabOpt.id)}
                   className={cn(
-                    "relative z-10 px-3.5 py-1.5 rounded-full text-[11px] font-black transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0",
+                    "relative z-10 px-3.5 py-1.5 rounded-full border border-white/45 bg-white/50 dark:border-white/10 dark:bg-white/[0.06] hover:bg-white/70 dark:hover:bg-white/[0.1] text-[11px] font-black transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0",
                     deskScope === tabOpt.id
                       ? tabOpt.id === 'deleted'
                         ? "text-rose-600 dark:text-rose-300"
@@ -632,7 +841,7 @@ export default function Billing() {
                 </button>
               ))}
             </div>
-          </div>
+          </motion.div>
 
           <SwipeableTabContent
             tabs={['today', 'saved', 'deleted'] as const}
@@ -640,53 +849,6 @@ export default function Billing() {
             onChange={(s) => setDeskScope(s)}
           >
           <div className="space-y-4">
-
-          {/* Actions & Search Bar (Tablet & Mobile Responsive) */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-            <div className="relative w-full md:flex-1 md:max-w-md">
-              <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-              <Input
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search invoice #, patient name, or token #..."
-                className="pl-9 h-9 rounded-xl bg-white/80 dark:bg-slate-900/60 w-full"
-              />
-            </div>
-            <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2 w-full md:w-auto">
-              <Select
-                value={sortOrder}
-                onValueChange={(v) => handleSortOrderChange(v as 'newest' | 'oldest')}
-              >
-                <SelectTrigger aria-label="Sort invoices" className="h-9 rounded-full px-3.5 text-xs font-bold min-w-0 sm:w-[138px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="newest" className="text-xs font-bold">Newest First</SelectItem>
-                  <SelectItem value="oldest" className="text-xs font-bold">Oldest First</SelectItem>
-                </SelectContent>
-              </Select>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  refetch();
-                }}
-                className="rounded-full gap-1.5 h-9 text-xs font-bold justify-center"
-              >
-                <RefreshCw className={cn("w-3.5 h-3.5 shrink-0", isFetching && "animate-spin")} />
-                <span>Refresh</span>
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowVisitPicker(v => !v)}
-                className="rounded-full gap-1.5 h-9 text-xs font-bold justify-center whitespace-nowrap"
-              >
-                <span className="truncate">Unbilled ({unbilledVisits.length})</span>
-              </Button>
-            </div>
-          </div>
 
           {/* Unbilled Visits Quick Picker */}
           {showVisitPicker && (
@@ -761,22 +923,23 @@ export default function Billing() {
                 <Card key={inv.id} className={cn("rounded-[22px] overflow-hidden transition-shadow hover:shadow-md", isCancelledBill && "opacity-90 border-rose-300/60 dark:border-rose-900/50")}>
                   <CardContent className="p-3.5 sm:p-4 flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                        <span className="font-black text-[11px] sm:text-xs px-2 py-0.5 rounded-lg bg-muted text-foreground font-mono shrink-0">
+                      <div className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 md:grid-cols-[minmax(92px,auto)_minmax(160px,1fr)_92px_145px]">
+                        <span className="min-w-0 truncate rounded-lg bg-muted px-2 py-0.5 font-mono text-[11px] font-black text-foreground sm:text-xs">
                           {inv.invoice_number}
                         </span>
-                        <span className={cn("font-bold text-sm sm:text-base text-foreground truncate max-w-full", isCancelledBill && "line-through text-muted-foreground")}>
+                        <span title={getInvoiceCustomerDisplayName(inv)} className={cn("min-w-0 truncate text-sm font-bold text-foreground sm:text-base", isCancelledBill && "line-through text-muted-foreground")}>
                           {getInvoiceCustomerDisplayName(inv)}
                         </span>
-                        {inv.visits?.token_number && (
-                          <Badge variant="secondary" className="bg-blue-500/10 text-blue-600 border-none text-[10px] font-black shrink-0">
+                        {inv.visits?.token_number ? (
+                          <Badge variant="secondary" className="w-fit max-w-full truncate whitespace-nowrap border-none bg-blue-500/10 text-[10px] font-black text-blue-600">
                             TOKEN #{inv.visits.token_number}
                           </Badge>
-                        )}
+                        ) : <span aria-hidden="true" className="invisible text-[10px]">TOKEN #00</span>}
                         <Badge
                           variant="secondary"
+                          title={isCancelledBill ? 'Cancelled / Archived' : `${inv.payment_status} (${inv.payment_mode})`}
                           className={cn(
-                            "border-none text-[10px] font-black uppercase gap-1 shrink-0",
+                            "w-fit max-w-full truncate whitespace-nowrap border-none text-[10px] font-black uppercase gap-1",
                             isCancelledBill
                               ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
                               : inv.payment_status === 'paid'
@@ -917,6 +1080,59 @@ export default function Billing() {
       )}
 
       {/* Owner Revision Preview Dialog (viewable as many times as needed before approving) */}
+      {collectedBreakdownPosition && createPortal(
+        <motion.div
+          ref={collectedBreakdownRef}
+          role="dialog"
+          aria-modal="false"
+          aria-label="Today's collected services"
+          initial={{ opacity: 0, x: collectedBreakdownPosition.anchor === 'dock' ? 12 : 0, y: collectedBreakdownPosition.anchor === 'main' ? -4 : 0, scale: 0.98 }}
+          animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          style={{ top: collectedBreakdownPosition.top, left: collectedBreakdownPosition.left, width: collectedBreakdownPosition.width, maxHeight: `min(520px, calc(100vh - ${collectedBreakdownPosition.top}px - 12px))`, transformOrigin: collectedBreakdownPosition.anchor === 'dock' ? 'right center' : 'top left' }}
+          className="fixed z-[130] rounded-[22px] border border-white/70 bg-background/95 p-3.5 shadow-[0_22px_65px_-20px_rgba(15,23,42,0.38)] backdrop-blur-2xl dark:border-white/15"
+        >
+          <div className="mb-3 flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600">
+                <Receipt className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="truncate text-sm font-black text-foreground">Today&apos;s Collected Services</h2>
+                <p className="text-[10px] text-muted-foreground">
+                  {todayShiftInvoices.filter((invoice) => invoice.payment_status === 'paid').length} paid bills · service-wise amounts
+                </p>
+              </div>
+            </div>
+            <Button type="button" variant="ghost" size="icon" aria-label="Close service breakdown" onClick={() => setCollectedBreakdownPosition(null)} className="h-8 w-8 shrink-0 rounded-full">
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+
+          <div className="mb-3 flex items-center justify-between rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.08] px-3.5 py-2.5">
+            <span className="text-xs font-bold text-muted-foreground">Total collected</span>
+            <span className="text-base font-black tabular-nums text-emerald-600 dark:text-emerald-400">₹{shiftStats.totalCollected.toFixed(0)}</span>
+          </div>
+
+          <div style={{ maxHeight: `min(320px, calc(100vh - ${collectedBreakdownPosition.top}px - 152px))` }} className="space-y-2 overflow-y-auto pr-1">
+            {collectedServiceBreakdown.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
+                No service details found in today&apos;s paid bills.
+              </div>
+            ) : collectedServiceBreakdown.map((service) => (
+              <div key={`${service.category}:${service.name}`} className="flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-card/70 px-3.5 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-extrabold text-foreground">{service.name}</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{service.category} · Qty {service.quantity}</p>
+                </div>
+                <span className="shrink-0 text-sm font-black tabular-nums text-foreground">₹{service.amount.toFixed(0)}</span>
+              </div>
+            ))}
+          </div>
+        </motion.div>,
+        document.body
+      )}
+
       <Dialog open={!!previewRevision} onOpenChange={(o) => !o && setPreviewRevision(null)}>
         <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl">
           <DialogHeader>

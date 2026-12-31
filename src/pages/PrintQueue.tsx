@@ -861,7 +861,16 @@ export default function PrintQueue() {
                   </DialogDescription>
                 </DialogHeader>
 
-                <DialogFooter className="flex flex-row gap-2.5 sm:justify-end pt-3">
+                <DialogFooter className="flex flex-wrap flex-row gap-2 sm:justify-end pt-3">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => { setPostPrintPromptRx(null); navigate(`/${slug}/nurse`); }}
+                    className="rounded-full font-bold text-xs h-10 px-3 gap-1.5"
+                    title="Continue to the next patient entry"
+                  >
+                    Next entry <ChevronDown className="w-3.5 h-3.5 -rotate-90" />
+                  </Button>
                   <Button
                     type="button"
                     variant="outline"
