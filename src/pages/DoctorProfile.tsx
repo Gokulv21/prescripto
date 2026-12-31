@@ -1520,7 +1520,7 @@ export default function DoctorProfile() {
                         <Card className="rounded-[26px] hover:shadow-lg transition-all p-7 flex flex-col justify-between gap-4">
                             <div className="flex items-center justify-between">
                                 <h4 className="text-[11px] font-black uppercase tracking-widest text-muted-foreground">Practice Readiness</h4>
-                                <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
                                     {stats.todayPatients} today
                                 </span>
                             </div>
@@ -2173,7 +2173,7 @@ export default function DoctorProfile() {
                 <DialogContent className="max-w-4xl w-[95vw] p-0 overflow-hidden border border-slate-900/[0.06] dark:border-white/[0.04] bg-white/90 dark:bg-slate-900/90 rounded-[28px] shadow-[0_24px_60px_-14px_rgba(15,23,42,0.28)]">
                     <DialogHeader className="p-6 sm:p-8 bg-white/90 dark:bg-slate-900/90 border-b border-slate-900/[0.06] dark:border-white/[0.08]">
                         <div className="flex items-center gap-4">
-                            <div className="p-3 bg-primary/12 text-primary rounded-2xl">
+                            <div className="p-3 bg-primary/15 text-primary rounded-2xl">
                                 <Plus className="w-6 h-6" />
                             </div>
                             <div>

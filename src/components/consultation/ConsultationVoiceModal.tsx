@@ -1935,7 +1935,7 @@ export default function ConsultationVoiceModal({
                 value={voiceLang}
                 onChange={(e) => setVoiceLang(e.target.value as VoiceLang)}
                 aria-label="Voice recognition language"
-                className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-full bg-white/90 dark:bg-slate-800/88 border border-slate-900/[0.06] dark:border-white/[0.08] text-[11px] font-bold text-foreground outline-none cursor-pointer shadow-2xs"
+                className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-full bg-white/90 dark:bg-slate-800/90 border border-slate-900/[0.06] dark:border-white/[0.08] text-[11px] font-bold text-foreground outline-none cursor-pointer shadow-2xs"
               >
                 <option value="en-IN">English (India)</option>
                 <option value="en-US">English (US)</option>
@@ -2323,7 +2323,7 @@ export default function ConsultationVoiceModal({
             ) : voiceEngine === 'live' ? null : (
               /* Compact Slim Mic Pill Bar (Normal Cloud / Record mode) */
               <div
-                className="flex items-center gap-2.5 px-3 py-1.5 rounded-[22px] bg-white/90 dark:bg-slate-900/88 border border-slate-900/[0.06] dark:border-white/[0.08] shadow-[0_8px_20px_-8px_rgba(15,23,42,0.12)] shrink-0"
+                className="flex items-center gap-2.5 px-3 py-1.5 rounded-[22px] bg-white/90 dark:bg-slate-900/90 border border-slate-900/[0.06] dark:border-white/[0.08] shadow-[0_8px_20px_-8px_rgba(15,23,42,0.12)] shrink-0"
               >
                 <button
                   type="button"
@@ -3357,7 +3357,7 @@ export default function ConsultationVoiceModal({
                   </div>
                 </button>
 
-                <div className="pointer-events-auto inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/92 dark:bg-slate-900/92 border border-white/80 dark:border-white/[0.1] shadow-[0_10px_28px_-8px_rgba(15,23,42,0.20)] max-w-[95%]">
+                <div className="pointer-events-auto inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/95 dark:bg-slate-900/95 border border-white/80 dark:border-white/[0.1] shadow-[0_10px_28px_-8px_rgba(15,23,42,0.20)] max-w-[95%]">
                   <span
                     className={cn(
                       'inline-block w-2 h-2 rounded-full shrink-0',
@@ -3602,7 +3602,7 @@ export default function ConsultationVoiceModal({
           <DialogContent className="max-w-sm w-[92vw] rounded-3xl border border-red-500/20 bg-card/95 shadow-2xl p-6">
             <DialogHeader className="space-y-2 text-left">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-red-500/12 border border-red-500/25 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-2xl bg-red-500/15 border border-red-500/25 flex items-center justify-center shrink-0">
                   <Trash2 className="w-5 h-5 text-red-500" />
                 </div>
                 <div className="min-w-0">

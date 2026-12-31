@@ -586,8 +586,8 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
             style={{ willChange: 'transform, opacity' }}
             className={
               isFullScreen
-                ? "fixed inset-0 md:inset-6 z-[70] md:max-w-6xl md:mx-auto flex flex-col rounded-none md:rounded-3xl bg-white/90 dark:bg-slate-950/92 border-0 md:border border-white/75 dark:border-white/15 shadow-2xl ring-1 ring-white/40 dark:ring-white/10 overflow-hidden font-sans"
-                : "fixed bottom-24 right-4 sm:right-10 md:right-16 lg:right-24 xl:right-28 md:bottom-22 z-50 w-[calc(100vw-2rem)] sm:w-[395px] max-w-[420px] h-[580px] max-h-[80vh] flex flex-col rounded-3xl bg-white/90 dark:bg-slate-950/92 border border-white/75 dark:border-white/15 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28),inset_0_1px_1px_rgba(255,255,255,0.85)] dark:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.75),inset_0_1px_1px_rgba(255,255,255,0.12)] overflow-hidden font-sans"            }
+                ? "fixed inset-0 md:inset-6 z-[70] md:max-w-6xl md:mx-auto flex flex-col rounded-none md:rounded-3xl bg-white/90 dark:bg-slate-950/95 border-0 md:border border-white/75 dark:border-white/15 shadow-2xl ring-1 ring-white/40 dark:ring-white/10 overflow-hidden font-sans"
+                : "fixed bottom-24 right-4 sm:right-10 md:right-16 lg:right-24 xl:right-28 md:bottom-22 z-50 w-[calc(100vw-2rem)] sm:w-[395px] max-w-[420px] h-[580px] max-h-[80vh] flex flex-col rounded-3xl bg-white/90 dark:bg-slate-950/95 border border-white/75 dark:border-white/15 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28),inset_0_1px_1px_rgba(255,255,255,0.85)] dark:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.75),inset_0_1px_1px_rgba(255,255,255,0.12)] overflow-hidden font-sans"            }
           >
             {/* Header: Clean ChatGPT-Style Top Bar with Two-Bar Sidebar Icon on Left & Touch-Friendly Buttons */}
             <div className="px-3 sm:px-4 py-2.5 bg-white/90 dark:bg-slate-900/90 border-b border-white/60 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
@@ -602,7 +602,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                         className={`h-10 w-10 rounded-full flex items-center justify-center transition-all active:scale-95 shrink-0 ${
                           showHistory
                             ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm'
-                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-900/8 dark:hover:bg-white/10'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-900/10 dark:hover:bg-white/10'
                         }`}
                       >
                         {/* ChatGPT-style two rounded horizontal bars */}
@@ -641,7 +641,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                         type="button"
                         aria-label="New Chat"
                         onClick={handleStartNewChat}
-                        className="h-10 w-10 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-900/8 dark:hover:bg-white/10 transition-all active:scale-95"
+                        className="h-10 w-10 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-900/10 dark:hover:bg-white/10 transition-all active:scale-95"
                       >
                         <Plus className="w-5 h-5" />
                       </button>
@@ -659,7 +659,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                       className={`h-10 w-10 rounded-full flex items-center justify-center transition-all active:scale-95 ${
                         isFullScreen
                           ? 'bg-emerald-600 text-white shadow-sm'
-                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-900/8 dark:hover:bg-white/10'
+                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-900/10 dark:hover:bg-white/10'
                       }`}
                     >
                       {isFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -676,7 +676,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                       type="button"
                       aria-label="Close"
                       onClick={() => setIsOpen(false)}
-                      className="h-10 w-10 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-900/8 dark:hover:bg-white/10 transition-all active:scale-95"
+                      className="h-10 w-10 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-900/10 dark:hover:bg-white/10 transition-all active:scale-95"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -1048,7 +1048,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                     className={`${msg.sender === 'user' ? 'max-w-[85%]' : 'max-w-[94%]'} p-3.5 rounded-2xl leading-relaxed break-words select-text cursor-text ${
                       msg.sender === 'user'
                         ?'bg-slate-900/90 dark:bg-white/90 text-white dark:text-slate-900 rounded-br-xs shadow-sm font-medium whitespace-pre-wrap'
-                        :'bg-white/90 dark:bg-slate-800/88 text-slate-800 dark:text-slate-200 rounded-bl-xs border border-white/70 dark:border-white/10 shadow-xs'                    }`}
+                        :'bg-white/90 dark:bg-slate-800/90 text-slate-800 dark:text-slate-200 rounded-bl-xs border border-white/70 dark:border-white/10 shadow-xs'                    }`}
                   >
                     {msg.sender === 'user' ? (
                       <div className="space-y-2 select-text" style={{ userSelect: 'text', WebkitUserSelect: 'text' }}>

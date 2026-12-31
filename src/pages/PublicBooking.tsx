@@ -548,7 +548,7 @@ export default function PublicBooking() {
                       <Phone className="w-3 h-3" /> {clinic.phone}
                     </a>
                   )}
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold uppercase tracking-wider">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold uppercase tracking-wider">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                     Online Booking
                   </span>
@@ -676,8 +676,8 @@ export default function PublicBooking() {
                       className={cn(
                         'px-5 py-3.5 border-b border-white/40 dark:border-white/[0.08] flex items-center justify-between gap-2',
                         isCancelled
-                          ? 'bg-rose-500/12'
-                          : 'bg-emerald-500/12'
+                          ? 'bg-rose-500/15'
+                          : 'bg-emerald-500/15'
                       )}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -736,7 +736,7 @@ export default function PublicBooking() {
                         )}
                       </div>
 
-                      <div className="rounded-2xl bg-white/90 dark:bg-slate-800/88 border border-white/70 dark:border-white/[0.08] p-4 space-y-2.5 text-xs shadow-2xs">
+                      <div className="rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-white/70 dark:border-white/[0.08] p-4 space-y-2.5 text-xs shadow-2xs">
                         <div className="flex justify-between gap-2">
                           <span className="text-muted-foreground font-semibold">Doctor</span>
                           <span className="font-black text-foreground">{appt.doctor_name}</span>
@@ -873,7 +873,7 @@ export default function PublicBooking() {
                     className={cn(
                       'p-3 rounded-2xl border text-left transition-all',
                       patientType === 'old'
-                        ? 'border-blue-500 bg-blue-500/12 dark:bg-blue-500/20 shadow-sm ring-1 ring-blue-500/50'
+                        ? 'border-blue-500 bg-blue-500/15 dark:bg-blue-500/20 shadow-sm ring-1 ring-blue-500/50'
                         : 'border-white/70 dark:border-white/10 bg-white/55 dark:bg-slate-800/50 hover:bg-white/80'
                     )}
                   >
@@ -893,7 +893,7 @@ export default function PublicBooking() {
                     className={cn(
                       'p-3 rounded-2xl border text-left transition-all',
                       patientType === 'new'
-                        ? 'border-emerald-500 bg-emerald-500/12 dark:bg-emerald-500/20 shadow-sm ring-1 ring-emerald-500/50'
+                        ? 'border-emerald-500 bg-emerald-500/15 dark:bg-emerald-500/20 shadow-sm ring-1 ring-emerald-500/50'
                         : 'border-white/70 dark:border-white/10 bg-white/55 dark:bg-slate-800/50 hover:bg-white/80'
                     )}
                   >
@@ -1311,7 +1311,7 @@ export default function PublicBooking() {
                     exit={{ opacity: 0, y: 6, scale: 0.97 }}
                     className={cn(
                       glassCardClass,
-                      'px-4 py-3 flex items-center justify-between gap-3 border-emerald-400/50 bg-emerald-500/12 dark:bg-emerald-950/35'
+                      'px-4 py-3 flex items-center justify-between gap-3 border-emerald-400/50 bg-emerald-500/15 dark:bg-emerald-950/35'
                     )}
                   >
                     <div className="min-w-0">

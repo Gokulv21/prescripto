@@ -716,7 +716,7 @@ export default function Billing() {
                         setSelectedVisitForBill(v);
                         setModalOpen(true);
                       }}
-                      className="px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-slate-900/[0.06] dark:border-white/12 hover:border-primary/40 text-left text-xs transition-all shadow-xs"
+                      className="px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-slate-900/[0.06] dark:border-white/15 hover:border-primary/40 text-left text-xs transition-all shadow-xs"
                     >
                       <span className="font-black text-primary mr-1.5">#{v.token_number}</span>
                       <span className="font-bold text-foreground">
@@ -820,7 +820,7 @@ export default function Billing() {
 "w-9 h-9 rounded-full border flex items-center justify-center transition-colors outline-none",
                               isMenuOpen
                                 ? "bg-primary/[0.16] text-primary border-primary/35 shadow-[0_4px_12px_-3px_hsl(var(--primary)/0.25),inset_0_1px_0_rgba(255,255,255,0.65)]"
-                                : "bg-white/80 dark:bg-slate-800/75 border-slate-900/[0.08] dark:border-white/12 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800"
+                                : "bg-white/80 dark:bg-slate-800/75 border-slate-900/[0.08] dark:border-white/15 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800"
                             )}
                           >
                             <motion.span

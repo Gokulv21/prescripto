@@ -238,7 +238,7 @@ export default function ConsultationForm({
 
   return (
     <>
-    <Card className="border border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/90 shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] rounded-[24px] overflow-hidden">
+    <Card className="border border-slate-900/[0.06] dark:border-white/15 bg-white/80 dark:bg-slate-900/90 shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] rounded-[24px] overflow-hidden">
       <CardHeader className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4 pb-4 px-4 sm:px-6 bg-muted/50">
         <div className="flex flex-wrap items-center justify-between gap-2 w-full xl:w-auto">
           <div className="flex items-center gap-2 flex-wrap">

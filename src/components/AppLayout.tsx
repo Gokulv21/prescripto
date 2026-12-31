@@ -262,7 +262,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
         onMouseEnter={() => setIsSidebarExpanded(true)}
         onMouseLeave={() => setIsSidebarExpanded(false)}
         style={{ width: isSidebarExpanded ? 250 : 84 }}
-        className="hidden md:flex flex-col bg-white/86 dark:bg-slate-900/86 backdrop-blur-md fixed left-3 top-3 h-[calc(100vh-1.5rem)] rounded-[28px] z-50 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_12px_36px_-10px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_36px_-10px_rgba(0,0,0,0.65)] select-none overflow-hidden transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        className="hidden md:flex flex-col bg-white/90 dark:bg-slate-900/90 backdrop-blur-md fixed left-3 top-3 h-[calc(100vh-1.5rem)] rounded-[28px] z-50 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_12px_36px_-10px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_36px_-10px_rgba(0,0,0,0.65)] select-none overflow-hidden transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
       >
         <div
           className={cn(
@@ -621,7 +621,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
           } catch (e) {}
         }}
         className={cn(
-          "md:!hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-0 right-0 mx-auto z-[60] grid grid-cols-5 items-center w-[94vw] max-w-[400px] min-h-[62px] h-auto py-1.5 px-1.5 rounded-[2.25rem] bg-white/88 dark:bg-slate-900/88 backdrop-blur-md border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_12px_32px_-8px_rgba(15,23,42,0.20),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_12px_36px_-8px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)] select-none touch-none cursor-grab transition-opacity duration-150",
+          "md:!hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-0 right-0 mx-auto z-[60] grid grid-cols-5 items-center w-[94vw] max-w-[400px] min-h-[62px] h-auto py-1.5 px-1.5 rounded-[2.25rem] bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_12px_32px_-8px_rgba(15,23,42,0.20),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_12px_36px_-8px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)] select-none touch-none cursor-grab transition-opacity duration-150",
           isMobileMenuOpen && "opacity-0 pointer-events-none"
         )}
       >
@@ -648,7 +648,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                   <motion.div
                     layoutId="mobile-dock-tab-pill"
                     transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.75 }}
-                    className="absolute inset-0.5 rounded-[1.5rem] bg-primary/14 dark:bg-primary/25 border border-primary/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] -z-10"
+                    className="absolute inset-0.5 rounded-[1.5rem] bg-primary/15 dark:bg-primary/25 border border-primary/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] -z-10"
                   />
                 )}
                 <div className={cn(
@@ -682,7 +682,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
               <motion.div
                 layoutId="mobile-dock-tab-pill"
                 transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.75 }}
-                className="absolute inset-0.5 rounded-[1.5rem] bg-primary/14 dark:bg-primary/25 border border-primary/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] -z-10"
+                className="absolute inset-0.5 rounded-[1.5rem] bg-primary/15 dark:bg-primary/25 border border-primary/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] -z-10"
               />
             )}
             <div className={cn(
@@ -775,7 +775,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                     className={cn(
                       "flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-2xl transition-all select-none active:scale-90",
                       isActive
-                        ? "bg-primary/12 dark:bg-primary/20"
+                        ? "bg-primary/15 dark:bg-primary/20"
                         : "hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.05]"
                     )}
                   >

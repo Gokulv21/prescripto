@@ -54,7 +54,7 @@ export const CustomTooltip = ({ active, payload, label }: TooltipProps<number, s
     }, []);
 
     return (
-      <div className="bg-white/92 dark:bg-slate-900/90 border border-slate-900/[0.06] dark:border-white/[0.04] p-2.5 sm:p-3 rounded-2xl shadow-2xl animate-in zoom-in-95 duration-200 pointer-events-none select-none max-w-[220px]">
+      <div className="bg-white/95 dark:bg-slate-900/90 border border-slate-900/[0.06] dark:border-white/[0.04] p-2.5 sm:p-3 rounded-2xl shadow-2xl animate-in zoom-in-95 duration-200 pointer-events-none select-none max-w-[220px]">
         <p className="text-[11px] font-black uppercase tracking-wider text-muted-foreground mb-1.5 border-b border-border/50 pb-1 truncate">{label}</p>
         <div className="space-y-1">
           {uniquePayload.map((item, index) => {

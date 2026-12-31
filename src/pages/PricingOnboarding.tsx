@@ -728,9 +728,9 @@ export default function PricingOnboarding() {
                               className={cn(
                                 'text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full',
                                 isPro
-                                  ? 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
+                                  ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
                                   : isGrowth
-                                    ? 'bg-sky-500/12 text-sky-700 dark:text-sky-300'
+                                    ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
                                     : 'bg-slate-900/[0.06] dark:bg-white/10 text-slate-600 dark:text-slate-300'
                               )}
                             >

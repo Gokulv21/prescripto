@@ -27,21 +27,21 @@ const SET_STYLES = [
     fill: 'rgba(59, 130, 246, 0.24)',
     activeFill: 'rgba(59, 130, 246, 0.36)',
     dot: '#3b82f6',
-    pill: 'bg-blue-500/12 text-blue-700 dark:text-blue-300 border-blue-500/30',
+    pill: 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30',
   },
   {
     stroke: '#8b5cf6',
     fill: 'rgba(139, 92, 246, 0.24)',
     activeFill: 'rgba(139, 92, 246, 0.36)',
     dot: '#8b5cf6',
-    pill: 'bg-violet-500/12 text-violet-700 dark:text-violet-300 border-violet-500/30',
+    pill: 'bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30',
   },
   {
     stroke: '#10b981',
     fill: 'rgba(16, 185, 129, 0.24)',
     activeFill: 'rgba(16, 185, 129, 0.36)',
     dot: '#10b981',
-    pill: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+    pill: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
   },
 ];
 

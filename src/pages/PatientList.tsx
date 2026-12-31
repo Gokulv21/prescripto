@@ -484,7 +484,7 @@ export default function PatientList() {
       </PageBanner>
 
       <div className="space-y-6">
-        <div className="relative rounded-[22px] border border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/90 shadow-[0_10px_28px_-10px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_-10px_rgba(0,0,0,0.6),inset_0_1px_0_0_rgba(255,255,255,0.06)] p-2">
+        <div className="relative rounded-[22px] border border-slate-900/[0.06] dark:border-white/15 bg-white/80 dark:bg-slate-900/90 shadow-[0_10px_28px_-10px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_-10px_rgba(0,0,0,0.6),inset_0_1px_0_0_rgba(255,255,255,0.06)] p-2">
           <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name, phone or ID..." className="pl-10 border-0 bg-transparent shadow-none focus-visible:ring-0 h-10" />
         </div>
@@ -582,7 +582,7 @@ export default function PatientList() {
                   <div className="col-span-1">
                     <Label>Title</Label>
                     <Select value={editForm.title} onValueChange={v => setEditForm(f => ({ ...f, title: v }))}>
-                      <SelectTrigger className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10"><SelectValue placeholder="Title" /></SelectTrigger>
+                      <SelectTrigger className="border-slate-900/[0.06] dark:border-white/15 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10"><SelectValue placeholder="Title" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="Mr.">Mr.</SelectItem>
                         <SelectItem value="Mast.">Mast.</SelectItem>
@@ -596,7 +596,7 @@ export default function PatientList() {
                     <Label className="text-muted-foreground">Name</Label>
                     <Input 
                       ref={editNameRef}
-                      className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10" 
+                      className="border-slate-900/[0.06] dark:border-white/15 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10" 
                       value={editForm.name} 
                       onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))} 
                       onKeyDown={e => handleEditKeyDown(e, editAgeRef)}
@@ -633,7 +633,7 @@ export default function PatientList() {
                   <div>
                     <Label>Gender</Label>
                     <Select value={editForm.sex} onValueChange={v => setEditForm(f => ({ ...f, sex: v }))}>
-                      <SelectTrigger className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60"><SelectValue placeholder="Gender" /></SelectTrigger>
+                      <SelectTrigger className="border-slate-900/[0.06] dark:border-white/15 bg-white/80 dark:bg-slate-900/60"><SelectValue placeholder="Gender" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="Male">Male</SelectItem>
                         <SelectItem value="Female">Female</SelectItem>
@@ -645,7 +645,7 @@ export default function PatientList() {
                     <Label className="text-muted-foreground">Phone</Label>
                     <Input 
                       ref={editPhoneRef}
-                      className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10"
+                      className="border-slate-900/[0.06] dark:border-white/15 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10"
                       value={editForm.phone} 
                       onChange={e => {
                         const val = e.target.value.replace(/\D/g, '').slice(0, 10);
@@ -659,7 +659,7 @@ export default function PatientList() {
                   <Label className="text-muted-foreground">Address</Label>
                   <Input 
                     ref={editAddressRef}
-                    className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10" 
+                    className="border-slate-900/[0.06] dark:border-white/15 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10" 
                     value={editForm.address} 
                     onChange={e => setEditForm(f => ({ ...f, address: e.target.value }))} 
                     onKeyDown={e => handleEditKeyDown(e)}

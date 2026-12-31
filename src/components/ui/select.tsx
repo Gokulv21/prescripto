@@ -17,7 +17,7 @@ const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      "flex h-10 w-full items-center justify-between rounded-full border border-slate-900/[0.08] dark:border-white/[0.12] bg-white/92 dark:bg-slate-900/88 px-4 py-2 text-sm text-foreground ring-offset-background placeholder:text-muted-foreground shadow-[0_2px_8px_-3px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.75)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-white dark:hover:bg-slate-800/95 focus:outline-none focus:ring-2 focus:ring-ring/35 focus:border-primary/40 disabled:cursor-not-allowed disabled:opacity-50 transition-[color,background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] [&>span]:line-clamp-1 [&[data-state=open]>svg]:rotate-180",
+      "flex h-10 w-full items-center justify-between rounded-full border border-slate-900/[0.08] dark:border-white/[0.12] bg-white/95 dark:bg-slate-900/90 px-4 py-2 text-sm text-foreground ring-offset-background placeholder:text-muted-foreground shadow-[0_2px_8px_-3px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.75)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-white dark:hover:bg-slate-800/95 focus:outline-none focus:ring-2 focus:ring-ring/35 focus:border-primary/40 disabled:cursor-not-allowed disabled:opacity-50 transition-[color,background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] [&>span]:line-clamp-1 [&[data-state=open]>svg]:rotate-180",
       className,
     )}
     {...props}
@@ -66,7 +66,7 @@ const SelectContent = React.forwardRef<
     <SelectPrimitive.Content
       ref={ref}
       className={cn(
-        "relative z-[140] max-h-[min(19rem,var(--radix-select-content-available-height))] min-w-[8rem] overflow-hidden rounded-2xl border border-slate-900/[0.08] dark:border-white/[0.12] bg-white/96 dark:bg-slate-900/96 text-foreground shadow-[0_18px_44px_-12px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.8)] dark:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.08)] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1",
+        "relative z-[140] max-h-[min(19rem,var(--radix-select-content-available-height))] min-w-[8rem] overflow-hidden rounded-2xl border border-slate-900/[0.08] dark:border-white/[0.12] bg-white/95 dark:bg-slate-900/95 text-foreground shadow-[0_18px_44px_-12px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.8)] dark:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.08)] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1",
         position === "popper" &&
           "data-[side=bottom]:translate-y-1.5 data-[side=left]:-translate-x-1.5 data-[side=right]:translate-x-1.5 data-[side=top]:-translate-y-1.5",
         className,

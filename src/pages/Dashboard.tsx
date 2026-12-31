@@ -873,7 +873,7 @@ export default function Dashboard() {
                   <div className="col-span-1">
                     <Label className="text-xs font-semibold">Title</Label>
                     <Select value={editForm.title} onValueChange={v => setEditForm(f => ({ ...f, title: v }))}>
-                      <SelectTrigger className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10"><SelectValue placeholder="Title" /></SelectTrigger>
+                      <SelectTrigger className="border-slate-900/[0.06] dark:border-white/15 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10"><SelectValue placeholder="Title" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="Mr.">Mr.</SelectItem>
                         <SelectItem value="Mast.">Mast.</SelectItem>
@@ -887,7 +887,7 @@ export default function Dashboard() {
                     <Label className="text-xs font-semibold text-muted-foreground">Name</Label>
                     <Input 
                       ref={editNameRef}
-                      className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10" 
+                      className="border-slate-900/[0.06] dark:border-white/15 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10" 
                       value={editForm.name} 
                       onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))} 
                       onKeyDown={e => handleEditKeyDown(e, editAgeRef)}
@@ -924,7 +924,7 @@ export default function Dashboard() {
                   <div>
                     <Label className="text-xs font-semibold">Gender</Label>
                     <Select value={editForm.sex} onValueChange={v => setEditForm(f => ({ ...f, sex: v }))}>
-                      <SelectTrigger className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60"><SelectValue placeholder="Gender" /></SelectTrigger>
+                      <SelectTrigger className="border-slate-900/[0.06] dark:border-white/15 bg-white/80 dark:bg-slate-900/60"><SelectValue placeholder="Gender" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="Male">Male</SelectItem>
                         <SelectItem value="Female">Female</SelectItem>
@@ -936,7 +936,7 @@ export default function Dashboard() {
                     <Label className="text-xs font-semibold text-muted-foreground">Phone</Label>
                     <Input 
                       ref={editPhoneRef}
-                      className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10"
+                      className="border-slate-900/[0.06] dark:border-white/15 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10"
                       value={editForm.phone} 
                       onChange={e => {
                         const val = e.target.value.replace(/\D/g, '').slice(0, 10);
@@ -950,7 +950,7 @@ export default function Dashboard() {
                   <Label className="text-xs font-semibold text-muted-foreground">Address</Label>
                   <Input 
                     ref={editAddressRef}
-                    className="border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10" 
+                    className="border-slate-900/[0.06] dark:border-white/15 bg-white/80 dark:bg-slate-900/60 focus:ring-primary/10" 
                     value={editForm.address} 
                     onChange={e => setEditForm(f => ({ ...f, address: e.target.value }))} 
                     onKeyDown={e => handleEditKeyDown(e)}

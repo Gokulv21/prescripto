@@ -454,7 +454,7 @@ Wishing you a quick recovery!
                 className="pointer-events-none absolute inset-y-0 left-0 w-[56px] rounded-r-[22px] rounded-l-none border border-l-0 border-white/90 dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/90 shadow-[10px_14px_34px_-12px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[10px_16px_38px_-12px_rgba(0,0,0,0.65)]"
               />
               <div className="relative z-10 w-[56px] flex flex-col items-center pb-2.5 border-b border-slate-900/[0.06] dark:border-white/[0.06] shrink-0">
-                <div className="w-9 h-9 rounded-[12px] bg-primary/12 flex items-center justify-center border border-primary/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]">
+                <div className="w-9 h-9 rounded-[12px] bg-primary/15 flex items-center justify-center border border-primary/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]">
                   <Users className="w-4 h-4 text-primary" />
                 </div>
                 <span className="mt-1 text-[9px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -1466,7 +1466,7 @@ Wishing you a quick recovery!
         <DialogContent className="max-w-sm w-[92vw] rounded-3xl border border-red-500/20 bg-card/95 shadow-2xl p-6">
           <DialogHeader className="space-y-2 text-left">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-red-500/12 border border-red-500/25 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-2xl bg-red-500/15 border border-red-500/25 flex items-center justify-center shrink-0">
                 <Trash2 className="w-5 h-5 text-red-500" />
               </div>
               <div className="min-w-0">
