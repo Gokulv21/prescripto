@@ -492,21 +492,21 @@ export default function PatientList() {
         <div className="grid gap-3">
         {patients.map(p => (
           <Card key={p.id} className="cursor-pointer hover:shadow-lg active:scale-[0.99] transition-all" onClick={() => viewPatient(p)}>
-            <CardContent className="py-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-muted rounded-full">
+            <CardContent className="flex items-center justify-between gap-3 py-4">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <div className="shrink-0 rounded-full bg-muted p-2">
                   <User className="w-5 h-5 text-muted-foreground" />
                 </div>
-                <div>
-                  <div className="font-heading font-bold text-foreground flex items-center gap-2">
+                <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,150px)_minmax(72px,auto)] items-center gap-x-2 sm:grid-cols-[minmax(0,220px)_minmax(80px,auto)] sm:gap-x-3">
+                  <div title={`${p.title || ''} ${p.name}`} className="min-w-0 truncate font-heading font-bold text-foreground">
                     {p.title} {p.name}
-                    {p.registration_id && (
-                        <span className="text-[10px] items-center bg-primary/10 text-primary px-2 py-0.5 rounded-full uppercase tracking-widest font-black">
-                            {p.registration_id}
-                        </span>
-                    )}
                   </div>
-                  <div className="text-sm text-muted-foreground font-medium">
+                  {p.registration_id ? (
+                    <span title={p.registration_id} className="max-w-full truncate justify-self-start rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-primary">
+                      {p.registration_id}
+                    </span>
+                  ) : <span aria-hidden="true" className="invisible text-[10px]">ID-0000</span>}
+                  <div className="col-span-2 truncate text-sm font-medium text-muted-foreground">
                     {p.phone} · {formatAge(p)} · {p.sex}
                   </div>
                 </div>

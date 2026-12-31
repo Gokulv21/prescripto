@@ -236,20 +236,53 @@ export default function Billing() {
   const schemaMissing = Boolean(settingsRes?.schemaMissing);
   const summaryRef = useRef<HTMLDivElement>(null);
   const [summaryDocked, setSummaryDocked] = useState(false);
+  const [scrollDockVisible, setScrollDockVisible] = useState(false);
+  const dockVisible = summaryDocked && scrollDockVisible;
 
   useEffect(() => {
     const target = summaryRef.current;
     if (!target) return;
+    let scrollHost: HTMLElement | null = target.parentElement;
+    while (scrollHost && scrollHost !== document.body) {
+      const overflowY = window.getComputedStyle(scrollHost).overflowY;
+      if ((overflowY === 'auto' || overflowY === 'scroll') && scrollHost.scrollHeight > scrollHost.clientHeight) break;
+      scrollHost = scrollHost.parentElement;
+    }
+    const nestedScrollHost = scrollHost && scrollHost !== document.body ? scrollHost : null;
+    const getScrollTop = () => nestedScrollHost?.scrollTop ?? window.scrollY ?? document.documentElement.scrollTop;
+    let previousScrollTop = getScrollTop();
     const syncDockState = () => {
       const bottom = target.getBoundingClientRect().bottom;
-      setSummaryDocked((wasDocked) => wasDocked ? bottom <= 140 : bottom <= 40);
+      const isDocked = bottom <= 40;
+      const currentScrollTop = getScrollTop();
+      const delta = currentScrollTop - previousScrollTop;
+      if (!isDocked) {
+        setScrollDockVisible(false);
+      } else if (delta > 2) {
+        setScrollDockVisible(false);
+      } else if (delta < -2) {
+        setScrollDockVisible(true);
+      }
+      previousScrollTop = currentScrollTop;
+      setSummaryDocked(isDocked);
+    };
+    let frame = 0;
+    const onScroll = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        syncDockState();
+      });
     };
     syncDockState();
-    document.addEventListener('scroll', syncDockState, true);
+    nestedScrollHost?.addEventListener('scroll', onScroll, { passive: true });
+    if (!nestedScrollHost) window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', syncDockState);
     return () => {
-      document.removeEventListener('scroll', syncDockState, true);
+      nestedScrollHost?.removeEventListener('scroll', onScroll);
+      if (!nestedScrollHost) window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', syncDockState);
+      if (frame) window.cancelAnimationFrame(frame);
     };
   }, [settings?.is_enabled]);
 
@@ -490,59 +523,141 @@ export default function Billing() {
 
           <motion.aside
             initial={false}
-            animate={{ opacity: summaryDocked ? 1 : 0 }}
-            transition={{ duration: 0.1, ease: 'easeOut' }}
-            aria-hidden={!summaryDocked}
-            className={cn('fixed right-4 top-[22%] z-40 hidden flex-col gap-2 rounded-2xl border border-white/40 bg-white/25 p-2 shadow-lg backdrop-blur-md dark:border-white/10 dark:bg-slate-900/25 xl:flex', !summaryDocked && 'pointer-events-none')}
+            animate={{ y: dockVisible ? 0 : -240, opacity: dockVisible ? 1 : 0 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className={cn(
+              'fixed inset-x-3 top-[72px] z-40 rounded-2xl border border-slate-900/[0.08] bg-white/90 p-2.5 shadow-[0_14px_36px_-10px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-2xl dark:border-white/[0.12] dark:bg-slate-900/90 dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.7)] sm:inset-x-6 md:left-[116px] md:right-5 space-y-2',
+              !dockVisible && 'pointer-events-none invisible'
+            )}
           >
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => {
-                setSelectedInvoice(null);
-                setSelectedVisitForBill(null);
-                setOpenInEditMode(false);
-                setModalOpen(true);
-              }}
-              className="h-9 justify-center gap-1.5 rounded-xl bg-emerald-500/15 px-2 text-[11px] font-extrabold text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
-            >
-              <Plus className="h-3.5 w-3.5" /> Walk-In Bill
-            </Button>
-            {[
-              { label: 'Collected', value: shiftStats.totalCollected, color: 'text-emerald-600 dark:text-emerald-300' },
-              { label: 'Cash', value: shiftStats.cashTotal, color: 'text-foreground' },
-              { label: 'UPI / Card', value: shiftStats.digitalTotal, color: 'text-blue-600 dark:text-blue-300' },
-              { label: 'Pending', value: shiftStats.pendingTotal, color: 'text-amber-600 dark:text-amber-300' },
-            ].map((item) => item.label === 'Collected' ? (
-              <button
-                key={item.label}
+            {/* Row 1: Compact 4 Stats + Frosted Walk-In Bill */}
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto] xl:items-center">
+              {[
+                { label: 'Collected', value: shiftStats.totalCollected, color: 'text-emerald-600 dark:text-emerald-300' },
+                { label: 'Cash', value: shiftStats.cashTotal, color: 'text-foreground' },
+                { label: 'UPI / Card', value: shiftStats.digitalTotal, color: 'text-blue-600 dark:text-blue-300' },
+                { label: 'Pending', value: shiftStats.pendingTotal, color: 'text-amber-600 dark:text-amber-300' },
+              ].map((item) => item.label === 'Collected' ? (
+                <button
+                  key={item.label}
+                  type="button"
+                  data-collected-breakdown-trigger
+                  aria-haspopup="dialog"
+                  aria-expanded={collectedBreakdownPosition?.anchor === 'dock'}
+                  aria-label={`View today's collected services, ₹${item.value.toFixed(0)}`}
+                  onClick={(event) => openCollectedBreakdown(event, 'dock')}
+                  className="w-full rounded-xl border border-slate-900/[0.06] dark:border-white/[0.08] bg-white/70 dark:bg-slate-800/60 px-2.5 py-1.5 text-left transition-colors hover:bg-white dark:hover:bg-slate-800 xl:px-3"
+                >
+                  <p className="text-[9px] font-black uppercase tracking-wide text-muted-foreground">{item.label}</p>
+                  <p className={cn('text-xs font-black tabular-nums', item.color)}>₹{item.value.toFixed(0)}</p>
+                </button>
+              ) : (
+                <div key={item.label} className="rounded-xl border border-slate-900/[0.06] dark:border-white/[0.08] bg-white/70 dark:bg-slate-800/60 px-2.5 py-1.5 xl:px-3">
+                  <p className="text-[9px] font-black uppercase tracking-wide text-muted-foreground">{item.label}</p>
+                  <p className={cn('text-xs font-black tabular-nums', item.color)}>₹{item.value.toFixed(0)}</p>
+                </div>
+              ))}
+              <Button
                 type="button"
-                data-collected-breakdown-trigger
-                aria-haspopup="dialog"
-                aria-expanded={collectedBreakdownPosition?.anchor === 'dock'}
-                aria-label={`View today's collected services, ₹${item.value.toFixed(0)}`}
-                onClick={(event) => openCollectedBreakdown(event, 'dock')}
-                className="min-w-[110px] rounded-xl border border-white/35 bg-white/35 px-3 py-2 text-left transition-colors hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-white/10 dark:bg-white/[0.06] dark:hover:bg-white/10"
+                size="sm"
+                onClick={() => {
+                  setSelectedInvoice(null);
+                  setSelectedVisitForBill(null);
+                  setOpenInEditMode(false);
+                  setModalOpen(true);
+                }}
+                className="col-span-2 h-8 w-full rounded-full bg-emerald-500/[0.14] hover:bg-emerald-500/[0.22] text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-extrabold backdrop-blur-xl sm:col-span-4 xl:col-span-1 xl:w-auto xl:px-4"
               >
-                <p className="text-[9px] font-black uppercase tracking-wide text-muted-foreground">{item.label}</p>
-                <p className={cn('text-sm font-black tabular-nums', item.color)}>₹{item.value.toFixed(0)}</p>
-              </button>
-            ) : (
-              <div key={item.label} className="min-w-[110px] rounded-xl border border-white/35 bg-white/35 px-3 py-2 dark:border-white/10 dark:bg-white/[0.06]">
-                <p className="text-[9px] font-black uppercase tracking-wide text-muted-foreground">{item.label}</p>
-                <p className={cn('text-sm font-black tabular-nums', item.color)}>₹{item.value.toFixed(0)}</p>
+                <Plus className="mr-1 h-3.5 w-3.5" /> Walk-In Bill
+              </Button>
+            </div>
+
+            {/* Row 2: Main Subheading Tabs (Billing Desk / Approvals / Analytics) */}
+            <div className="flex items-center justify-between gap-2 border-t border-slate-900/[0.06] dark:border-white/[0.08] pt-2">
+              <div className="inline-flex max-w-full overflow-x-auto no-scrollbar items-center gap-1 p-0.5 rounded-full bg-slate-900/[0.05] dark:bg-white/[0.06]">
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('desk')}
+                  className={cn(
+                    'px-3 py-1 rounded-full text-[11px] font-extrabold transition-colors flex items-center gap-1 whitespace-nowrap shrink-0',
+                    activeSubTab === 'desk'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  <Receipt className="w-3 h-3 shrink-0" />
+                  <span>Billing Desk</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('approvals')}
+                  className={cn(
+                    'px-3 py-1 rounded-full text-[11px] font-extrabold transition-colors flex items-center gap-1 whitespace-nowrap shrink-0',
+                    activeSubTab === 'approvals'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  <ShieldCheck className="w-3 h-3 shrink-0" />
+                  <span>Approvals</span>
+                  {pendingRevisionsCount > 0 && (
+                    <span className="px-1.5 py-0 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[9px] font-black">
+                      {pendingRevisionsCount}
+                    </span>
+                  )}
+                </button>
+                {isOwnerOrAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubTab('analytics')}
+                    className={cn(
+                      'px-3 py-1 rounded-full text-[11px] font-extrabold transition-colors flex items-center gap-1 whitespace-nowrap shrink-0',
+                      activeSubTab === 'analytics'
+                        ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    <BarChart3 className="w-3 h-3 shrink-0" />
+                    <span>Analytics</span>
+                  </button>
+                )}
               </div>
-            ))}
+            </div>
+
+            {/* Row 3: Scope Tabs (Today's Bills / All Saved Bills / Deleted & Cancelled) */}
+            {activeSubTab === 'desk' && (
+              <div className="flex items-center overflow-x-auto no-scrollbar gap-1 pt-0.5">
+                {(
+                  [
+                    { id: 'today', label: "Today's Bills" },
+                    { id: 'saved', label: 'All Saved Bills' },
+                    { id: 'deleted', label: 'Deleted / Cancelled' },
+                  ] as const
+                ).map((tabOpt) => (
+                  <button
+                    key={tabOpt.id}
+                    type="button"
+                    onClick={() => setDeskScope(tabOpt.id)}
+                    className={cn(
+                      'px-3 py-1 rounded-full text-[10px] font-black transition-colors flex items-center gap-1 whitespace-nowrap shrink-0 border',
+                      deskScope === tabOpt.id
+                        ? tabOpt.id === 'deleted'
+                          ? 'bg-rose-500/[0.14] border-rose-500/30 text-rose-600 dark:text-rose-300'
+                          : 'bg-primary/[0.12] border-primary/25 text-primary'
+                        : 'bg-transparent border-transparent text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    {tabOpt.id === 'deleted' && <Archive className="w-2.5 h-2.5 shrink-0" />}
+                    {tabOpt.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </motion.aside>
 
           {/* Sub-Tab Switcher: Billing Desk -> Approvals -> Analytics */}
-          <motion.div
-            animate={{
-              borderRadius: summaryDocked ? 22 : 0,
-              boxShadow: summaryDocked ? '0 8px 24px rgba(15,23,42,0.08)' : '0 0 0 rgba(15,23,42,0)',
-            }}
-            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            className={cn('sticky top-0 z-30 -mx-3 flex flex-wrap items-center justify-between gap-2 border px-3 py-2 backdrop-blur-xl transition-colors duration-300 sm:-mx-6 sm:px-6 md:-mx-8 md:px-8', summaryDocked ? 'border-white/65 bg-white/75 dark:border-white/10 dark:bg-slate-900/75' : 'border-transparent bg-transparent')}
+          <div
+            className="relative z-20 -mx-3 flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:-mx-6 sm:px-6 md:-mx-8 md:px-8"
           >
             <div className="inline-flex max-w-full overflow-x-auto no-scrollbar items-center p-1 rounded-full bg-slate-900/[0.025] dark:bg-white/[0.035] border border-transparent">
               {isOwnerOrAdmin && (
@@ -615,13 +730,15 @@ export default function Billing() {
               </button>
             </div>
             {activeSubTab === 'desk' && (
-              <div className="flex items-center gap-1.5 ml-auto">
-                <Button type="button" variant="outline" size="icon" aria-label={searchOpen ? 'Close invoice search' : 'Search invoices'} title="Search invoices" onClick={() => { setSearchOpen(v => !v); if (searchOpen) setSearchTerm(''); }} className="h-9 w-9 rounded-full shrink-0">
-                  <Search className="w-4 h-4" />
-                </Button>
-                <motion.div initial={false} animate={{ width: searchOpen ? 220 : 0, opacity: searchOpen ? 1 : 0 }} className="overflow-hidden">
-                  <Input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Patient, invoice, token..." className="h-9 w-[210px] max-w-[40vw] rounded-full bg-white/70 dark:bg-slate-900/60" tabIndex={searchOpen ? 0 : -1} />
-                </motion.div>
+              <div className="ml-auto flex items-center gap-1.5">
+                <div className="flex flex-row-reverse items-center gap-1.5">
+                  <Button type="button" variant="outline" size="icon" aria-label={searchOpen ? 'Close invoice search' : 'Search invoices'} title="Search invoices" onClick={() => { setSearchOpen(v => !v); if (searchOpen) setSearchTerm(''); }} className="h-9 w-9 rounded-full shrink-0">
+                    <Search className="w-4 h-4" />
+                  </Button>
+                  <motion.div initial={false} animate={{ width: searchOpen ? 220 : 0, opacity: searchOpen ? 1 : 0 }} className="overflow-hidden">
+                    <Input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Patient, invoice, token..." className="h-9 w-[210px] max-w-[40vw] rounded-full bg-white/70 dark:bg-slate-900/60" tabIndex={searchOpen ? 0 : -1} />
+                  </motion.div>
+                </div>
                 <Select value={sortOrder} onValueChange={(v) => handleSortOrderChange(v as 'newest' | 'oldest')}>
                   <SelectTrigger aria-label="Filter invoice order" title="Filter invoice order" className="h-9 w-9 rounded-full px-2 [&>span]:sr-only">
                     <SlidersHorizontal className="w-4 h-4 shrink-0" /><SelectValue />
@@ -639,7 +756,7 @@ export default function Billing() {
                 </Button>
               </div>
             )}
-          </motion.div>
+          </div>
 
           {(() => {
             const subTabList = isOwnerOrAdmin
@@ -652,13 +769,13 @@ export default function Billing() {
             onChange={(t) => setActiveSubTab(t)}
           >
           {activeSubTab === 'analytics' && isOwnerOrAdmin ? (
-            <BillingAnalyticsTab clinicId={clinic?.id} clinicName={clinic?.name} />
+            <BillingAnalyticsTab clinicId={clinic?.id} clinicName={clinic?.name} dockVisible={dockVisible} />
           ) : activeSubTab === 'approvals' ? (
             <div className="space-y-3">
               <motion.div
-                animate={{ borderRadius: summaryDocked ? 18 : 0 }}
+                animate={{ borderRadius: dockVisible ? 18 : 0 }}
                 transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                className={cn('sticky top-[50px] z-20 -mx-3 flex items-center gap-1.5 border px-3 py-2 backdrop-blur-xl transition-colors duration-300 sm:-mx-6 sm:px-6 md:-mx-8 md:px-8', summaryDocked ? 'border-white/60 bg-white/70 shadow-sm dark:border-white/10 dark:bg-slate-900/75' : 'border-transparent bg-transparent')}
+                className={cn(dockVisible ? 'sticky top-[258px] xl:top-[200px]' : 'relative', 'z-20 -mx-3 flex items-center gap-1.5 border px-3 py-2 backdrop-blur-xl transition-colors duration-300 sm:-mx-6 sm:px-6 md:-mx-8 md:px-8', dockVisible ? 'rounded-2xl border-white/60 bg-white/75 shadow-sm dark:border-white/10 dark:bg-slate-900/75' : 'border-transparent bg-transparent')}
               >
                 {([
                   { id: 'pending', label: 'Pending', count: pendingRevisionsCount },
@@ -798,10 +915,8 @@ export default function Billing() {
           ) : (
             <div className="space-y-4 pt-1">
           {/* Saved Ledger Scope Filter (Today / All Saved Generated Bills / Deleted & Cancelled Archive) */}
-          <motion.div
-            animate={{ borderRadius: summaryDocked ? 18 : 0 }}
-            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            className={cn('sticky top-[50px] z-20 -mx-3 flex items-center justify-between gap-2 border px-3 py-2 backdrop-blur-xl transition-colors duration-300 sm:-mx-6 sm:px-6 md:-mx-8 md:px-8', summaryDocked ? 'border-white/60 bg-white/70 shadow-sm dark:border-white/10 dark:bg-slate-900/75' : 'border-transparent bg-transparent')}
+          <div
+            className="relative z-10 -mx-3 flex items-center justify-between gap-2 px-3 py-2 sm:-mx-6 sm:px-6 md:-mx-8 md:px-8"
           >
             <div className="inline-flex max-w-full overflow-x-auto no-scrollbar items-center p-1 rounded-full bg-slate-900/[0.025] dark:bg-white/[0.035] border border-transparent">
               {(
@@ -841,7 +956,7 @@ export default function Billing() {
                 </button>
               ))}
             </div>
-          </motion.div>
+          </div>
 
           <SwipeableTabContent
             tabs={['today', 'saved', 'deleted'] as const}

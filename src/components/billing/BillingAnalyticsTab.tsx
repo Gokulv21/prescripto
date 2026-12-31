@@ -45,6 +45,7 @@ import type { ClinicInvoice, InvoiceItemCategory } from '@/types/billing';
 interface BillingAnalyticsTabProps {
   clinicId?: string;
   clinicName?: string;
+  dockVisible?: boolean;
 }
 
 type RangeOption = 1 | 7 | 30 | 90 | 0;
@@ -87,7 +88,7 @@ function csvEscape(value: string | number | null | undefined): string {
   return str;
 }
 
-export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAnalyticsTabProps) {
+export default function BillingAnalyticsTab({ clinicId, clinicName, dockVisible = false }: BillingAnalyticsTabProps) {
   const [rangeDays, setRangeDays] = useState<RangeOption>(30);
   const [showRangeOptions, setShowRangeOptions] = useState(false);
 
@@ -416,7 +417,7 @@ export default function BillingAnalyticsTab({ clinicId, clinicName }: BillingAna
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Controls Row */}
-      <div className="sticky top-[50px] z-20 flex min-h-11 items-center justify-between gap-2 rounded-2xl border border-white/45 bg-background/55 px-2 py-1.5 backdrop-blur-lg dark:border-white/10">
+      <div className={cn(dockVisible ? 'sticky top-[258px] xl:top-[200px]' : 'relative', 'z-20 flex min-h-11 items-center justify-between gap-2 rounded-2xl border border-white/45 bg-background/55 px-2 py-1.5 backdrop-blur-lg dark:border-white/10')}>
         <div className="flex min-w-0 items-center gap-1.5">
           <Button type="button" variant="outline" size="icon" aria-label="Choose analytics date range" title="Choose date range" onClick={() => setShowRangeOptions(value => !value)} className="h-8 w-8 shrink-0 rounded-full">
             <Filter className="h-3.5 w-3.5" />
