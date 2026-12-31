@@ -77,7 +77,7 @@ export default function QueuePanel({
         {/* Header */}
         <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-2xl bg-primary/12 dark:bg-primary/20 text-primary flex items-center justify-center shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]">
+            <div className="w-9 h-9 rounded-2xl bg-primary/15 dark:bg-primary/20 text-primary flex items-center justify-center shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]">
               <Users className="w-[18px] h-[18px]" />
             </div>
             <div className="min-w-0">
@@ -211,9 +211,9 @@ export default function QueuePanel({
                         isSelected
                           ? "bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-600/25"
                           : isActive
-                          ? "bg-blue-500/12 text-blue-700 dark:text-blue-300 border-blue-200/80 dark:border-blue-700/50"
+                          ? "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200/80 dark:border-blue-700/50"
                           : isWaiting
-                          ? "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-700/50"
+                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-700/50"
                           : "bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-600"
                       )}
                     >
@@ -265,8 +265,8 @@ export default function QueuePanel({
                         className={cn(
                           "text-[10px] font-extrabold px-2.5 py-0.5 rounded-full flex items-center gap-1 border",
                           alert.critical 
-                            ? "bg-red-500/12 text-red-700 dark:text-red-300 border-red-300/60 dark:border-red-800/60"
-                            : "bg-amber-500/14 text-amber-800 dark:text-amber-300 border-amber-300/70 dark:border-amber-700/60"
+                            ? "bg-red-500/15 text-red-700 dark:text-red-300 border-red-300/60 dark:border-red-800/60"
+                            : "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-300/70 dark:border-amber-700/60"
                         )}
                       >
                         <AlertTriangle className={cn("w-3 h-3", alert.critical ? "text-red-500" : "text-amber-600 dark:text-amber-400")} />

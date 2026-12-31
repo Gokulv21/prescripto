@@ -2742,7 +2742,7 @@ export default function DigitalPrescription({
                 <div className="flex items-center gap-1 shrink-0 pl-1 border-l border-border/60">
                     {draftSavedTick > 0 && (
                         <span
-                            className="hidden xl:inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/12 border border-emerald-500/25 px-2 py-0.5 rounded-full shrink-0"
+                            className="hidden xl:inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border border-emerald-500/25 px-2 py-0.5 rounded-full shrink-0"
                             title="All strokes auto-saved safely on this device"
                         >
                             <Check className="w-2.5 h-2.5" /> Saved

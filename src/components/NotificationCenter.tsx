@@ -569,7 +569,7 @@ export default function NotificationCenter() {
           align="end"
           sideOffset={8}
           collisionPadding={12}
-          className="w-[calc(100vw-2rem)] sm:w-[320px] p-2 bg-white/97 dark:bg-slate-900/97 border border-slate-200/80 dark:border-white/10 shadow-2xl rounded-2xl mt-1"
+          className="w-[calc(100vw-2rem)] sm:w-[320px] p-2 bg-white/[0.98] dark:bg-slate-900/[0.98] border border-slate-200/80 dark:border-white/10 shadow-2xl rounded-2xl mt-1"
         >
           {/* Compact Header */}
           <div className="px-2 pb-2 border-b border-slate-200/70 dark:border-white/[0.08] mb-1.5 flex items-center justify-between gap-2">
@@ -578,7 +578,7 @@ export default function NotificationCenter() {
                 Notifications
               </span>
               {totalCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-blue-500/12 text-blue-600 dark:text-blue-400 text-[10px] font-extrabold tabular-nums">
+                <span className="px-1.5 py-0.5 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400 text-[10px] font-extrabold tabular-nums">
                   {totalCount}
                 </span>
               )}
@@ -598,7 +598,7 @@ export default function NotificationCenter() {
                       toast.success('Push alerts enabled');
                     }
                   }}
-                  className="p-1.5 rounded-lg bg-amber-500/12 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 transition-colors"
+                  className="p-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 transition-colors"
                   title="Enable browser/phone push alerts"
                 >
                   <BellRing className="w-3.5 h-3.5" />
@@ -699,7 +699,7 @@ export default function NotificationCenter() {
                   className={cn(
                     "px-2.5 py-2 rounded-xl transition-colors relative group cursor-pointer flex items-start gap-2",
                     isCalling
-                      ? "bg-rose-500/12 hover:bg-rose-500/18"
+                      ? "bg-rose-500/15 hover:bg-rose-500/20"
                       : notif.is_read
                         ? "hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.05] opacity-75"
                         : "bg-blue-500/[0.07] hover:bg-blue-500/[0.12]"

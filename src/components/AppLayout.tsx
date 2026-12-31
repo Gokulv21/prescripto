@@ -647,7 +647,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                   <motion.div
                     layoutId="mobile-dock-tab-pill"
                     transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.75 }}
-                    className="absolute inset-0.5 rounded-[1.5rem] bg-primary/14 dark:bg-primary/25 border border-primary/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] -z-10"
+                    className="absolute inset-0.5 rounded-[1.5rem] bg-primary/15 dark:bg-primary/25 border border-primary/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] -z-10"
                   />
                 )}
                 <div className={cn(
@@ -681,7 +681,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
               <motion.div
                 layoutId="mobile-dock-tab-pill"
                 transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.75 }}
-                className="absolute inset-0.5 rounded-[1.5rem] bg-primary/14 dark:bg-primary/25 border border-primary/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] -z-10"
+                className="absolute inset-0.5 rounded-[1.5rem] bg-primary/15 dark:bg-primary/25 border border-primary/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] -z-10"
               />
             )}
             <div className={cn(
@@ -774,7 +774,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                     className={cn(
                       "flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-2xl transition-all select-none active:scale-90",
                       isActive
-                        ? "bg-primary/12 dark:bg-primary/20"
+                        ? "bg-primary/15 dark:bg-primary/20"
                         : "hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.05]"
                     )}
                   >

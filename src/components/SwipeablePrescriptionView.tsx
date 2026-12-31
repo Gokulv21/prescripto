@@ -137,7 +137,7 @@ export function SwipeablePrescriptionView({
           </Button>
 
           <div className="flex items-center gap-2 text-[11px] font-bold text-slate-700 dark:text-slate-200 min-w-0">
-            <span className="px-2 py-0.5 rounded-full bg-primary/12 text-primary font-black tabular-nums">
+            <span className="px-2 py-0.5 rounded-full bg-primary/15 text-primary font-black tabular-nums">
               {currentIndex + 1} / {total}
             </span>
             {dateLabel && <span className="truncate">{dateLabel}</span>}
