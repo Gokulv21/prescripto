@@ -256,13 +256,12 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
   return (
     <div className="h-screen overflow-hidden flex skynex-mesh-bg font-jakarta-sans relative">
       <ClinicVectorBackdrop />
-      {/* ── Desktop Floating Liquid Glass Sidebar (Fixed Spacer Prevents Main Reflow on Hover) ── */}
-      <div className="hidden md:block w-[84px] ml-3 shrink-0" aria-hidden="true" />
+      {/* ── Desktop Floating Liquid Glass Sidebar (Reflows Main Smoothly on Hover) ── */}
       <aside
         onMouseEnter={() => setIsSidebarExpanded(true)}
         onMouseLeave={() => setIsSidebarExpanded(false)}
         style={{ width: isSidebarExpanded ? 250 : 84 }}
-        className="hidden md:flex flex-col bg-white/86 dark:bg-slate-900/86 backdrop-blur-md fixed left-3 top-3 h-[calc(100vh-1.5rem)] rounded-[28px] z-50 border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_12px_36px_-10px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_36px_-10px_rgba(0,0,0,0.65)] select-none overflow-hidden transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        className="hidden md:flex flex-col shrink-0 bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl backdrop-saturate-200 sticky top-3 h-[calc(100vh-1.5rem)] my-3 ml-3 rounded-[28px] z-50 border border-slate-900/[0.06] dark:border-white/[0.08] shadow-[0_12px_36px_-10px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_36px_-10px_rgba(0,0,0,0.65)] select-none overflow-hidden transition-[width] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width]"
       >
         <div
           className={cn(
@@ -408,9 +407,9 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
       </aside>
 
       {/* ── Main Viewport (Pinned Header + Independent Rubber-Band Scroll Area) ── */}
-      <main className="flex-1 flex flex-col h-screen overflow-hidden relative">
+      <main className="flex-1 min-w-0 flex flex-col h-screen overflow-hidden relative">
         {/* ── Floating Liquid Glass Header (Always Pinned) ── */}
-        <header className="flex items-center justify-between gap-2 px-4 sm:px-6 py-2.5 mx-3 sm:mx-5 mt-3 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.10)] dark:shadow-[0_8px_24px_-8px_rgba(0,0,0,0.55),inset_0_1px_0_0_rgba(255,255,255,0.08)] shrink-0 z-40">
+        <header className="flex items-center justify-between gap-2 px-4 sm:px-6 py-2.5 mx-3 sm:mx-5 mt-3 rounded-2xl bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl backdrop-saturate-200 border border-slate-900/[0.06] dark:border-white/[0.08] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.10)] dark:shadow-[0_8px_24px_-8px_rgba(0,0,0,0.55),inset_0_1px_0_0_rgba(255,255,255,0.08)] shrink-0 z-40">
           <div className="flex items-center gap-2 min-w-0">
             <div className="md:hidden w-8 h-8 rounded-xl bg-white dark:bg-slate-900 shadow-xs border border-slate-200/60 dark:border-slate-800 flex items-center justify-center overflow-hidden shrink-0">
               <img src={logo} className="w-6 h-6 object-contain" alt="Logo" />
@@ -441,12 +440,12 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
             {isSuperAdminDoctor && (
               <button
                 onClick={() => navigate('/')}
-                className="flex items-center justify-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-full bg-gradient-to-r from-blue-500/10 via-indigo-500/10 to-purple-500/10 hover:from-primary hover:to-purple-600 text-primary hover:text-white border border-primary/25 hover:border-transparent text-xs font-bold shadow-xs hover:shadow-md transition-all active:scale-95 group shrink-0"
+                className="flex items-center justify-center gap-1.5 p-2 sm:px-3.5 sm:py-1.5 rounded-full bg-primary/[0.12] hover:bg-primary/[0.20] text-primary border border-primary/25 backdrop-blur-xl text-xs font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] transition-all active:scale-95 group shrink-0"
                 title="Super Admin: Return to All Clinics Dashboard & Add Clinic"
               >
-                <Building2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-primary group-hover:text-white transition-colors" />
+                <Building2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-primary transition-colors" />
                 <span className="hidden sm:inline font-bold">All Clinics</span>
-                <span className="hidden sm:inline text-[10px] font-black px-1.5 py-0.5 rounded-full bg-primary/15 group-hover:bg-white/25 text-primary group-hover:text-white uppercase tracking-wider">
+                <span className="hidden sm:inline text-[10px] font-black px-1.5 py-0.5 rounded-full bg-primary/15 text-primary uppercase tracking-wider">
                   Admin
                 </span>
               </button>
@@ -621,7 +620,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
           } catch (e) {}
         }}
         className={cn(
-          "md:!hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-0 right-0 mx-auto z-[60] grid grid-cols-5 items-center w-[94vw] max-w-[400px] min-h-[62px] h-auto py-1.5 px-1.5 rounded-[2.25rem] bg-white/88 dark:bg-slate-900/88 backdrop-blur-md border border-slate-900/[0.06] dark:border-white/[0.06] shadow-[0_12px_32px_-8px_rgba(15,23,42,0.20),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_12px_36px_-8px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)] select-none touch-none cursor-grab transition-opacity duration-150",
+          "md:!hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-0 right-0 mx-auto z-[60] grid grid-cols-5 items-center w-[94vw] max-w-[400px] min-h-[62px] h-auto py-1.5 px-1.5 rounded-[2.25rem] bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl backdrop-saturate-200 border border-slate-900/[0.06] dark:border-white/[0.08] shadow-[0_12px_32px_-8px_rgba(15,23,42,0.20),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_12px_36px_-8px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)] select-none touch-none cursor-grab transition-opacity duration-150",
           isMobileMenuOpen && "opacity-0 pointer-events-none"
         )}
       >
