@@ -399,6 +399,33 @@ export default function DigitalPrescription({
         if (keep !== 'actions') setIsActionsMenuOpen(false);
     };
 
+    // Deduplicate Apple Pencil pointerup vs trailing synthetic click & prevent stylus micro-bounce double-toggles
+    const lastToolbarActionTsRef = React.useRef<Record<string, number>>({});
+    const lastPenUpTsRef = React.useRef<Record<string, number>>({});
+    const createToolbarTapProps = (key: string, action: () => void) => ({
+        onPointerDown: (e: React.PointerEvent) => {
+            e.stopPropagation();
+        },
+        onPointerUp: (e: React.PointerEvent) => {
+            if (e.pointerType !== 'pen') return;
+            e.preventDefault();
+            e.stopPropagation();
+            const now = performance.now();
+            if (now - (lastToolbarActionTsRef.current[key] || 0) < 350) return;
+            lastPenUpTsRef.current[key] = now;
+            lastToolbarActionTsRef.current[key] = now;
+            action();
+        },
+        onClick: (e: React.MouseEvent) => {
+            e.stopPropagation();
+            const now = performance.now();
+            if (now - (lastPenUpTsRef.current[key] || 0) < 550) return;
+            if (now - (lastToolbarActionTsRef.current[key] || 0) < 280) return;
+            lastToolbarActionTsRef.current[key] = now;
+            action();
+        },
+    });
+
     // Save Snippet Dialog State
     const [isSaveSnippetModalOpen, setIsSaveSnippetModalOpen] = useState(false);
     const [snippetNameInput, setSnippetNameInput] = useState('');
@@ -504,27 +531,6 @@ export default function DigitalPrescription({
         fetchSupabaseSnippets();
         return () => { isSubscribed = false; };
     }, [effectiveClinicId, effectiveDoctorId]);
-
-    React.useEffect(() => {
-        // Use capture-phase pointerdown so finger, stylus pen & mouse taps on canvas or outside always close popovers in 1 tap
-        const handlePointerDownOutside = (e: PointerEvent) => {
-            const target = e.target as Node;
-            if (dropdownRef.current && !dropdownRef.current.contains(target)) {
-                setIsDropdownOpen(false);
-            }
-            if (actionsMenuRef.current && !actionsMenuRef.current.contains(target)) {
-                setIsActionsMenuOpen(false);
-            }
-            if (brushPanelRef.current && !brushPanelRef.current.contains(target)) {
-                setIsBrushPanelOpen(false);
-            }
-            if (colorPanelRef.current && !colorPanelRef.current.contains(target)) {
-                setIsColorPanelOpen(false);
-            }
-        };
-        document.addEventListener('pointerdown', handlePointerDownOutside, { capture: true });
-        return () => document.removeEventListener('pointerdown', handlePointerDownOutside, { capture: true });
-    }, []);
 
 
 
@@ -2258,17 +2264,37 @@ export default function DigitalPrescription({
 
                     <div className="flex items-center gap-0.5 bg-muted/50 dark:bg-slate-800/50 p-0.5 rounded-full flex-nowrap shrink-0">
                         <div className="flex items-center gap-0.5">
-                            <Button variant={toolMode === 'eraser' ? "secondary" : "ghost"} size="sm" onClick={() => { closeOtherMenus(); setToolMode('eraser'); setSelectedPathIndices([]); }} className={`h-7 w-7 p-0 rounded-full ${toolMode==='eraser' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Eraser">
+                            <Button
+                                variant={toolMode === 'eraser' ? "secondary" : "ghost"}
+                                size="sm"
+                                {...createToolbarTapProps('tool-eraser', () => {
+                                    closeOtherMenus();
+                                    setToolMode(toolMode === 'eraser' ? (activeBrush === 'marker' ? 'highlighter' : 'pen') : 'eraser');
+                                    setSelectedPathIndices([]);
+                                })}
+                                className={`h-7 w-7 p-0 rounded-full ${toolMode==='eraser' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`}
+                                title="Eraser (tap again to switch back to Pen)"
+                            >
                                 <Eraser className={`w-3.5 h-3.5 ${toolMode==='eraser' ? 'text-blue-600' : 'text-muted-foreground'}`} />
                             </Button>
-                            <Button variant={toolMode === 'lasso' ? "secondary" : "ghost"} size="sm" onClick={() => { closeOtherMenus(); setToolMode('lasso'); setSelectedPathIndices([]); }} className={`h-7 w-7 p-0 rounded-full ${toolMode==='lasso' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`} title="Lasso Select">
+                            <Button
+                                variant={toolMode === 'lasso' ? "secondary" : "ghost"}
+                                size="sm"
+                                {...createToolbarTapProps('tool-lasso', () => {
+                                    closeOtherMenus();
+                                    setToolMode(toolMode === 'lasso' ? (activeBrush === 'marker' ? 'highlighter' : 'pen') : 'lasso');
+                                    setSelectedPathIndices([]);
+                                })}
+                                className={`h-7 w-7 p-0 rounded-full ${toolMode==='lasso' ? 'bg-background shadow-sm ring-1 ring-border' : ''} text-foreground`}
+                                title="Lasso Select (tap again to switch back to Pen)"
+                            >
                                 <Scissors className={`w-3.5 h-3.5 ${toolMode==='lasso' ? 'text-blue-600' : 'text-muted-foreground'}`} />
                             </Button>
                             <div className="relative" ref={brushPanelRef}>
                                 <Button
                                     variant={(toolMode === 'pen' || toolMode === 'highlighter') ? "secondary" : "ghost"}
                                     size="sm"
-                                    onClick={() => {
+                                    {...createToolbarTapProps('menu-brush', () => {
                                         closeOtherMenus('brush');
                                         if (toolMode !== 'pen' && toolMode !== 'highlighter') {
                                             setToolMode(activeBrush === 'marker' ? 'highlighter' : 'pen');
@@ -2277,7 +2303,7 @@ export default function DigitalPrescription({
                                         } else {
                                             setIsBrushPanelOpen((v) => !v);
                                         }
-                                    }}
+                                    })}
                                     className={`h-7 px-2 gap-1 rounded-full text-[11px] font-bold text-foreground ${(toolMode === 'pen' || toolMode === 'highlighter') ? 'bg-background shadow-sm ring-1 ring-border' : ''}`}
                                     title="Brushes, Pressure Curve & Stabilisation"
                                 >
@@ -2285,7 +2311,7 @@ export default function DigitalPrescription({
                                     <span className="hidden xl:inline">{BRUSH_SPECS[activeBrush].label}</span>
                                 </Button>
                                 {isBrushPanelOpen && (
-                                    <div className="absolute top-full left-0 mt-2 w-64 rounded-2xl border border-white/80 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.25),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-3 z-[120] space-y-3 animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
+                                    <div className="absolute top-full left-0 mt-2 w-64 rounded-2xl border border-white/80 dark:border-white/15 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.25),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-3 z-[120] space-y-3 animate-in fade-in-0 slide-in-from-top-1 duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]">
                                         <div>
                                             <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Brushes</p>
                                             <div className="grid grid-cols-3 gap-1">
@@ -2293,11 +2319,11 @@ export default function DigitalPrescription({
                                                     <button
                                                         key={bid}
                                                         type="button"
-                                                        onClick={() => {
+                                                        {...createToolbarTapProps(`brush-${bid}`, () => {
                                                             setActiveBrush(bid);
                                                             setToolMode(bid === 'marker' ? 'highlighter' : 'pen');
                                                             setIsBrushPanelOpen(false);
-                                                        }}
+                                                        })}
                                                         className={`px-2 py-1.5 rounded-xl text-[10px] font-bold border transition-all flex items-center justify-center gap-1 ${activeBrush === bid ? 'bg-primary text-white border-primary shadow-xs [&>svg]:!text-white' : 'bg-slate-100/70 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 border-transparent hover:border-slate-300'}`}
                                                     >
                                                         {renderBrushIcon(bid, 'w-3 h-3')}
@@ -2314,7 +2340,7 @@ export default function DigitalPrescription({
                                                     <button
                                                         key={mode}
                                                         type="button"
-                                                        onClick={() => setPressureCurve(mode)}
+                                                        {...createToolbarTapProps(`pressure-${mode}`, () => setPressureCurve(mode))}
                                                         className={`py-1 rounded-lg text-[10px] font-bold capitalize border ${pressureCurve === mode ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-transparent' : 'bg-slate-100/60 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-transparent'}`}
                                                     >
                                                         {mode}
@@ -2360,10 +2386,10 @@ export default function DigitalPrescription({
                                                     <button
                                                         key={rc}
                                                         type="button"
-                                                        onClick={() => {
+                                                        {...createToolbarTapProps(`recent-${rc}`, () => {
                                                             setPenColor(rc);
                                                             setIsBrushPanelOpen(false);
-                                                        }}
+                                                        })}
                                                         className={`w-6 h-6 rounded-full border ${penColor === rc ? 'ring-2 ring-primary border-white scale-110' : 'border-black/15'}`}
                                                         style={{ backgroundColor: rc }}
                                                     />
@@ -2382,7 +2408,7 @@ export default function DigitalPrescription({
                                   <Button 
                                       variant="ghost" 
                                       size="sm" 
-                                      onClick={() => triggerSaveSnippetModal('selection')} 
+                                      {...createToolbarTapProps('selection-save-snippet', () => triggerSaveSnippetModal('selection'))}
                                       className="h-8 text-pink-600 font-bold bg-pink-50 hover:bg-pink-100 rounded-md" 
                                       title="Save selection as snippet"
                                   >
@@ -2394,17 +2420,17 @@ export default function DigitalPrescription({
                                       <Button 
                                           variant="ghost" 
                                           size="sm" 
-                                          onClick={() => {
+                                          {...createToolbarTapProps('menu-actions', () => {
                                               closeOtherMenus('actions');
                                               setIsActionsMenuOpen((v) => !v);
-                                          }} 
+                                          })}
                                           className="h-8 w-8 p-0 text-slate-600 bg-slate-50 hover:bg-slate-100 rounded-md"
                                           title="More actions"
                                       >
                                           <Settings2 className="w-4 h-4" />
                                       </Button>
                                       {isActionsMenuOpen && (
-                                          <div className="absolute top-full left-0 mt-1.5 w-44 bg-white/90 dark:bg-slate-900/90 border border-white/80 dark:border-white/15 rounded-2xl shadow-[0_16px_40px_-10px_rgba(15,23,42,0.24),inset_0_1px_1px_rgba(255,255,255,0.9)] p-2 z-[101] animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
+                                          <div className="absolute top-full left-0 mt-1.5 w-44 bg-white/90 dark:bg-slate-900/90 border border-white/80 dark:border-white/15 rounded-2xl shadow-[0_16px_40px_-10px_rgba(15,23,42,0.24),inset_0_1px_1px_rgba(255,255,255,0.9)] p-2 z-[101] animate-in fade-in-0 slide-in-from-top-1 duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]">
                                               <button 
                                                   onClick={() => { duplicateSelection(); setIsActionsMenuOpen(false); }} 
                                                   className="w-full text-left px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg flex items-center gap-2"
@@ -2477,10 +2503,10 @@ export default function DigitalPrescription({
                                         <button
                                             key={swatch}
                                             type="button"
-                                            onClick={() => {
+                                            {...createToolbarTapProps(`swatch-${swatch}`, () => {
                                                 closeOtherMenus();
                                                 setPenColor(swatch);
-                                            }}
+                                            })}
                                             className={`w-5 h-5 rounded-full border transition-transform ${penColor === swatch ? 'scale-115 ring-2 ring-primary/50 border-white' : 'border-black/15 hover:scale-110'}`}
                                             style={{ backgroundColor: swatch }}
                                             title={`Ink ${swatch}`}
@@ -2489,10 +2515,10 @@ export default function DigitalPrescription({
                                     <div className="relative flex items-center" ref={colorPanelRef}>
                                         <button
                                             type="button"
-                                            onClick={() => {
+                                            {...createToolbarTapProps('menu-color', () => {
                                                 closeOtherMenus('color');
                                                 setIsColorPanelOpen((v) => !v);
-                                            }}
+                                            })}
                                             className={`relative w-6 h-6 ml-0.5 rounded-full cursor-pointer shrink-0 p-[4px] shadow-sm transition-transform hover:scale-110 active:scale-95 ${isColorPanelOpen ? 'ring-2 ring-primary' : ''}`}
                                             style={{
                                                 background: 'conic-gradient(from 0deg, #ef4444, #f97316, #eab308, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
@@ -2518,7 +2544,7 @@ export default function DigitalPrescription({
                                             aria-hidden="true"
                                         />
                                         {isColorPanelOpen && (
-                                            <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-56 rounded-2xl border border-white/80 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-3 z-[120] space-y-2.5 animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
+                                            <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-56 rounded-2xl border border-white/80 dark:border-white/15 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-3 z-[120] space-y-2.5 animate-in fade-in-0 slide-in-from-top-1 duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]">
                                                 <div className="flex items-center justify-between">
                                                     <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Ink Colors</p>
                                                     <button
@@ -2537,10 +2563,10 @@ export default function DigitalPrescription({
                                                         <button
                                                             key={c}
                                                             type="button"
-                                                            onClick={() => {
+                                                            {...createToolbarTapProps(`palette-${c}`, () => {
                                                                 setPenColor(c);
                                                                 setIsColorPanelOpen(false);
-                                                            }}
+                                                            })}
                                                             className={`w-6 h-6 rounded-full border transition-transform ${penColor.toLowerCase() === c.toLowerCase() ? 'ring-2 ring-primary border-white scale-115 shadow-sm' : 'border-black/15 hover:scale-110'}`}
                                                             style={{ backgroundColor: c }}
                                                             aria-label={`Select color ${c}`}
@@ -2639,7 +2665,7 @@ export default function DigitalPrescription({
                                 {toolMode === 'eraser' && (
                                     <button
                                         type="button"
-                                        onClick={() => setEraserMode(prev => prev === 'precision' ? 'stroke' : 'precision')}
+                                        {...createToolbarTapProps('eraser-mode', () => setEraserMode(prev => prev === 'precision' ? 'stroke' : 'precision'))}
                                         className="text-[10px] font-bold px-2 py-0.5 rounded-full border border-border bg-background hover:bg-muted text-foreground transition-all shadow-xs"
                                         title={eraserMode === 'precision' ? "Pixel Eraser (erases touched area)" : "Object Eraser (erases entire stroke)"}
                                     >
@@ -2656,10 +2682,10 @@ export default function DigitalPrescription({
                                <Button 
                                    variant="ghost" 
                                    size="sm" 
-                                   onClick={() => {
+                                   {...createToolbarTapProps('menu-snippets', () => {
                                        closeOtherMenus('snippets');
                                        setIsDropdownOpen((v) => !v);
-                                   }} 
+                                   })}
                                    className="h-7 px-2 text-[11px] text-blue-600 bg-blue-50/80 hover:bg-blue-100 font-bold rounded-full flex items-center gap-1"
                                >
                                   <BookOpen className="w-3.5 h-3.5" /> Snippets
@@ -2670,19 +2696,19 @@ export default function DigitalPrescription({
                                   )}
                                 </Button>
                                 {isDropdownOpen && (
-                                    <div className="absolute top-full right-0 sm:left-0 sm:right-auto mt-1.5 w-64 max-w-[calc(100vw-2rem)] bg-white/95 dark:bg-slate-900/95 border border-slate-200/90 dark:border-white/15 rounded-2xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.32),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-2 z-[100] max-h-80 overflow-y-auto animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
+                                    <div className="absolute top-full right-0 sm:left-0 sm:right-auto mt-1.5 w-64 max-w-[calc(100vw-2rem)] bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/90 dark:border-white/15 rounded-2xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.32),inset_0_1.5px_1px_rgba(255,255,255,0.9)] p-2 z-[100] max-h-80 overflow-y-auto animate-in fade-in-0 slide-in-from-top-1 duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]">
                                         {/* Action to save current page or selection */}
                                         <div className="pb-2 border-b border-border space-y-1">
                                             <Button
                                                 variant="outline"
                                                 size="sm"
                                                 className="w-full text-xs font-bold text-blue-600 dark:text-blue-400 justify-start hover:bg-blue-50 dark:hover:bg-blue-950/40 h-8 gap-1.5"
-                                                onClick={() => {
+                                                {...createToolbarTapProps('snippet-save-new', () => {
                                                     setIsDropdownOpen(false);
                                                     triggerSaveSnippetModal(
                                                         toolMode === 'select' && selectedPathIndices.length > 0 ? 'selection' : 'current_page'
                                                     );
-                                                }}
+                                                })}
                                             >
                                                 <Plus className="w-3.5 h-3.5" />
                                                 {toolMode === 'select' && selectedPathIndices.length > 0 
@@ -2704,7 +2730,8 @@ export default function DigitalPrescription({
                                                 savedProtocols.map((p, i) => (
                                                     <div key={p.id || i} className="flex items-center justify-between gap-1 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 rounded-lg pr-1 group">
                                                         <button 
-                                                            onClick={() => { pasteProtocol(p.paths); setIsDropdownOpen(false); }} 
+                                                            type="button"
+                                                            {...createToolbarTapProps(`snippet-paste-${p.id || i}`, () => { pasteProtocol(p.paths); setIsDropdownOpen(false); })}
                                                             className="flex-1 min-w-0 text-left px-2.5 py-2 text-xs font-bold text-foreground truncate"
                                                             title={`Insert "${p.name}" (${p.paths?.length || 0} strokes)`}
                                                         >
@@ -2718,11 +2745,10 @@ export default function DigitalPrescription({
                                                             size="icon" 
                                                             className="h-7 w-7 shrink-0 text-red-500/80 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
                                                             title="Delete snippet"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
+                                                            {...createToolbarTapProps(`snippet-del-${p.id || i}`, () => {
                                                                 setIsDropdownOpen(false);
                                                                 setDeleteSnippetTarget({ index: i, item: p });
-                                                            }}
+                                                            })}
                                                         >
                                                             <Trash2 className="w-3.5 h-3.5" />
                                                         </Button>
