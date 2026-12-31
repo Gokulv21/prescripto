@@ -2299,7 +2299,7 @@ export default function DigitalPrescription({
                                         if (toolMode !== 'pen' && toolMode !== 'highlighter') {
                                             setToolMode(activeBrush === 'marker' ? 'highlighter' : 'pen');
                                             setSelectedPathIndices([]);
-                                            setIsBrushPanelOpen(true);
+                                            setIsBrushPanelOpen(false);
                                         } else {
                                             setIsBrushPanelOpen((v) => !v);
                                         }
