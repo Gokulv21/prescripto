@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, ReactNode, useRef } from 'react';
+import { createContext, useContext, useEffect, useState, ReactNode, useRef, useMemo, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import type { User, Session } from '@supabase/supabase-js';
 import { logSecurityEvent } from './security';
@@ -41,6 +41,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const lastFetchedId = useRef<string | null>(null);
   const isFetching = useRef(false);
+  const rolesCountRef = useRef(roles.length);
+  rolesCountRef.current = roles.length;
 
   const fetchUserData = async (userId: string, force = false, background = false) => {
     if (!userId) {
@@ -50,14 +52,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (isFetching.current && !force) return;
 
-    if (userId === lastFetchedId.current && roles.length > 0 && !force) {
+    if (userId === lastFetchedId.current && rolesCountRef.current > 0 && !force) {
       setLoading(false);
       return;
     }
 
     isFetching.current = true;
     // Never show full-screen loading spinner during background token refreshes (prevents unmounting Consultation canvas)
-    if (!background && roles.length === 0) {
+    if (!background && rolesCountRef.current === 0) {
       setLoading(true);
     }
     setError(null);
@@ -77,7 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if ('isTimeout' in raceResult) {
         console.warn('[Auth] Fetch user data timed out. Using fallback state.');
-        if (roles.length === 0) {
+        if (rolesCountRef.current === 0) {
           setError('Connection timed out. Please check your network.');
         }
         return;
@@ -125,7 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       lastFetchedId.current = userId;
     } catch (err: any) {
       console.error('[Auth] Error fetching user data:', err);
-      if (roles.length === 0) {
+      if (rolesCountRef.current === 0) {
         const isNetworkError = err.message?.includes('fetch') || err.message?.includes('Network') || !navigator.onLine;
         setError(isNetworkError ? 'Network Connection Issue' : err.message || 'Failed to connect');
       }
@@ -146,19 +148,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!user) return;
-    let timeoutId: NodeJS.Timeout;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let lastResetAt = 0;
     const resetTimer = () => {
+      const now = Date.now();
+      // Throttle timer resets to max once per 5s (idle timeout is 1 hour)
+      if (now - lastResetAt < 5000) return;
+      lastResetAt = now;
       if (timeoutId) clearTimeout(timeoutId);
       timeoutId = setTimeout(() => signOut(), 3600000); // 1 hour
     };
-    const events = ['mousedown', 'keydown', 'scroll', 'touchstart', 'mousemove', 'pointerdown', 'pointermove'];
-    events.forEach(e => document.addEventListener(e, resetTimer));
+    const events: (keyof DocumentEventMap)[] = ['mousedown', 'keydown', 'scroll', 'touchstart', 'pointerdown'];
+    events.forEach(e => document.addEventListener(e, resetTimer, { passive: true }));
     resetTimer();
     return () => {
       if (timeoutId) clearTimeout(timeoutId);
       events.forEach(e => document.removeEventListener(e, resetTimer));
     };
-  }, [user]);
+  }, [user?.id]);
 
   useEffect(() => {
     let mounted = true;
@@ -207,7 +214,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (currentUser) {
           if (event === 'SIGNED_IN') {
              logSecurityEvent('LOGIN_SUCCESS', { method: 'password' }, undefined, currentUser.id);
-             fetchUserData(currentUser.id, false, roles.length > 0);
+             fetchUserData(currentUser.id, false, rolesCountRef.current > 0);
           } else if (event === 'TOKEN_REFRESHED') {
             fetchUserData(currentUser.id, false, true);
           }
@@ -309,10 +316,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const hasRole = (role: AppRole) => roles.includes(role);
+  const hasRole = useCallback((role: AppRole) => roles.includes(role), [roles]);
+
+  const contextValue = useMemo(
+    () => ({ user, session, roles, profile, loading, error, signIn, signOut, hasRole, refresh }),
+    [user, session, roles, profile, loading, error, hasRole]
+  );
 
   return (
-    <AuthContext.Provider value={{ user, session, roles, profile, loading, error, signIn, signOut, hasRole, refresh }}>
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

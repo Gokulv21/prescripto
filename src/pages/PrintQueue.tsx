@@ -778,7 +778,7 @@ export default function PrintQueue() {
       )}
 
       {/* Single-Line Compact Status & Billing Strip (Prioritizes Patient List Below) */}
-      <div className="mb-3 rounded-full border border-slate-900/[0.06] dark:border-white/15 bg-white/70 dark:bg-slate-900/60 backdrop-blur-xl px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] shadow-2xs overflow-x-auto scrollbar-none">
+      <div className="mb-3 rounded-full border border-slate-900/[0.06] dark:border-white/15 bg-white/90 dark:bg-slate-900/90 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] shadow-2xs overflow-x-auto scrollbar-none">
         <div className="flex items-center gap-2 shrink-0">
           <span className={cn(
             "inline-flex items-center gap-1.5 font-bold",
@@ -827,7 +827,7 @@ export default function PrintQueue() {
           if (!open) setPostPrintPromptRx(null);
         }}
       >
-        <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)] p-6">
+        <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/80 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)] p-6">
           {postPrintPromptRx && (() => {
             const promptVisitId = postPrintPromptRx.visit_id || postPrintPromptRx.visits?.id;
             const hasExistingBill = Boolean(promptVisitId && invoiceByVisitId.has(promptVisitId));
@@ -896,7 +896,7 @@ export default function PrintQueue() {
         {/* Ultra-Compact Checkout Control Row (So 1st Patient appears immediately without scrolling!) */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center justify-between gap-1.5 w-full sm:w-auto">
-            <div className="flex items-center p-0.5 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08] backdrop-blur-md">
+            <div className="flex items-center p-0.5 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08]">
               {[
                 { id: 'prescriptions', label: 'Rx Print', icon: Printer, count: pendingRxList.length },
                 { id: 'billing', label: 'Billing', icon: Receipt, count: canBillNow ? pendingBillList.length : 0 },
@@ -1022,7 +1022,7 @@ export default function PrintQueue() {
                   <button
                     type="button"
                     onClick={() => setShowPrintedHistory((v) => !v)}
-                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-white/70 dark:bg-slate-900/55 hover:bg-white/90 dark:hover:bg-slate-900/75 backdrop-blur-xl border border-slate-900/[0.06] dark:border-white/10 text-xs font-bold text-muted-foreground transition-all active:scale-[0.99] shadow-2xs"
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-white/90 dark:bg-slate-900/90 hover:bg-white/90 dark:hover:bg-slate-900/75 border border-slate-900/[0.06] dark:border-white/10 text-xs font-bold text-muted-foreground transition-all active:scale-[0.99] shadow-2xs"
                   >
                     <span className="flex items-center gap-1.5 text-foreground">
                       <CheckCircle className="w-3.5 h-3.5 text-emerald-500" />
@@ -1126,7 +1126,7 @@ export default function PrintQueue() {
                   <button
                     type="button"
                     onClick={() => setShowBilledHistory((v) => !v)}
-                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-white/70 dark:bg-slate-900/55 hover:bg-white/90 dark:hover:bg-slate-900/75 backdrop-blur-xl border border-slate-900/[0.06] dark:border-white/10 text-xs font-bold text-muted-foreground transition-all active:scale-[0.99] shadow-2xs"
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-white/90 dark:bg-slate-900/90 hover:bg-white/90 dark:hover:bg-slate-900/75 border border-slate-900/[0.06] dark:border-white/10 text-xs font-bold text-muted-foreground transition-all active:scale-[0.99] shadow-2xs"
                   >
                     <span className="flex items-center gap-1.5 text-foreground">
                       <Receipt className="w-3.5 h-3.5 text-emerald-500" />

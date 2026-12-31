@@ -775,7 +775,7 @@ export default function Appointments() {
         <>
           {/* Tab Switcher + Quick Actions */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-3">
-            <div className="inline-flex items-center p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08] backdrop-blur-md">
+            <div className="inline-flex items-center p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08]">
               <button
                 type="button"
                 onClick={() => setActiveTab('appointments')}
@@ -923,7 +923,7 @@ export default function Appointments() {
                       key={section.dateStr}
                       id={`appt-date-group-${section.dateStr}`}
                       className={cn(
-                        'rounded-[24px] border bg-white/70 dark:bg-slate-900/55 backdrop-blur-xl transition-all overflow-hidden',
+'rounded-[24px] border bg-white/90 dark:bg-slate-900/90 transition-all overflow-hidden',
                         highlightedDate === section.dateStr
                           ? 'border-blue-500 ring-2 ring-blue-500/30 shadow-md'
                           : 'border-slate-900/[0.07] dark:border-white/10'
@@ -1065,7 +1065,7 @@ export default function Appointments() {
                                                     : `Check-in is only allowed on ${appt.appointment_date}`
                                                 }
                                                 className={cn(
-                                                  'h-8 rounded-full text-xs font-bold gap-1.5 backdrop-blur-xl border',
+'h-8 rounded-full text-xs font-bold gap-1.5 border',
                                                   isTodayAppt
                                                     ? 'bg-emerald-500/[0.14] hover:bg-emerald-500/[0.22] text-emerald-700 dark:text-emerald-300 border-emerald-500/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
                                                     : 'bg-slate-200/70 dark:bg-slate-800/70 border-transparent text-slate-500 dark:text-slate-400 cursor-not-allowed'
@@ -1148,7 +1148,7 @@ export default function Appointments() {
                 ).filter((g) => g.items.length > 0);
 
                 return (
-                  <Card className="rounded-3xl border-slate-900/[0.06] dark:border-white/10 bg-white/70 dark:bg-slate-900/50 backdrop-blur-xl">
+                  <Card className="rounded-3xl border-slate-900/[0.06] dark:border-white/10 bg-white/90 dark:bg-slate-900/90">
                     <CardHeader className="pb-2.5">
                       <CardTitle className="text-sm font-black flex items-center justify-between gap-2">
                         <span className="flex items-center gap-2">
@@ -1334,7 +1334,7 @@ export default function Appointments() {
                                       type="button"
                                       onClick={() => setEditingMemberId(m.id)}
                                       className={cn(
-                                        'px-3.5 py-2 rounded-full border text-xs font-bold transition-all active:scale-95 flex items-center gap-1.5 backdrop-blur-md',
+'px-3.5 py-2 rounded-full border text-xs font-bold transition-all active:scale-95 flex items-center gap-1.5',
                                         effectiveEditMember?.id === m.id
                                           ? 'bg-primary/[0.15] text-primary border-primary/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
                                           : 'bg-white/75 dark:bg-slate-900/60 border-slate-900/[0.08] dark:border-white/10 hover:bg-white dark:hover:bg-slate-800/80'
@@ -1493,7 +1493,7 @@ export default function Appointments() {
           </DialogHeader>
 
           <form onSubmit={handleCreateAppointment} className="space-y-4">
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08] backdrop-blur-md">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08]">
               {(['phone', 'walk_in'] as const).map((src) => (
                 <button
                   key={src}
@@ -1636,7 +1636,7 @@ export default function Appointments() {
                         setBookTime('');
                       }}
                       className={cn(
-                        'px-3.5 py-1.5 rounded-full border text-xs font-bold transition-all backdrop-blur-md',
+'px-3.5 py-1.5 rounded-full border text-xs font-bold transition-all',
                         effectiveBookDocId === d.user_id
                           ? 'bg-primary/[0.15] text-primary border-primary/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]'
                           : 'bg-white/75 dark:bg-slate-900/60 border-slate-900/[0.08] dark:border-white/10 hover:bg-white'
@@ -2062,7 +2062,7 @@ export default function Appointments() {
           }
         }}
       >
-        <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl shadow-2xl p-6">
+        <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/90 shadow-2xl p-6">
           {reviewTargetReq && (() => {
             const isLeaveReq =
               reviewTargetReq.request_type === 'leave' || /^\[LEAVE\b/i.test(reviewTargetReq.reason || '');
@@ -2276,7 +2276,7 @@ export default function Appointments() {
           }
         }}
       >
-        <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl shadow-2xl p-6">
+        <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/90 shadow-2xl p-6">
           {cancelTargetAppt && (
             <>
               <DialogHeader className="space-y-2.5 text-left">

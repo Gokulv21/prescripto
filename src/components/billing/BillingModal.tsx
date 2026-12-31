@@ -1283,7 +1283,7 @@ export default function BillingModal({
                           type="button"
                           onClick={() => setPaymentMode(mode)}
                           className={cn(
-                            "py-2 rounded-full text-xs font-black uppercase border transition-all backdrop-blur-md",
+"py-2 rounded-full text-xs font-black uppercase border transition-all",
                             paymentMode === mode
                               ? "bg-primary/[0.15] text-primary border-primary/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]"
                               : "bg-white/75 dark:bg-slate-900/60 text-foreground border-slate-900/[0.08] dark:border-white/10 hover:bg-white"

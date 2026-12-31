@@ -28,7 +28,7 @@ void main() {
 
 // Domain-warped 2D simplex-noise fluid ring shader matching the spherical luminous Orb aesthetic.
 const FRAGMENT_SHADER = `
-precision highp float;
+precision mediump float;
 
 uniform float uTime;
 uniform float uAnimation;
@@ -291,7 +291,7 @@ export function Orb({
     const updateSize = () => {
       const parent = canvas.parentElement;
       if (!parent) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const w = Math.max(1, Math.floor(parent.clientWidth * dpr));
       const h = Math.max(1, Math.floor(parent.clientHeight * dpr));
       if (canvas.width !== w || canvas.height !== h) {
@@ -309,13 +309,29 @@ export function Orb({
       ro.observe(canvas.parentElement);
     }
 
+    // Observe dark mode class changes instead of polling DOM 60 times/sec
+    let isDarkCached = document.documentElement.classList.contains('dark');
+    const themeObserver = typeof MutationObserver !== 'undefined'
+      ? new MutationObserver(() => {
+          isDarkCached = document.documentElement.classList.contains('dark');
+        })
+      : null;
+    themeObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+    // Cache parsed RGB tuples so we don't allocate/regex-parse hex strings 60 times/sec
+    let cachedHex1 = colorsTargetRef.current[0];
+    let cachedHex2 = colorsTargetRef.current[1];
+    let cachedRgb1 = hexToRgbNorm(cachedHex1);
+    let cachedRgb2 = hexToRgbNorm(cachedHex2);
+
     let animTime = 0;
     let curSpeed = 0.15;
     let curIn = 0;
     let curOut = 0;
     let curOpacity = 0;
-    let curColor1 = hexToRgbNorm(colorsTargetRef.current[0]);
-    let curColor2 = hexToRgbNorm(colorsTargetRef.current[1]);
+    let curColor1: [number, number, number] = [cachedRgb1[0], cachedRgb1[1], cachedRgb1[2]];
+    let curColor2: [number, number, number] = [cachedRgb2[0], cachedRgb2[1], cachedRgb2[2]];
+    let isPaused = document.hidden;
 
     // If WebGL context succeeds, render fluid shader; otherwise draw Canvas2D gradient sphere
     if (gl) {
@@ -355,6 +371,10 @@ export function Orb({
 
           let lastTs = performance.now();
           const render = (now: number) => {
+            if (isPaused) {
+              rafId = 0;
+              return;
+            }
             const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
             lastTs = now;
             const elapsed = now / 1000;
@@ -396,20 +416,25 @@ export function Orb({
             animTime += dt * (curSpeed + curIn * 0.45 + curOut * 0.65);
 
             const targetCols = colorsRef?.current || colorsTargetRef.current;
-            const c1 = hexToRgbNorm(targetCols[0]);
-            const c2 = hexToRgbNorm(targetCols[1]);
+            if (targetCols[0] !== cachedHex1) {
+              cachedHex1 = targetCols[0];
+              cachedRgb1 = hexToRgbNorm(cachedHex1);
+            }
+            if (targetCols[1] !== cachedHex2) {
+              cachedHex2 = targetCols[1];
+              cachedRgb2 = hexToRgbNorm(cachedHex2);
+            }
             for (let i = 0; i < 3; i++) {
-              curColor1[i] += (c1[i] - curColor1[i]) * (dt * 4);
-              curColor2[i] += (c2[i] - curColor2[i]) * (dt * 4);
+              curColor1[i] += (cachedRgb1[i] - curColor1[i]) * (dt * 4);
+              curColor2[i] += (cachedRgb2[i] - curColor2[i]) * (dt * 4);
             }
 
-            const isDark = document.documentElement.classList.contains('dark');
             gl!.clearColor(0, 0, 0, 0);
             gl!.clear(gl!.COLOR_BUFFER_BIT);
 
             gl!.uniform1f(uTimeLoc, elapsed);
             gl!.uniform1f(uAnimLoc, animTime);
-            gl!.uniform1f(uInvLoc, isDark ? 1.0 : 0.0);
+            gl!.uniform1f(uInvLoc, isDarkCached ? 1.0 : 0.0);
             gl!.uniform1f(uInLoc, curIn);
             gl!.uniform1f(uOutLoc, curOut);
             gl!.uniform1f(uOpLoc, curOpacity);
@@ -420,10 +445,22 @@ export function Orb({
             rafId = requestAnimationFrame(render);
           };
 
-          rafId = requestAnimationFrame(render);
+          const onVisChange = () => {
+            isPaused = document.hidden;
+            if (!isPaused && !rafId) {
+              lastTs = performance.now();
+              rafId = requestAnimationFrame(render);
+            }
+          };
+          document.addEventListener('visibilitychange', onVisChange);
+
+          if (!isPaused) rafId = requestAnimationFrame(render);
           return () => {
+            document.removeEventListener('visibilitychange', onVisChange);
             cancelAnimationFrame(rafId);
+            themeObserver?.disconnect();
             ro?.disconnect();
+            if (buf) gl?.deleteBuffer(buf);
             gl?.deleteProgram(program);
             gl?.deleteShader(vs);
             gl?.deleteShader(fs);
@@ -434,37 +471,50 @@ export function Orb({
 
     // Fallback Canvas2D luminous orb if WebGL is disabled/unavailable
     const ctx = canvas.getContext('2d');
-    if (ctx) {
-      let lastTs = performance.now();
-      const render2d = (now: number) => {
-        const dt = Math.min(0.05, (now - lastTs) / 1000);
-        lastTs = now;
-        animTime += dt * (stateRef.current === 'talking' ? 2.4 : stateRef.current === 'listening' ? 1.5 : 0.6);
-
-        const w = canvas.width;
-        const h = canvas.height;
-        const cx = w / 2 + Math.sin(animTime * 1.1) * (w * 0.08);
-        const cy = h / 2 + Math.cos(animTime * 0.9) * (h * 0.08);
-        const radius = Math.max(w, h) * 0.55;
-        const targetCols = colorsRef?.current || colorsTargetRef.current;
-
-        ctx.clearRect(0, 0, w, h);
-        const grad = ctx.createRadialGradient(cx, cy, radius * 0.08, w / 2, h / 2, radius);
-        grad.addColorStop(0, '#ffffff');
-        grad.addColorStop(0.35, targetCols[0]);
-        grad.addColorStop(0.85, targetCols[1]);
-        grad.addColorStop(1, targetCols[1]);
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(w / 2, h / 2, Math.min(w, h) / 2, 0, Math.PI * 2);
-        ctx.fill();
+    const onVisChange2d = () => {
+      isPaused = document.hidden;
+      if (!isPaused && ctx && !rafId) {
         rafId = requestAnimationFrame(render2d);
-      };
+      }
+    };
+    let lastTs2d = performance.now();
+    const render2d = (now: number) => {
+      if (!ctx || isPaused) {
+        rafId = 0;
+        return;
+      }
+      const dt = Math.min(0.05, (now - lastTs2d) / 1000);
+      lastTs2d = now;
+      animTime += dt * (stateRef.current === 'talking' ? 2.4 : stateRef.current === 'listening' ? 1.5 : 0.6);
+
+      const w = canvas.width;
+      const h = canvas.height;
+      const cx = w / 2 + Math.sin(animTime * 1.1) * (w * 0.08);
+      const cy = h / 2 + Math.cos(animTime * 0.9) * (h * 0.08);
+      const radius = Math.max(w, h) * 0.55;
+      const targetCols = colorsRef?.current || colorsTargetRef.current;
+
+      ctx.clearRect(0, 0, w, h);
+      const grad = ctx.createRadialGradient(cx, cy, radius * 0.08, w / 2, h / 2, radius);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.35, targetCols[0]);
+      grad.addColorStop(0.85, targetCols[1]);
+      grad.addColorStop(1, targetCols[1]);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2, Math.min(w, h) / 2, 0, Math.PI * 2);
+      ctx.fill();
       rafId = requestAnimationFrame(render2d);
+    };
+    if (ctx) {
+      document.addEventListener('visibilitychange', onVisChange2d);
+      if (!isPaused) rafId = requestAnimationFrame(render2d);
     }
 
     return () => {
+      document.removeEventListener('visibilitychange', onVisChange2d);
       cancelAnimationFrame(rafId);
+      themeObserver?.disconnect();
       ro?.disconnect();
     };
   }, [colorsRef, offsets]);

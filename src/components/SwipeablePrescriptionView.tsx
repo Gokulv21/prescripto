@@ -122,7 +122,7 @@ export function SwipeablePrescriptionView({
       }}
     >
       {total > 1 && (
-        <div className="flex items-center justify-between gap-2 w-full max-w-[850px] bg-white/90 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-900/[0.06] dark:border-white/[0.05] rounded-full px-2 py-1 shadow-sm">
+        <div className="flex items-center justify-between gap-2 w-full max-w-[850px] bg-white/90 dark:bg-slate-900/80 border border-slate-900/[0.06] dark:border-white/[0.05] rounded-full px-2 py-1 shadow-sm">
           <Button
             type="button"
             variant="ghost"

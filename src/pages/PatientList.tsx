@@ -484,7 +484,7 @@ export default function PatientList() {
       </PageBanner>
 
       <div className="space-y-6">
-        <div className="relative rounded-[22px] border border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl shadow-[0_10px_28px_-10px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_-10px_rgba(0,0,0,0.6),inset_0_1px_0_0_rgba(255,255,255,0.06)] p-2">
+        <div className="relative rounded-[22px] border border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/90 shadow-[0_10px_28px_-10px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_-10px_rgba(0,0,0,0.6),inset_0_1px_0_0_rgba(255,255,255,0.06)] p-2">
           <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name, phone or ID..." className="pl-10 border-0 bg-transparent shadow-none focus-visible:ring-0 h-10" />
         </div>

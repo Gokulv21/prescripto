@@ -262,7 +262,7 @@ export default function LegalModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[82dvh] flex flex-col rounded-[28px] border border-white/90 dark:border-white/10 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] p-0 overflow-hidden gap-0">
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[82dvh] flex flex-col rounded-[28px] border border-white/90 dark:border-white/10 bg-white/95 dark:bg-slate-900/95 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] p-0 overflow-hidden gap-0">
         <DialogHeader className="px-5 pt-5 pb-3.5 border-b border-slate-200/70 dark:border-white/10 bg-slate-50/70 dark:bg-slate-900/80 shrink-0 space-y-3 text-left">
           <div className="flex items-center gap-2.5 pr-6">
             <div className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-white/10 shadow-2xs flex items-center justify-center shrink-0">

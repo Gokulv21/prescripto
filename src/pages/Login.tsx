@@ -54,7 +54,7 @@ export default function Login() {
       <ClinicVectorBackdrop />
 
       <div className="relative z-10 w-full max-w-[340px] sm:max-w-[360px] flex flex-col items-center">
-        <Card className="w-full rounded-[28px] border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.08)] overflow-hidden">
+        <Card className="w-full rounded-[28px] border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.08)] overflow-hidden">
           <CardHeader className="text-center space-y-2.5 pt-6 pb-4 px-6">
             <div className="mx-auto w-12 h-12 rounded-2xl bg-white shadow-[0_4px_14px_rgba(15,23,42,0.08)] border border-slate-200/70 flex items-center justify-center overflow-hidden">
               <img src={logo} alt="PreScripto" className="w-8 h-8 object-contain" />
@@ -178,7 +178,7 @@ export default function Login() {
                 <Button
                   type="submit"
                   variant="ghost"
-                  className="w-full h-10 rounded-full font-semibold text-sm bg-white/90 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 shadow-[0_4px_14px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl transition-all active:scale-[0.98]"
+                  className="w-full h-10 rounded-full font-semibold text-sm bg-white/90 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 shadow-[0_4px_14px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] transition-all active:scale-[0.98]"
                   disabled={loading}
                 >
                   {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}

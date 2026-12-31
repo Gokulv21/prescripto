@@ -94,7 +94,7 @@ export default function SaaSManagement() {
         title="SaaS Management"
         description="Manage your clinic's subscription tier, billing, API usage, and administrative audit trails."
       >
-        <div className="w-24 h-24 flex items-center justify-center bg-white/20 rounded-2xl backdrop-blur-sm -ml-4 border border-white/30 text-white shadow-xl">
+        <div className="w-24 h-24 flex items-center justify-center bg-white/20 rounded-2xl -ml-4 border border-white/30 text-white shadow-xl">
            <Wrench className="w-10 h-10" />
         </div>
       </PageBanner>

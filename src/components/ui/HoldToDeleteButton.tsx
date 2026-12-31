@@ -27,10 +27,29 @@ export function HoldToDeleteButton({
   className,
 }: HoldToDeleteButtonProps) {
   const [holding, setHolding] = useState(false);
-  const [progress, setProgress] = useState(0); // 0 to 1
+  const fillRef = useRef<HTMLDivElement | null>(null);
+  const ringRef = useRef<SVGCircleElement | null>(null);
+  const labelRef = useRef<HTMLSpanElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
   const firedRef = useRef(false);
+
+  const radius = 9;
+  const circumference = 2 * Math.PI * radius;
+
+  const paintProgress = (pct: number) => {
+    if (fillRef.current) {
+      fillRef.current.style.transform = `scaleX(${pct})`;
+    }
+    if (ringRef.current) {
+      ringRef.current.style.strokeDashoffset = String(circumference * (1 - pct));
+      ringRef.current.style.opacity = pct > 0 ? '1' : '0';
+    }
+    if (labelRef.current) {
+      const remainingSec = Math.max(0.1, ((1 - pct) * durationMs) / 1000).toFixed(1);
+      labelRef.current.textContent = pct > 0 ? `${holdingLabel} (${remainingSec}s)` : idleLabel;
+    }
+  };
 
   const stopHold = (reset = true) => {
     if (rafRef.current !== null) {
@@ -38,7 +57,7 @@ export function HoldToDeleteButton({
       rafRef.current = null;
     }
     setHolding(false);
-    if (reset) setProgress(0);
+    if (reset) paintProgress(0);
   };
 
   useEffect(() => {
@@ -56,7 +75,7 @@ export function HoldToDeleteButton({
     const tick = (now: number) => {
       const elapsed = now - startTimeRef.current;
       const pct = Math.min(1, elapsed / durationMs);
-      setProgress(pct);
+      paintProgress(pct);
       if (pct >= 1) {
         if (!firedRef.current) {
           firedRef.current = true;
@@ -70,11 +89,6 @@ export function HoldToDeleteButton({
 
     rafRef.current = requestAnimationFrame(tick);
   };
-
-  const remainingSec = Math.max(0.1, ((1 - progress) * durationMs) / 1000).toFixed(1);
-  const radius = 9;
-  const circumference = 2 * Math.PI * radius;
-  const strokeOffset = circumference * (1 - progress);
 
   return (
     <motion.button
@@ -106,11 +120,12 @@ export function HoldToDeleteButton({
         className
       )}
     >
-      {/* Sweeping Crimson Fill Progress */}
-      <motion.div
+      {/* GPU-composited Sweeping Crimson Fill Progress */}
+      <div
+        ref={fillRef}
         aria-hidden="true"
-        className="absolute inset-y-0 left-0 bg-gradient-to-r from-red-600 via-rose-600 to-red-500 pointer-events-none"
-        style={{ width: `${progress * 100}%` }}
+        className="absolute inset-0 origin-left bg-gradient-to-r from-red-600 via-rose-600 to-red-500 pointer-events-none"
+        style={{ transform: 'scaleX(0)' }}
       />
 
       {/* Icon + Circular Ring */}
@@ -129,31 +144,27 @@ export function HoldToDeleteButton({
                 strokeOpacity={0.2}
                 strokeWidth="2"
               />
-              {progress > 0 && (
-                <circle
-                  cx="12"
-                  cy="12"
-                  r={radius}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeDasharray={circumference}
-                  strokeDashoffset={strokeOffset}
-                />
-              )}
+              <circle
+                ref={ringRef}
+                cx="12"
+                cy="12"
+                r={radius}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeDasharray={circumference}
+                strokeDashoffset={circumference}
+                style={{ opacity: 0 }}
+              />
             </svg>
             <Trash2 className={cn('w-3.5 h-3.5 transition-transform', holding && 'scale-110')} />
           </>
         )}
       </span>
 
-      <span className="relative z-10">
-        {loading
-          ? 'Processing...'
-          : holding
-            ? `${holdingLabel} (${remainingSec}s)`
-            : idleLabel}
+      <span ref={labelRef} className="relative z-10">
+        {loading ? 'Processing...' : idleLabel}
       </span>
     </motion.button>
   );

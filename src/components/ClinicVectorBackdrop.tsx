@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { memo } from 'react';
 
 interface ScatteredItem {
   id: string;
@@ -6,8 +6,6 @@ interface ScatteredItem {
   left: string;
   rotate: number;
   size: string;
-  duration: number;
-  delay: number;
   mobile?: boolean;
   kind:
     | 'stethoscope'
@@ -26,22 +24,22 @@ interface ScatteredItem {
 }
 
 const SCATTERED_ITEMS: ScatteredItem[] = [
-  { id: 'v1', kind: 'stethoscope', top: '6%', left: '5%', rotate: -14, size: 'w-14 sm:w-20', duration: 9, delay: 0, mobile: true, colorClass: 'text-sky-600/20 dark:text-sky-400/15' },
-  { id: 'v2', kind: 'rx', top: '9%', left: '28%', rotate: 12, size: 'w-11 sm:w-14', duration: 11, delay: 0.4, mobile: true, colorClass: 'text-indigo-600/20 dark:text-indigo-400/15' },
-  { id: 'v3', kind: 'ecg', top: '7%', left: '66%', rotate: -6, size: 'w-16 sm:w-24', duration: 10, delay: 0.8, mobile: true, colorClass: 'text-rose-500/20 dark:text-rose-400/15' },
-  { id: 'v4', kind: 'capsule', top: '12%', left: '86%', rotate: 24, size: 'w-12 sm:w-16', duration: 8.5, delay: 0.2, mobile: true, colorClass: 'text-emerald-600/20 dark:text-emerald-400/15' },
-  { id: 'v5', kind: 'clipboard', top: '28%', left: '7%', rotate: 8, size: 'w-12 sm:w-18', duration: 10.5, delay: 1.0, mobile: false, colorClass: 'text-blue-600/18 dark:text-blue-400/14' },
-  { id: 'v6', kind: 'cross', top: '31%', left: '88%', rotate: -18, size: 'w-10 sm:w-14', duration: 9.5, delay: 0.3, mobile: false, colorClass: 'text-emerald-500/20 dark:text-emerald-400/14' },
-  { id: 'v7', kind: 'syringe', top: '48%', left: '4%', rotate: -28, size: 'w-12 sm:w-16', duration: 11.5, delay: 0.6, mobile: true, colorClass: 'text-cyan-600/18 dark:text-cyan-400/14' },
-  { id: 'v8', kind: 'heart', top: '52%', left: '90%', rotate: 10, size: 'w-12 sm:w-16', duration: 8.8, delay: 1.1, mobile: true, colorClass: 'text-rose-500/18 dark:text-rose-400/14' },
-  { id: 'v9', kind: 'thermometer', top: '69%', left: '8%', rotate: 22, size: 'w-10 sm:w-14', duration: 10.2, delay: 0.5, mobile: false, colorClass: 'text-amber-600/20 dark:text-amber-400/14' },
-  { id: 'v10', kind: 'vial', top: '68%', left: '84%', rotate: -12, size: 'w-11 sm:w-15', duration: 9.2, delay: 0.9, mobile: false, colorClass: 'text-violet-600/18 dark:text-violet-400/14' },
-  { id: 'v11', kind: 'calendar', top: '83%', left: '6%', rotate: -9, size: 'w-12 sm:w-16', duration: 9.8, delay: 0.2, mobile: true, colorClass: 'text-blue-600/20 dark:text-blue-400/15' },
-  { id: 'v12', kind: 'capsule', top: '86%', left: '29%', rotate: -32, size: 'w-10 sm:w-14', duration: 10.6, delay: 0.7, mobile: true, colorClass: 'text-teal-600/20 dark:text-teal-400/15' },
-  { id: 'v13', kind: 'shield', top: '85%', left: '66%', rotate: 14, size: 'w-11 sm:w-15', duration: 9.4, delay: 0.3, mobile: true, colorClass: 'text-emerald-600/20 dark:text-emerald-400/15' },
-  { id: 'v14', kind: 'ecg', top: '83%', left: '85%', rotate: 8, size: 'w-14 sm:w-20', duration: 11.2, delay: 0.6, mobile: true, colorClass: 'text-sky-600/20 dark:text-sky-400/15' },
-  { id: 'v15', kind: 'cross', top: '20%', left: '50%', rotate: 15, size: 'w-9 sm:w-11', duration: 12, delay: 0.5, mobile: true, colorClass: 'text-sky-500/15 dark:text-sky-400/10' },
-  { id: 'v16', kind: 'rx', top: '76%', left: '49%', rotate: -10, size: 'w-9 sm:w-12', duration: 11.4, delay: 0.9, mobile: true, colorClass: 'text-indigo-500/15 dark:text-indigo-400/10' },
+  { id: 'v1', kind: 'stethoscope', top: '6%', left: '5%', rotate: -14, size: 'w-14 sm:w-20', mobile: true, colorClass: 'text-sky-600/20 dark:text-sky-400/15' },
+  { id: 'v2', kind: 'rx', top: '9%', left: '28%', rotate: 12, size: 'w-11 sm:w-14', mobile: true, colorClass: 'text-indigo-600/20 dark:text-indigo-400/15' },
+  { id: 'v3', kind: 'ecg', top: '7%', left: '66%', rotate: -6, size: 'w-16 sm:w-24', mobile: true, colorClass: 'text-rose-500/20 dark:text-rose-400/15' },
+  { id: 'v4', kind: 'capsule', top: '12%', left: '86%', rotate: 24, size: 'w-12 sm:w-16', mobile: true, colorClass: 'text-emerald-600/20 dark:text-emerald-400/15' },
+  { id: 'v5', kind: 'clipboard', top: '28%', left: '7%', rotate: 8, size: 'w-12 sm:w-18', mobile: false, colorClass: 'text-blue-600/18 dark:text-blue-400/14' },
+  { id: 'v6', kind: 'cross', top: '31%', left: '88%', rotate: -18, size: 'w-10 sm:w-14', mobile: false, colorClass: 'text-emerald-500/20 dark:text-emerald-400/14' },
+  { id: 'v7', kind: 'syringe', top: '48%', left: '4%', rotate: -28, size: 'w-12 sm:w-16', mobile: true, colorClass: 'text-cyan-600/18 dark:text-cyan-400/14' },
+  { id: 'v8', kind: 'heart', top: '52%', left: '90%', rotate: 10, size: 'w-12 sm:w-16', mobile: true, colorClass: 'text-rose-500/18 dark:text-rose-400/14' },
+  { id: 'v9', kind: 'thermometer', top: '69%', left: '8%', rotate: 22, size: 'w-10 sm:w-14', mobile: false, colorClass: 'text-amber-600/20 dark:text-amber-400/14' },
+  { id: 'v10', kind: 'vial', top: '68%', left: '84%', rotate: -12, size: 'w-11 sm:w-15', mobile: false, colorClass: 'text-violet-600/18 dark:text-violet-400/14' },
+  { id: 'v11', kind: 'calendar', top: '83%', left: '6%', rotate: -9, size: 'w-12 sm:w-16', mobile: true, colorClass: 'text-blue-600/20 dark:text-blue-400/15' },
+  { id: 'v12', kind: 'capsule', top: '86%', left: '29%', rotate: -32, size: 'w-10 sm:w-14', mobile: true, colorClass: 'text-teal-600/20 dark:text-teal-400/15' },
+  { id: 'v13', kind: 'shield', top: '85%', left: '66%', rotate: 14, size: 'w-11 sm:w-15', mobile: true, colorClass: 'text-emerald-600/20 dark:text-emerald-400/15' },
+  { id: 'v14', kind: 'ecg', top: '83%', left: '85%', rotate: 8, size: 'w-14 sm:w-20', mobile: true, colorClass: 'text-sky-600/20 dark:text-sky-400/15' },
+  { id: 'v15', kind: 'cross', top: '20%', left: '50%', rotate: 15, size: 'w-9 sm:w-11', mobile: true, colorClass: 'text-sky-500/15 dark:text-sky-400/10' },
+  { id: 'v16', kind: 'rx', top: '76%', left: '49%', rotate: -10, size: 'w-9 sm:w-12', mobile: true, colorClass: 'text-indigo-500/15 dark:text-indigo-400/10' },
 ];
 
 function VectorGlyph({ kind }: { kind: ScatteredItem['kind'] }) {
@@ -181,49 +179,45 @@ function VectorGlyph({ kind }: { kind: ScatteredItem['kind'] }) {
   }
 }
 
-/** Scattered TrackFit-inspired clinic & healthcare vector atmosphere for Auth and Onboarding pages. */
-export default function ClinicVectorBackdrop() {
+/**
+ * Zero-cost static clinic & healthcare vector atmosphere.
+ * Pure CSS gradients + static SVG glyphs avoid invalidating GPU backdrop-filter layers every frame.
+ */
+const ClinicVectorBackdrop = memo(function ClinicVectorBackdrop() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none select-none fixed inset-0 overflow-hidden z-0"
+      className="pointer-events-none select-none fixed inset-0 overflow-hidden z-0 contain-strict"
+      style={{
+        backgroundImage:
+          'radial-gradient(circle at 8% 8%, rgba(56,189,248,0.16) 0%, transparent 42%), radial-gradient(circle at 92% 38%, rgba(129,140,248,0.12) 0%, transparent 44%), radial-gradient(circle at 28% 92%, rgba(52,211,153,0.14) 0%, transparent 42%)',
+      }}
     >
-      {/* Soft Pastel Ambient Aura */}
-      <div className="absolute -top-28 -left-24 w-[360px] sm:w-[460px] h-[360px] sm:h-[460px] rounded-full bg-sky-400/20 dark:bg-sky-500/15 blur-3xl" />
-      <div className="absolute top-1/3 -right-28 w-[360px] sm:w-[480px] h-[360px] sm:h-[480px] rounded-full bg-indigo-400/15 dark:bg-indigo-500/15 blur-3xl" />
-      <div className="absolute -bottom-28 left-1/4 w-[340px] sm:w-[440px] h-[340px] sm:h-[440px] rounded-full bg-emerald-400/20 dark:bg-emerald-500/12 blur-3xl" />
+      {/* Crisp CSS Dot Grid (zero SVG pattern overhead) */}
+      <div
+        className="absolute inset-0 opacity-35 dark:opacity-15"
+        style={{
+          backgroundImage: 'radial-gradient(circle, rgba(2,132,199,0.28) 1px, transparent 1px)',
+          backgroundSize: '28px 28px',
+        }}
+      />
 
-      {/* Crisp Scattered Dot Pattern */}
-      <svg className="absolute inset-0 w-full h-full opacity-40 dark:opacity-15" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <pattern id="clinic-scattered-dots" width="28" height="28" patternUnits="userSpaceOnUse">
-            <circle cx="2" cy="2" r="1.1" className="fill-sky-600/25 dark:fill-sky-300/25" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#clinic-scattered-dots)" />
-      </svg>
-
-      {/* Scattered Floating Clinical Vectors */}
+      {/* Static Scattered Clinical Vectors */}
       {SCATTERED_ITEMS.map((item) => (
-        <motion.div
+        <div
           key={item.id}
-          style={{ top: item.top, left: item.left }}
-          initial={{ opacity: 0, rotate: item.rotate }}
-          animate={{
-            opacity: 1,
-            y: [0, -7, 0],
-            rotate: [item.rotate, item.rotate + 3, item.rotate],
-          }}
-          transition={{
-            opacity: { duration: 0.6, delay: item.delay * 0.3 },
-            y: { duration: item.duration, repeat: Infinity, ease: 'easeInOut', delay: item.delay },
-            rotate: { duration: item.duration * 1.2, repeat: Infinity, ease: 'easeInOut', delay: item.delay },
+          style={{
+            top: item.top,
+            left: item.left,
+            transform: `rotate(${item.rotate}deg)`,
           }}
           className={`${item.mobile ? 'block' : 'hidden sm:block'} absolute ${item.size} ${item.colorClass}`}
         >
           <VectorGlyph kind={item.kind} />
-        </motion.div>
+        </div>
       ))}
     </div>
   );
-}
+});
+
+export default ClinicVectorBackdrop;

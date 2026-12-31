@@ -150,7 +150,6 @@
       radial-gradient(at 92% 10%, rgba(192, 132, 252, 0.22) 0px, transparent 46%),
       radial-gradient(at 82% 86%, rgba(45, 212, 191, 0.20) 0px, transparent 50%),
       radial-gradient(at 14% 88%, rgba(129, 140, 248, 0.22) 0px, transparent 50%);
-    background-attachment: fixed;
   }
 
   .dark .skynex-mesh-bg {
@@ -160,7 +159,6 @@
       radial-gradient(at 88% 12%, rgba(99, 102, 241, 0.08) 0px, transparent 48%),
       radial-gradient(at 80% 88%, rgba(45, 212, 191, 0.06) 0px, transparent 52%),
       radial-gradient(at 16% 90%, rgba(255, 255, 255, 0.025) 0px, transparent 52%);
-    background-attachment: fixed;
   }
 
   h1,
@@ -177,90 +175,90 @@
 
   @media screen {
     .bg-card {
-      background-color: rgba(255, 255, 255, 0.78);
-      backdrop-filter: blur(20px) saturate(160%);
-      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      background-color: rgba(255, 255, 255, 0.90);
     }
 
     .dark .bg-card {
-      background-color: rgba(24, 26, 31, 0.74);
-      backdrop-filter: blur(22px) saturate(150%);
-      -webkit-backdrop-filter: blur(22px) saturate(150%);
+      background-color: rgba(24, 26, 31, 0.90);
     }
   }
 
-  /* ── Intense High-Fidelity Glass materials ── */
+  /* ── GPU-Friendly High-Fidelity Glass materials (60 FPS) ── */
   .glass-thin {
-    background: rgba(255, 255, 255, 0.05); /* Very thin */
-    backdrop-filter: blur(15px) saturate(220%);
-    -webkit-backdrop-filter: blur(15px) saturate(220%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.45);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
   }
 
+  .dark .glass-thin {
+    background: rgba(29, 30, 33, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
   .glass-regular {
-    background: rgba(255, 255, 255, 0.08);
-    /* Intense Glass */
-    backdrop-filter: blur(40px) saturate(250%);
-    -webkit-backdrop-filter: blur(40px) saturate(250%);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+    background: rgba(255, 255, 255, 0.84);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10);
   }
 
   .dark .glass-regular {
-    background: rgba(29, 30, 33, 0.88);
-    backdrop-filter: blur(24px) saturate(110%);
-    -webkit-backdrop-filter: blur(24px) saturate(110%);
+    background: rgba(29, 30, 33, 0.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.08);
   }
 
   .glass-thick {
-    background: rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(60px) saturate(230%);
-    -webkit-backdrop-filter: blur(60px) saturate(230%);
-    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.65);
   }
 
   .dark .glass-thick {
-    background: rgba(29, 30, 33, 0.94);
-    backdrop-filter: blur(28px) saturate(110%);
-    -webkit-backdrop-filter: blur(28px) saturate(110%);
+    background: rgba(24, 26, 30, 0.96);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     border: 1px solid rgba(255, 255, 255, 0.09);
   }
 
   .glass-droplet {
-    background: rgba(255, 255, 255, 0.04);
-    backdrop-filter: blur(35px) saturate(400%) contrast(100%);
-    -webkit-backdrop-filter: blur(35px) saturate(400%) contrast(100%);
-    border: 1.5px solid rgba(255, 255, 255, 0.2);
-    box-shadow: 
-      inset 0 0 10px rgba(255, 255, 255, 0.1),
-      0 10px 40px rgba(0, 0, 0, 0.1);
-    transition: all 0.5s cubic-bezier(0.23, 1, 0.32, 1);
+    background: rgba(255, 255, 255, 0.80);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1.5px solid rgba(255, 255, 255, 0.45);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      0 10px 28px rgba(0, 0, 0, 0.08);
+    transition: transform 0.25s cubic-bezier(0.23, 1, 0.32, 1), opacity 0.25s ease, background-color 0.25s ease;
   }
 
   .dark .glass-droplet {
-    background: rgba(29, 30, 33, 0.82);
-    backdrop-filter: blur(24px) saturate(115%) contrast(100%);
-    -webkit-backdrop-filter: blur(24px) saturate(115%) contrast(100%);
+    background: rgba(29, 30, 33, 0.88);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 
-      inset 0 0 15px rgba(255, 255, 255, 0.05),
-      0 15px 50px rgba(0, 0, 0, 0.4);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 12px 32px rgba(0, 0, 0, 0.35);
   }
 
   .glass-water {
-    background: rgba(255, 255, 255, 0.03);
-    backdrop-filter: blur(25px) saturate(300%) contrast(100%);
-    -webkit-backdrop-filter: blur(25px) saturate(300%) contrast(100%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.45);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
   }
 
   .dark .glass-water {
-    background: rgba(29, 30, 33, 0.78);
-    backdrop-filter: blur(20px) saturate(110%) contrast(100%);
-    -webkit-backdrop-filter: blur(20px) saturate(110%) contrast(100%);
+    background: rgba(29, 30, 33, 0.86);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     border: 1px solid rgba(255, 255, 255, 0.07);
   }
 
@@ -623,7 +621,6 @@ video {
 /* ── Global 60fps Silky Apple Ease-Out Motion Polish & Rubber-band Scroll ── */
 html,
 body {
-  scroll-behavior: smooth;
   overscroll-behavior: none;
   background-color: #eef2ff;
   -webkit-overflow-scrolling: touch;
@@ -664,11 +661,10 @@ label {
 button,
 [role="button"],
 a {
-  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.15s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.15s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.15s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 button:not(:disabled):active,

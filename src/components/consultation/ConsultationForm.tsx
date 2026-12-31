@@ -238,7 +238,7 @@ export default function ConsultationForm({
 
   return (
     <>
-    <Card className="border border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] rounded-[24px] overflow-hidden">
+    <Card className="border border-slate-900/[0.06] dark:border-white/12 bg-white/80 dark:bg-slate-900/90 shadow-[0_10px_30px_-8px_rgba(15,23,42,0.12)] rounded-[24px] overflow-hidden">
       <CardHeader className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4 pb-4 px-4 sm:px-6 bg-muted/50">
         <div className="flex flex-wrap items-center justify-between gap-2 w-full xl:w-auto">
           <div className="flex items-center gap-2 flex-wrap">
@@ -258,7 +258,7 @@ export default function ConsultationForm({
         
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
           <div className="hidden xl:block">{getSyncBadge()}</div>
-          <div className="flex items-center gap-1 bg-slate-900/[0.06] dark:bg-white/[0.08] p-1 rounded-full shrink-0 border border-slate-900/[0.05] dark:border-white/[0.08] backdrop-blur-md">
+          <div className="flex items-center gap-1 bg-slate-900/[0.06] dark:bg-white/[0.08] p-1 rounded-full shrink-0 border border-slate-900/[0.05] dark:border-white/[0.08]">
             <Button
               variant={!isWritingMode && !showVoiceModal ? "secondary" : "ghost"}
               size="sm"
@@ -446,7 +446,7 @@ export default function ConsultationForm({
             </div>
 
             {showDiagnosisSuggestions && diagnosis.trim() && (
-              <div className="absolute top-full left-0 right-0 mt-1.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-900/[0.08] dark:border-white/[0.12] rounded-2xl shadow-[0_18px_44px_-12px_rgba(15,23,42,0.22)] z-[75] overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]">
+              <div className="absolute top-full left-0 right-0 mt-1.5 bg-white/95 dark:bg-slate-900/95 border border-slate-900/[0.08] dark:border-white/[0.12] rounded-2xl shadow-[0_18px_44px_-12px_rgba(15,23,42,0.22)] z-[75] overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]">
                  <div className="max-h-60 overflow-y-auto no-scrollbar p-1.5">
                     {(() => {
                       const matched = getDiagnosisSuggestions(diagnosis);
@@ -866,7 +866,7 @@ export default function ConsultationForm({
 
     {/* Voice Beta Notice Dialog */}
     <Dialog open={showVoiceBetaNotice} onOpenChange={setShowVoiceBetaNotice}>
-      <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)] p-6">
+      <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/90 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)] p-6">
         <DialogHeader className="space-y-2.5 text-left">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">

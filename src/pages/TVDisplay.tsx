@@ -407,7 +407,7 @@ export default function TVDisplay() {
   return (
     <div className="dark h-screen w-screen bg-[#111215] text-white font-sans flex flex-col overflow-hidden select-none">
       {/* 1. Responsive Header Bar (Always Dark Obsidian Theme) */}
-      <header className="h-14 sm:h-16 md:h-20 border-b border-white/10 px-3 sm:px-5 md:px-8 flex items-center justify-between bg-[#17191d]/90 backdrop-blur-2xl shrink-0 gap-2 overflow-hidden">
+      <header className="h-14 sm:h-16 md:h-20 border-b border-white/10 px-3 sm:px-5 md:px-8 flex items-center justify-between bg-[#17191d]/90 shrink-0 gap-2 overflow-hidden">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 overflow-hidden">
           {/* Connection status indicator */}
           {channelStatus !== 'connected' && (
@@ -516,9 +516,8 @@ export default function TVDisplay() {
                 transition={{ duration: 0.4 }}
                 className="relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-[#1e2128] via-[#181a1f] to-[#131518] border border-white/15 p-4 sm:p-6 md:p-8 lg:p-12 flex flex-col items-center justify-center text-center shadow-2xl overflow-hidden"
               >
-                {/* Visual Glow Effect */}
-                <div className="absolute -top-24 -left-24 w-96 h-96 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
-                <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-white/[0.03] rounded-full blur-3xl pointer-events-none" />
+                {/* Lightweight Radial Glow Effect (zero GPU blur pass) */}
+                <div className="absolute inset-0 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 10% 10%, rgba(56,189,248,0.14) 0%, transparent 45%), radial-gradient(circle at 90% 90%, rgba(255,255,255,0.05) 0%, transparent 45%)' }} />
 
                 <Badge className="bg-primary/20 text-primary border border-primary/35 px-3 sm:px-5 py-1 sm:py-1.5 text-[10px] sm:text-xs font-black uppercase tracking-widest mb-3 sm:mb-5 rounded-full animate-pulse">
                   <Sparkles className="w-3 h-3 sm:w-4 sm:h-4 mr-1 sm:mr-1.5 inline" /> Now Consulting

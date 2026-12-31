@@ -337,7 +337,7 @@ export default function Billing() {
                 setOpenInEditMode(false);
                 setModalOpen(true);
               }}
-              className="h-9 px-4 rounded-full gap-1.5 text-xs font-extrabold bg-emerald-500/[0.14] hover:bg-emerald-500/[0.22] text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 backdrop-blur-xl shadow-[0_4px_14px_-4px_rgba(16,185,129,0.22),inset_0_1px_0_rgba(255,255,255,0.65)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] shrink-0"
+              className="h-9 px-4 rounded-full gap-1.5 text-xs font-extrabold bg-emerald-500/[0.14] hover:bg-emerald-500/[0.22] text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 shadow-[0_4px_14px_-4px_rgba(16,185,129,0.22),inset_0_1px_0_rgba(255,255,255,0.65)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] shrink-0"
             >
               <Plus className="w-3.5 h-3.5" /> Walk-In Bill
             </Button>
@@ -385,7 +385,7 @@ export default function Billing() {
 
           {/* Sub-Tab Switcher: Dashboard & Analytics -> Bill Edit Approvals -> Billing Desk */}
           <div className="border-b border-border/70 pb-3">
-            <div className="inline-flex max-w-full overflow-x-auto no-scrollbar items-center p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08] backdrop-blur-md">
+            <div className="inline-flex max-w-full overflow-x-auto no-scrollbar items-center p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08]">
               {isOwnerOrAdmin && (
                 <button
                   type="button"
@@ -572,7 +572,7 @@ export default function Billing() {
                                   }
                                 }}
                                 className={cn(
-                                  "h-8 gap-1.5 rounded-full text-xs font-bold backdrop-blur-xl border",
+"h-8 gap-1.5 rounded-full text-xs font-bold border",
                                   isDeleteRequest
                                     ? "bg-rose-500/[0.14] hover:bg-rose-500/[0.22] text-rose-600 dark:text-rose-300 border-rose-500/30"
                                     : "bg-emerald-500/[0.14] hover:bg-emerald-500/[0.22] text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
@@ -622,7 +622,7 @@ export default function Billing() {
                       className={cn(
                         "absolute inset-0 rounded-full shadow-xs -z-10",
                         tabOpt.id === 'deleted'
-                          ? "bg-rose-500/[0.14] border border-rose-500/30 backdrop-blur-md"
+                          ?"bg-rose-500/[0.14] border border-rose-500/30"
                           : "bg-white dark:bg-slate-800"
                       )}
                     />
@@ -817,7 +817,7 @@ export default function Billing() {
                             whileTap={{ scale: 0.9 }}
                             transition={{ type: 'spring', stiffness: 500, damping: 30 }}
                             className={cn(
-                              "w-9 h-9 rounded-full border flex items-center justify-center transition-colors outline-none backdrop-blur-xl",
+"w-9 h-9 rounded-full border flex items-center justify-center transition-colors outline-none",
                               isMenuOpen
                                 ? "bg-primary/[0.16] text-primary border-primary/35 shadow-[0_4px_12px_-3px_hsl(var(--primary)/0.25),inset_0_1px_0_rgba(255,255,255,0.65)]"
                                 : "bg-white/80 dark:bg-slate-800/75 border-slate-900/[0.08] dark:border-white/12 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800"

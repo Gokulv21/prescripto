@@ -40,7 +40,7 @@ export default function ReleaseVideoModal({ open, onOpenChange }: ReleaseVideoMo
         }
       }}
     >
-      <DialogContent className="max-w-3xl p-0 overflow-hidden rounded-3xl border border-white/70 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 backdrop-blur-3xl shadow-2xl">
+      <DialogContent className="max-w-3xl p-0 overflow-hidden rounded-3xl border border-white/70 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 shadow-2xl">
         <DialogHeader className="px-6 pt-5 pb-3 border-b border-border/60">
           <DialogTitle className="flex items-center gap-2 text-lg font-black">
             <Sparkles className="w-5 h-5 text-sky-500" />
