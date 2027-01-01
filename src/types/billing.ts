@@ -33,6 +33,7 @@ export interface BillingCatalogItem {
 export interface InvoiceLineItem {
   id?: string;
   catalog_id?: string | null;
+  created_at?: string;
   item_name: string;
   category: BillingCategory;
   quantity: number;
@@ -59,6 +60,7 @@ export interface ClinicInvoice {
   notes?: string | null;
   created_by?: string | null;
   created_at: string;
+  updated_at?: string;
   patients?: {
     id: string;
     title?: string | null;

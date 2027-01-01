@@ -12,7 +12,7 @@ import {
     Medal, FileSignature, Save, RefreshCw, Plus, Stethoscope, Printer,
     ArrowRight, CheckCircle2, Circle, PanelLeft, LayoutDashboard,
     Group, Info, Moon, Sun, HeartPulse, TrendingUp, Search, UserPlus, Camera, Trash2, Eye, X, Pencil, ChevronDown,
-    Lock, Building2, Upload, Palette, Sparkles, Check, Pipette, Sliders, Stamp, FileText
+    Lock, Building2, Upload, Palette, Sparkles, Check, Pipette, Sliders, Stamp, FileText, LogOut, MoreVertical, Download
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { startOfDay, endOfDay, subDays, format, isSameDay, parseISO, isToday, isYesterday, formatDistanceToNow } from 'date-fns';
@@ -39,6 +39,12 @@ import {
     DialogDescription, DialogFooter
 } from '@/components/ui/dialog';
 import { HoldToDeleteButton } from '@/components/ui/HoldToDeleteButton';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
     Popover,
     PopoverContent,
@@ -134,7 +140,7 @@ const COMMON_FREQUENCIES = [
 ];
 
 export default function DoctorProfile() {
-    const { user, roles, hasRole, refresh: refreshAuth } = useAuth();
+    const { user, roles, hasRole, refresh: refreshAuth, signOut } = useAuth();
     const queryClient = useQueryClient();
     const { theme, setTheme, accent, setAccent, customColor, setCustomColor } = useTheme();
     const { slug } = useParams();
@@ -192,6 +198,7 @@ export default function DoctorProfile() {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [uploading, setUploading] = useState(false);
+    const [downloadingPhoto, setDownloadingPhoto] = useState(false);
     const [clinicUploading, setClinicUploading] = useState(false);
     const [watermarkUrl, setWatermarkUrl] = useState<string | null>(null);
     const [watermarkUploading, setWatermarkUploading] = useState(false);
@@ -1171,6 +1178,36 @@ export default function DoctorProfile() {
         setMediaDeleteConfirm('avatar');
     };
 
+    const handleDownloadProfilePhoto = async () => {
+        setDownloadingPhoto(true);
+        try {
+            let blob: Blob;
+            const clinicFolder = clinic?.id || profile?.clinic_id;
+            if (profile?.avatar_url?.startsWith('http') && clinicFolder && user?.id) {
+                const { data, error } = await supabase.storage
+                    .from('avatars')
+                    .download(`${clinicFolder}/avatar-${user.id}.jpg`);
+                if (error) throw error;
+                blob = data;
+            } else {
+                const response = await fetch(getAvatarUrl(profile?.avatar_url));
+                if (!response.ok) throw new Error('Could not download this profile photo.');
+                blob = await response.blob();
+            }
+            const objectUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = objectUrl;
+            link.download = 'profile-photo.jpg';
+            link.click();
+            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+            toast.success('Profile photo downloaded to your device.');
+        } catch (error: any) {
+            toast.error(error?.message || 'Could not download the profile photo.');
+        } finally {
+            setDownloadingPhoto(false);
+        }
+    };
+
     const executeDeletePhoto = async () => {
         if (!profile?.avatar_url || !user?.id) return;
         setUploading(true);
@@ -1300,7 +1337,19 @@ export default function DoctorProfile() {
                 <div className="flex-1 w-full min-w-0 flex flex-col sm:flex-row items-center sm:items-start gap-5 sm:gap-6 p-5 sm:p-6 rounded-3xl sm:rounded-[2.5rem] bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden text-center sm:text-left">
                         {/* Profile Photo Card */}
                         <div className="relative group perspective-1000 shrink-0">
-                            <div className="w-28 h-36 sm:w-36 sm:h-44 rounded-2xl sm:rounded-[2rem] bg-slate-100 dark:bg-slate-800 shadow-lg overflow-hidden flex items-center justify-center transform transition-all duration-500 group-hover:scale-105 border-4 border-slate-900/[0.06] dark:border-slate-800 relative">
+                            <div
+                                role="button"
+                                tabIndex={0}
+                                aria-label="Open profile photo"
+                                onClick={() => setImagePreviewUrl(getAvatarUrl(profile?.avatar_url))}
+                                onKeyDown={(event) => {
+                                    if (event.key === 'Enter' || event.key === ' ') {
+                                        event.preventDefault();
+                                        setImagePreviewUrl(getAvatarUrl(profile?.avatar_url));
+                                    }
+                                }}
+                                className="w-28 h-36 sm:w-36 sm:h-44 rounded-2xl sm:rounded-[2rem] bg-slate-100 dark:bg-slate-800 shadow-lg overflow-hidden flex items-center justify-center transform transition-all duration-500 group-hover:scale-105 border-4 border-slate-900/[0.06] dark:border-slate-800 relative cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            >
                                 <img
                                     src={getAvatarUrl(profile?.avatar_url)}
                                     className="w-full h-full object-cover"
@@ -1311,50 +1360,6 @@ export default function DoctorProfile() {
                                     }}
                                 />
                                 <div className="absolute inset-x-0 bottom-0 h-1/4 bg-gradient-to-t from-black/40 to-transparent pointer-events-none" />
-
-                                {/* Upload Overlay */}
-                                <div className="absolute inset-0 z-20 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white gap-2 cursor-pointer p-2">
-                                    <div className="grid grid-cols-2 gap-1.5 w-full px-2">
-                                        <button
-                                            type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                setImagePreviewUrl(getAvatarUrl(profile?.avatar_url));
-                                            }}
-                                            className="flex flex-col items-center gap-1 hover:scale-105 transition-transform bg-white/20 hover:bg-white/30 p-2 rounded-xl text-white"
-                                        >
-                                            <Eye className="w-4 h-4" />
-                                            <span className="text-[9px] font-black uppercase tracking-wider">Open</span>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                fileInputRef.current?.click();
-                                            }}
-                                            disabled={uploading}
-                                            className="flex flex-col items-center gap-1 hover:scale-105 transition-transform bg-white/20 hover:bg-white/30 p-2 rounded-xl text-white"
-                                        >
-                                            {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
-                                            <span className="text-[9px] font-black uppercase tracking-wider text-center">Browse</span>
-                                        </button>
-                                    </div>
-
-                                    {profile?.avatar_url?.startsWith('http') && (
-                                        <button
-                                            type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                handleDeletePhoto();
-                                            }}
-                                            disabled={uploading}
-                                            className="flex items-center justify-center gap-1 text-red-200 hover:text-white bg-red-500/40 hover:bg-red-500/60 py-1.5 px-2 rounded-xl w-full mx-2 text-[9px] font-black uppercase tracking-wider transition-all"
-                                        >
-                                            <Trash2 className="w-3.5 h-3.5" /> Remove
-                                        </button>
-                                    )}
-                                </div>
                             </div>
                             <input
                                 type="file"
@@ -1405,11 +1410,13 @@ export default function DoctorProfile() {
                                     Edit Profile
                                 </Button>
                                 <Button
+                                    type="button"
+                                    variant="outline"
                                     size="sm"
-                                    onClick={() => navigate(slug ? `/${slug}/consultation` : '/consultation')}
-                                    className="rounded-full bg-primary hover:bg-primary/90 gap-1.5 font-bold h-9 px-4 text-xs shadow-[0_8px_22px_-6px_hsl(var(--primary)/0.45)] text-primary-foreground border-0 active:scale-95 transition-all whitespace-nowrap"
+                                    onClick={() => void signOut()}
+                                    className="rounded-full border-red-500/25 bg-red-500/[0.08] text-red-600 hover:bg-red-500/[0.14] hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 gap-1.5 font-bold h-9 px-4 text-xs active:scale-95 transition-all whitespace-nowrap"
                                 >
-                                    <Stethoscope className="w-3.5 h-3.5" /> Open Queue
+                                    <LogOut className="w-3.5 h-3.5" /> Sign Out
                                 </Button>
                             </div>
                         </div>
@@ -2398,19 +2405,62 @@ export default function DoctorProfile() {
             </Dialog>
             {/* Full-Screen Image Preview */}
             <Dialog open={!!imagePreviewUrl} onOpenChange={open => !open && setImagePreviewUrl(null)}>
-                <DialogContent className="max-w-3xl p-0 overflow-hidden border-none bg-black/90 rounded-[2.5rem] shadow-2xl">
-                    <div className="relative aspect-auto flex items-center justify-center p-4">
+                <DialogContent className="w-[calc(100vw-1rem)] max-w-5xl p-0 overflow-hidden border border-white/10 bg-black/95 rounded-3xl sm:rounded-[2.5rem] shadow-2xl">
+                    <div className="relative flex min-h-[45vh] items-center justify-center p-3 pt-16 sm:min-h-[60vh] sm:p-5 sm:pt-16">
                         <img
                             src={imagePreviewUrl || ''}
-                            className="max-w-full max-h-[85vh] rounded-2xl object-contain shadow-2xl"
+                            className="max-h-[82dvh] max-w-full rounded-2xl object-contain shadow-2xl"
                             alt="Full Preview"
                         />
-                        <button
-                            onClick={() => setImagePreviewUrl(null)}
-                            className="absolute top-6 right-6 bg-white/10 hover:bg-white/20 p-3 rounded-full text-white transition-all border border-white/20 group"
-                        >
-                            <X className="w-6 h-6 group-hover:rotate-90 transition-transform duration-300" />
-                        </button>
+                        <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-end gap-2 rounded-t-3xl border-b border-white/15 bg-slate-950/90 px-3 text-white shadow-lg backdrop-blur-2xl sm:rounded-t-[2.5rem]">
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button type="button" variant="ghost" size="icon" aria-label="Profile photo options" className="h-10 w-10 rounded-full border border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white">
+                                        <MoreVertical className="h-5 w-5" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" sideOffset={8} className="w-48 rounded-2xl border-white/10 bg-slate-900/95 p-1.5 text-white shadow-2xl backdrop-blur-2xl">
+                                    <DropdownMenuItem
+                                        disabled={uploading}
+                                        onSelect={() => {
+                                            fileInputRef.current?.click();
+                                            setImagePreviewUrl(null);
+                                        }}
+                                        className="cursor-pointer rounded-xl py-2.5 text-xs font-bold text-white focus:bg-white/10 focus:text-white"
+                                    >
+                                        <Camera className="mr-2 h-4 w-4" /> Browse / change photo
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        disabled={downloadingPhoto}
+                                        onSelect={() => void handleDownloadProfilePhoto()}
+                                        className="cursor-pointer rounded-xl py-2.5 text-xs font-bold text-white focus:bg-white/10 focus:text-white"
+                                    >
+                                        {downloadingPhoto ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+                                        Save to phone
+                                    </DropdownMenuItem>
+                                    {profile?.avatar_url?.startsWith('http') && (
+                                        <DropdownMenuItem
+                                            disabled={uploading}
+                                            onSelect={() => {
+                                                setImagePreviewUrl(null);
+                                                handleDeletePhoto();
+                                            }}
+                                            className="cursor-pointer rounded-xl py-2.5 text-xs font-bold text-red-300 focus:bg-red-500/15 focus:text-red-200"
+                                        >
+                                            <Trash2 className="mr-2 h-4 w-4" /> Remove photo
+                                        </DropdownMenuItem>
+                                    )}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                            <button
+                                type="button"
+                                aria-label="Close profile photo preview"
+                                onClick={() => setImagePreviewUrl(null)}
+                                className="rounded-full border border-white/20 bg-white/10 p-2.5 text-white transition-all hover:bg-white/20 group"
+                            >
+                                <X className="h-5 w-5 transition-transform duration-300 group-hover:rotate-90" />
+                            </button>
+                        </div>
                     </div>
                 </DialogContent>
             </Dialog>

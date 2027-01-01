@@ -401,6 +401,107 @@ export async function fetchClinicInvoicesToday(clinicId?: string): Promise<Clini
   return fetchClinicInvoices(clinicId, 'today');
 }
 
+/** Fetch complete invoice and line-item records for a clinic-local date interval. */
+export async function fetchClinicInvoicesInRange(
+  clinicId: string,
+  fromInclusive: string,
+  toExclusive: string
+): Promise<ClinicInvoice[]> {
+  const invoices: ClinicInvoice[] = [];
+  const pageSize = 500;
+  let offset = 0;
+
+  while (true) {
+    const { data, error } = await (supabase as any)
+      .from('clinic_invoices')
+      .select('*, patients(id, title, name, registration_id, phone), visits(id, token_number, created_at), clinic_invoice_items(*)')
+      .eq('clinic_id', clinicId)
+      .gte('created_at', fromInclusive)
+      .lt('created_at', toExclusive)
+      .order('created_at', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+
+    const page = (data || []) as ClinicInvoice[];
+    invoices.push(...page);
+    if (page.length < pageSize) break;
+    offset += pageSize;
+  }
+
+  return invoices;
+}
+
+/** Permanently delete clinic invoices in a date interval; invoice items cascade with each invoice. */
+export async function deleteClinicInvoicesInRange(
+  clinicId: string,
+  fromInclusive: string,
+  toExclusive: string
+): Promise<number> {
+  const invoiceIds: string[] = [];
+  const pageSize = 500;
+  let offset = 0;
+
+  while (true) {
+    const { data, error } = await (supabase as any)
+      .from('clinic_invoices')
+      .select('id')
+      .eq('clinic_id', clinicId)
+      .gte('created_at', fromInclusive)
+      .lt('created_at', toExclusive)
+      .order('created_at', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+
+    const page = (data || []) as Array<{ id: string }>;
+    invoiceIds.push(...page.map((invoice) => invoice.id));
+    if (page.length < pageSize) break;
+    offset += pageSize;
+  }
+
+  // Prefer atomic server-side RPC (cascades only billing tables; never touches patients/visits/prescriptions)
+  try {
+    const { data: rpcDeleted, error: rpcError } = await (supabase as any).rpc(
+      'purge_clinic_billing_in_range',
+      {
+        p_clinic_id: clinicId,
+        p_from: fromInclusive,
+        p_to: toExclusive,
+      }
+    );
+    if (!rpcError && typeof rpcDeleted === 'number') {
+      return rpcDeleted;
+    }
+    if (rpcError && !/function .*purge_clinic_billing_in_range|does not exist|schema cache/i.test(String(rpcError.message || ''))) {
+      throw rpcError;
+    }
+  } catch (err: any) {
+    if (!/function .*purge_clinic_billing_in_range|does not exist|schema cache/i.test(String(err?.message || ''))) {
+      throw err;
+    }
+  }
+
+  let deletedTotal = 0;
+  for (let index = 0; index < invoiceIds.length; index += 100) {
+    const batch = invoiceIds.slice(index, index + 100);
+    const { data: deletedRows, error } = await (supabase as any)
+      .from('clinic_invoices')
+      .delete()
+      .eq('clinic_id', clinicId)
+      .in('id', batch)
+      .select('id');
+    if (error) throw error;
+    deletedTotal += Array.isArray(deletedRows) ? deletedRows.length : 0;
+  }
+
+  if (invoiceIds.length > 0 && deletedTotal === 0) {
+    throw new Error(
+      'No billing records were deleted. Please run the latest billing delete migration (20270101010000_billing_owner_delete_policy.sql) in Supabase SQL Editor.'
+    );
+  }
+
+  return deletedTotal;
+}
+
 /** Owner / SuperAdmin: directly cancel/soft-delete an invoice while preserving it in archive */
 export async function cancelOrDeleteClinicInvoice(params: {
   clinicId: string;

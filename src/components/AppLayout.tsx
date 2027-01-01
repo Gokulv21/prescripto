@@ -193,11 +193,17 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
     return () => window.removeEventListener('popstate', handlePopState);
   }, [dashboardPath, navigate]);
 
-  // Global shortcut: Ctrl+B (or Cmd+B) from anywhere jumps straight to Billing Ledger -> Billing Desk
+  // Global shortcuts: billing and settings navigation from anywhere in the app.
   const navigateTabRef = useRef(navigateTab);
   navigateTabRef.current = navigateTab;
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'i') {
+        e.preventDefault();
+        e.stopPropagation();
+        navigateTabRef.current('/settings');
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         e.stopPropagation();
@@ -347,9 +353,14 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                 <div className="shrink-0 w-5 flex justify-center">{item.icon}</div>
 
                 {isSidebarExpanded && (
-                  <span className="font-bold tracking-tight whitespace-nowrap">
-                    {item.label}
-                  </span>
+                  <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                    <span className="font-bold tracking-tight whitespace-nowrap">{item.label}</span>
+                    {(item.path === '/billing' || item.path === '/settings') && (
+                      <kbd className="hidden shrink-0 rounded-md border border-slate-900/[0.08] bg-white/65 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-slate-400 shadow-xs dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-500 lg:inline-flex">
+                        {item.path === '/billing' ? 'Ctrl+B' : 'Ctrl+I'}
+                      </kbd>
+                    )}
+                  </div>
                 )}
 
                 {hoveredItem === item.path && !isActive && (

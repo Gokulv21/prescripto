@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { format, startOfDay, subMonths, subYears } from 'date-fns';
+import type { DateRange } from 'react-day-picker';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
+import { Calendar } from '@/components/ui/calendar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Dialog,
@@ -18,7 +21,8 @@ import {
 import { HoldToDeleteButton } from '@/components/ui/HoldToDeleteButton';
 import { toast } from 'sonner';
 import {
-  Receipt, Plus, Trash2, Loader2, Save, Lock, AlertTriangle, Sparkles, IndianRupee
+  Receipt, Plus, Trash2, Loader2, Save, Lock, AlertTriangle, Sparkles, IndianRupee,
+  CalendarDays, Database, Download, FileSpreadsheet,
 } from 'lucide-react';
 import {
   fetchClinicBillingSettings,
@@ -27,8 +31,10 @@ import {
   addBillingCatalogItem,
   deleteBillingCatalogItem,
   getDefaultBillingSettings,
+  fetchClinicInvoicesInRange,
+  deleteClinicInvoicesInRange,
 } from '@/lib/billingService';
-import type { BillingCategory, ClinicBillingSettings } from '@/types/billing';
+import type { BillingCategory, ClinicBillingSettings, ClinicInvoice, InvoiceLineItem } from '@/types/billing';
 
 interface BillingSettingsTabProps {
   clinicId?: string;
@@ -43,6 +49,71 @@ const CATEGORY_LABELS: Record<BillingCategory, string> = {
   consultation: 'Doctor Consultation',
   other: 'Other Charge',
 };
+
+type BillingDataAction = 'backup' | 'export' | 'delete';
+type BillingRangePreset = 'six-months' | 'one-year' | 'custom';
+
+function getLocalDateBounds(range: DateRange) {
+  if (!range.from || !range.to) return null;
+  const from = startOfDay(range.from);
+  const to = startOfDay(range.to);
+  const toExclusive = new Date(to);
+  toExclusive.setDate(toExclusive.getDate() + 1);
+  return { from, to, fromInclusiveIso: from.toISOString(), toExclusiveIso: toExclusive.toISOString() };
+}
+
+function xmlEscape(value: unknown) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function downloadBillingExcel(invoices: ClinicInvoice[], from: Date, to: Date, clinicId: string) {
+  const headers = [
+    'Invoice Number', 'Invoice ID', 'Created At', 'Updated At', 'Created By', 'Patient ID',
+    'Patient Registration ID', 'Patient Title', 'Patient Name', 'Patient Phone', 'Visit ID',
+    'Token Number', 'Visit Created At', 'Doctor ID', 'Payment Status', 'Payment Mode', 'Subtotal',
+    'Discount', 'Tax', 'Total', 'Cash', 'UPI', 'Card', 'Notes', 'Line Item ID', 'Catalog Item ID',
+    'Service Category', 'Service Name', 'Quantity', 'Unit Price', 'Line Total', 'Line Item Created At',
+  ];
+  const rows = invoices.flatMap((invoice) => {
+    const patientName = [invoice.patients?.title, invoice.patients?.name].filter(Boolean).join(' ');
+    const items: Array<InvoiceLineItem | undefined> = invoice.clinic_invoice_items?.length
+      ? invoice.clinic_invoice_items
+      : [undefined];
+    return items.map((item) => [
+      invoice.invoice_number, invoice.id, invoice.created_at, invoice.updated_at, invoice.created_by,
+      invoice.patient_id, invoice.patients?.registration_id, invoice.patients?.title, invoice.patients?.name,
+      invoice.patients?.phone, invoice.visit_id, invoice.visits?.token_number, invoice.visits?.created_at,
+      invoice.doctor_id, invoice.payment_status, invoice.payment_mode, invoice.subtotal, invoice.discount_amount,
+      invoice.tax_amount, invoice.total_amount, invoice.cash_amount, invoice.upi_amount, invoice.card_amount,
+      invoice.notes, item?.id, item?.catalog_id, item?.category, item?.item_name, item?.quantity,
+      item?.unit_price, item?.line_total, item?.created_at,
+    ]);
+  });
+  const makeRow = (values: unknown[]) => `<Row>${values.map((value) => `<Cell><Data ss:Type="String">${xmlEscape(value)}</Data></Cell>`).join('')}</Row>`;
+  const workbook = `<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Billing Data"><Table>${makeRow(headers)}${rows.map(makeRow).join('')}</Table></Worksheet></Workbook>`;
+  const blob = new Blob([workbook], { type: 'application/vnd.ms-excel;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `billing-${clinicId.slice(0, 8)}-${format(from, 'yyyyMMdd')}-to-${format(to, 'yyyyMMdd')}.xls`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadBillingBackupJson(backup: unknown, from: Date, to: Date, clinicId: string) {
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `prescripto-billing-backup-${clinicId.slice(0, 8)}-${format(from, 'yyyyMMdd')}-to-${format(to, 'yyyyMMdd')}.json`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: BillingSettingsTabProps) {
   const queryClient = useQueryClient();
@@ -68,6 +139,13 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
   const [addingItem, setAddingItem] = useState(false);
   const [deleteItemTarget, setDeleteItemTarget] = useState<{ id: string; name: string } | null>(null);
   const [deletingItem, setDeletingItem] = useState(false);
+  const [dataAction, setDataAction] = useState<BillingDataAction | null>(null);
+  const [rangePreset, setRangePreset] = useState<BillingRangePreset>('six-months');
+  const [dataRange, setDataRange] = useState<DateRange>(() => {
+    const to = startOfDay(new Date());
+    return { from: startOfDay(subMonths(to, 6)), to };
+  });
+  const [dataActionBusy, setDataActionBusy] = useState(false);
 
   useEffect(() => {
     if (settingsRes?.settings) {
@@ -136,6 +214,62 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
       toast.error(err?.message || 'Could not remove item');
     } finally {
       setDeletingItem(false);
+    }
+  };
+
+  const chooseRangePreset = (preset: Exclude<BillingRangePreset, 'custom'>) => {
+    const to = startOfDay(new Date());
+    setRangePreset(preset);
+    setDataRange({ from: startOfDay(preset === 'six-months' ? subMonths(to, 6) : subYears(to, 1)), to });
+  };
+
+  const runDataAction = async () => {
+    if (!clinicId || !dataAction || !isClinicOwner) return;
+    const bounds = getLocalDateBounds(dataRange);
+    if (!bounds) {
+      toast.error('Choose both a start date and an end date.');
+      return;
+    }
+
+    setDataActionBusy(true);
+    try {
+      if (dataAction === 'delete') {
+        const deletedCount = await deleteClinicInvoicesInRange(clinicId, bounds.fromInclusiveIso, bounds.toExclusiveIso);
+        queryClient.invalidateQueries({ queryKey: ['clinicInvoices', clinicId] });
+        queryClient.invalidateQueries({ queryKey: ['clinicInvoicesTodayShift', clinicId] });
+        queryClient.invalidateQueries({ queryKey: ['clinicInvoicesToday', clinicId] });
+        toast.success(`Deleted ${deletedCount} billing ${deletedCount === 1 ? 'record' : 'records'}.`);
+      } else {
+        const invoices = await fetchClinicInvoicesInRange(clinicId, bounds.fromInclusiveIso, bounds.toExclusiveIso);
+        if (dataAction === 'backup') {
+          const backup = {
+            format: 'prescripto-billing-backup-v1',
+            clinicId,
+            createdAt: new Date().toISOString(),
+            dateRange: { from: format(bounds.from, 'yyyy-MM-dd'), to: format(bounds.to, 'yyyy-MM-dd') },
+            invoices,
+          };
+          const backupKey = `prescripto.billing.backup.${clinicId}.${format(bounds.from, 'yyyyMMdd')}.${format(bounds.to, 'yyyyMMdd')}`;
+          let savedInBrowser = true;
+          try {
+            localStorage.setItem(backupKey, JSON.stringify(backup));
+          } catch {
+            savedInBrowser = false;
+          }
+          downloadBillingBackupJson(backup, bounds.from, bounds.to, clinicId);
+          toast.success(savedInBrowser
+            ? `Downloaded the backup file and saved a browser copy (${invoices.length} invoices).`
+            : `Downloaded the backup file (${invoices.length} invoices); browser storage was full.`);
+        } else {
+          downloadBillingExcel(invoices, bounds.from, bounds.to, clinicId);
+          toast.success(`Exported ${invoices.length} billing ${invoices.length === 1 ? 'record' : 'records'} to Excel.`);
+        }
+      }
+      setDataAction(null);
+    } catch (error: any) {
+      toast.error(error?.message || `Could not ${dataAction} billing data.`);
+    } finally {
+      setDataActionBusy(false);
     }
   };
 
@@ -440,6 +574,110 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
           </div>
         )}
       </Card>
+
+      {/* 3. Owner Billing Data Backup, Export, and Retention */}
+      <Card className="rounded-[26px] p-6 space-y-5">
+        <div className="flex items-start gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
+          <div className="rounded-2xl bg-violet-50 p-2.5 text-violet-600 dark:bg-violet-950/40">
+            <Database className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="font-black text-base text-slate-900 dark:text-white">Billing Data Backup &amp; Export</h3>
+            <p className="mt-1 text-xs font-medium text-slate-500">Save a local backup, export invoice details to Excel, or remove billing records for a selected date range.</p>
+          </div>
+        </div>
+
+        {isClinicOwner ? (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Button type="button" variant="outline" disabled={!clinicId || schemaMissing} onClick={() => setDataAction('backup')} className="h-auto min-h-12 justify-start gap-2.5 rounded-2xl px-4 py-3 text-left">
+              <Database className="h-4 w-4 shrink-0 text-violet-600" />
+              <span><span className="block text-xs font-black">Backup to this device</span><span className="block text-[10px] font-medium text-muted-foreground">Save in browser storage</span></span>
+            </Button>
+            <Button type="button" variant="outline" disabled={!clinicId || schemaMissing} onClick={() => setDataAction('export')} className="h-auto min-h-12 justify-start gap-2.5 rounded-2xl px-4 py-3 text-left">
+              <FileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-600" />
+              <span><span className="block text-xs font-black">Export Excel</span><span className="block text-[10px] font-medium text-muted-foreground">Invoices and line items</span></span>
+            </Button>
+            <Button type="button" variant="outline" disabled={!clinicId || schemaMissing} onClick={() => setDataAction('delete')} className="h-auto min-h-12 justify-start gap-2.5 rounded-2xl border-red-200 px-4 py-3 text-left text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/30">
+              <Trash2 className="h-4 w-4 shrink-0" />
+              <span><span className="block text-xs font-black">Delete billing records</span><span className="block text-[10px] font-medium opacity-75">Hold to confirm deletion</span></span>
+            </Button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 rounded-2xl bg-amber-50 px-3.5 py-3 text-xs font-bold text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
+            <Lock className="h-4 w-4 shrink-0" /> Only the clinic owner can back up, export, or delete billing records.
+          </div>
+        )}
+      </Card>
+
+      <Dialog open={!!dataAction} onOpenChange={(open) => !open && !dataActionBusy && setDataAction(null)}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-3xl p-5 sm:max-w-2xl sm:p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-black">
+              {dataAction === 'backup' ? 'Back up billing data' : dataAction === 'export' ? 'Export billing data to Excel' : 'Delete billing data'}
+            </DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed">
+              Select the invoice date range. The backup and Excel export include invoice totals, payment details, patient and visit details, and every service line item.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-1">
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant={rangePreset === 'six-months' ? 'default' : 'outline'} onClick={() => chooseRangePreset('six-months')} className="rounded-full text-xs">Last 6 months</Button>
+              <Button type="button" size="sm" variant={rangePreset === 'one-year' ? 'default' : 'outline'} onClick={() => chooseRangePreset('one-year')} className="rounded-full text-xs">Last 1 year</Button>
+              <Button type="button" size="sm" variant={rangePreset === 'custom' ? 'default' : 'outline'} onClick={() => setRangePreset('custom')} className="rounded-full text-xs">Custom dates</Button>
+            </div>
+
+            <div className="flex items-center gap-2 rounded-2xl border border-border/70 bg-muted/30 px-3 py-2.5 text-xs font-bold">
+              <CalendarDays className="h-4 w-4 shrink-0 text-primary" />
+              <span className="min-w-0 truncate">
+                {dataRange.from ? format(dataRange.from, 'dd MMM yyyy') : 'Choose start date'}
+                {' — '}
+                {dataRange.to ? format(dataRange.to, 'dd MMM yyyy') : 'Choose end date'}
+              </span>
+            </div>
+
+            {rangePreset === 'custom' && (
+              <div className="overflow-x-auto rounded-2xl border border-border/70 bg-background">
+                <Calendar
+                  mode="range"
+                  numberOfMonths={2}
+                  selected={dataRange}
+                  onSelect={(range) => setDataRange(range || {})}
+                  disabled={{ after: startOfDay(new Date()) }}
+                  initialFocus
+                />
+              </div>
+            )}
+
+            {dataAction === 'delete' && (
+              <div className="rounded-2xl border border-red-200 bg-red-50/80 px-3.5 py-3 text-xs leading-relaxed text-red-700 dark:border-red-900/60 dark:bg-red-950/25 dark:text-red-300">
+                This permanently deletes matching invoices and their service line items. Patient and visit records are not deleted. Back up or export first if you may need these billing records later.
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button type="button" variant="outline" disabled={dataActionBusy} onClick={() => setDataAction(null)} className="rounded-xl">Cancel</Button>
+            {dataAction === 'delete' ? (
+              <div className="w-full sm:w-auto sm:min-w-60">
+                <HoldToDeleteButton
+                  durationMs={2000}
+                  disabled={!dataRange.from || !dataRange.to}
+                  loading={dataActionBusy}
+                  idleLabel="Hold 2s to delete selected dates"
+                  holdingLabel="Deleting billing records..."
+                  onConfirm={() => void runDataAction()}
+                />
+              </div>
+            ) : (
+              <Button type="button" disabled={dataActionBusy || !dataRange.from || !dataRange.to} onClick={() => void runDataAction()} className="min-w-40 rounded-xl gap-2 font-bold">
+                {dataActionBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : dataAction === 'backup' ? <Database className="h-4 w-4" /> : <Download className="h-4 w-4" />}
+                {dataActionBusy ? 'Preparing...' : dataAction === 'backup' ? 'Save backup' : 'Export Excel'}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Hold-to-Delete Catalog Item Dialog */}
       <Dialog open={!!deleteItemTarget} onOpenChange={(open) => !open && !deletingItem && setDeleteItemTarget(null)}>
