@@ -55,6 +55,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
+import PaperButton from '@/components/paper/PaperButton';
+import PaperStamp from '@/components/paper/PaperStamp';
+import PaperTicket from '@/components/paper/PaperTicket';
 import { cn, isPlatformSuperadminUser } from '@/lib/utils';
 import { Calendar as DateCalendar } from '@/components/ui/calendar';
 import type { DateRange } from 'react-day-picker';
@@ -1492,6 +1495,7 @@ export default function Appointments() {
             </DialogDescription>
           </DialogHeader>
 
+          <PaperTicket fold className="border-0 bg-transparent p-0 shadow-none">
           <form onSubmit={handleCreateAppointment} className="space-y-4">
             <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/[0.05] dark:border-white/[0.08]">
               {(['phone', 'walk_in'] as const).map((src) => (
@@ -1718,12 +1722,12 @@ export default function Appointments() {
             )}
 
             <DialogFooter>
-              <Button type="submit" disabled={savingBooking || !bookTime} className="w-full rounded-full font-bold">
-                {savingBooking && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
-                Save Appointment
-              </Button>
+              <PaperButton type="submit" loading={savingBooking} disabled={!bookTime} className="w-full rounded-full font-bold">
+                {savingBooking ? 'Saving...' : 'Save Appointment'}
+              </PaperButton>
             </DialogFooter>
           </form>
+          </PaperTicket>
         </DialogContent>
       </Dialog>
 
@@ -2062,7 +2066,13 @@ export default function Appointments() {
           }
         }}
       >
-        <DialogContent className="max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/90 shadow-2xl p-6">
+        <DialogContent className="relative overflow-hidden max-w-md w-[94vw] rounded-[28px] border border-slate-900/[0.08] dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/90 shadow-2xl p-6">
+          <PaperStamp
+            show={reviewingReq && !reviewRejectMode}
+            label="APPROVED"
+            subLabel="REQUEST"
+            className="right-4 top-4"
+          />
           {reviewTargetReq && (() => {
             const isLeaveReq =
               reviewTargetReq.request_type === 'leave' || /^\[LEAVE\b/i.test(reviewTargetReq.reason || '');

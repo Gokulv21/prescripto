@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import PaperTicket from '@/components/paper/PaperTicket';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
@@ -547,7 +548,17 @@ export default function NurseEntry() {
   if (step === 'done') {
     return (
       <div className="p-6 flex items-center justify-center min-h-[80vh]">
-        <Card className="w-full max-w-md text-center animate-fade-in shadow-2xl border-primary/20">
+        <PaperTicket
+          className="w-full max-w-md text-center border-primary/20"
+          stub={
+            <div className="px-6 py-4 text-center">
+              <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Token Slip</p>
+              <p className="text-xs font-bold text-foreground">
+                {patient.title} {patient.name} · Show at the counter
+              </p>
+            </div>
+          }
+        >
           <CardContent className="pt-10 pb-10 space-y-6">
             <div className="relative inline-block">
                 <CheckCircle className="w-20 h-20 text-success mx-auto drop-shadow-lg" />
@@ -570,7 +581,7 @@ export default function NurseEntry() {
                 </Button>
             </div>
           </CardContent>
-        </Card>
+        </PaperTicket>
       </div>
     );
   }

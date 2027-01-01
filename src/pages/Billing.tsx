@@ -41,6 +41,7 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { SwipeableTabContent } from '@/components/ui/swipeable-tabs';
 import BillingModal from '@/components/billing/BillingModal';
+import PaperStamp from '@/components/paper/PaperStamp';
 import BillingAnalyticsTab from '@/components/billing/BillingAnalyticsTab';
 import {
   cancelOrDeleteClinicInvoice,
@@ -174,6 +175,7 @@ export default function Billing() {
   }, [searchParams, isOwnerOrAdmin]);
   const [previewRevision, setPreviewRevision] = useState<any>(null);
   const [actionRevisionId, setActionRevisionId] = useState<string | null>(null);
+  const [paidStamp, setPaidStamp] = useState<string | null>(null);
   const [approvalScope, setApprovalScope] = useState<'pending' | 'processed'>('pending');
   const [collectedBreakdown, setCollectedBreakdown] = useState<'collected' | 'pending' | null>(null);
   const billingListRef = useRef<HTMLDivElement>(null);
@@ -385,6 +387,8 @@ export default function Billing() {
     try {
       await updateInvoicePaymentStatus(inv.id, 'paid', mode, Number(inv.total_amount));
       toast.success(`Marked ${inv.invoice_number} paid (${mode.toUpperCase()})`);
+      setPaidStamp(inv.id);
+      window.setTimeout(() => setPaidStamp((prev) => (prev === inv.id ? null : prev)), 1100);
       refetch();
     } catch (err: any) {
       toast.error(err?.message || 'Could not update payment status');
@@ -1317,7 +1321,14 @@ export default function Billing() {
       </Dialog>
 
       <Dialog open={!!previewRevision} onOpenChange={(o) => !o && setPreviewRevision(null)}>
-        <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl">
+        <DialogContent className="relative max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl">
+          <PaperStamp
+            show={Boolean(actionRevisionId) && actionRevisionId === previewRevision?.id}
+            label={previewRevision?.proposed_payment_status === 'cancelled' ? 'CANCELLED' : 'APPROVED'}
+            subLabel="BILL REVISION"
+            tone={previewRevision?.proposed_payment_status === 'cancelled' ? 'rose' : 'emerald'}
+            className="right-5 top-5"
+          />
           <DialogHeader>
             <DialogTitle className="text-base font-black">
               Full Bill Comparison — {previewRevision?.clinic_invoices?.invoice_number}
@@ -1521,7 +1532,14 @@ export default function Billing() {
           }
         }}
       >
-        <DialogContent className="sm:max-w-md rounded-3xl p-6">
+        <DialogContent className="relative overflow-hidden sm:max-w-md rounded-3xl p-6">
+          <PaperStamp
+            show={submittingCancelBill}
+            label="CANCELLED"
+            subLabel="ARCHIVED"
+            tone="rose"
+            className="right-5 top-5"
+          />
           {cancelTargetInvoice && (
             <>
               <DialogHeader className="space-y-2 text-left">
@@ -1640,6 +1658,13 @@ export default function Billing() {
           )}
         </DialogContent>
       </Dialog>
+
+      <PaperStamp
+        show={Boolean(paidStamp)}
+        label="PAID"
+        subLabel="CASH / UPI"
+        className="fixed right-6 top-24"
+      />
 
       {settings && (
         <BillingModal

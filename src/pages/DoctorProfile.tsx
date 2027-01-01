@@ -38,7 +38,8 @@ import {
     Dialog, DialogContent, DialogHeader, DialogTitle,
     DialogDescription, DialogFooter
 } from '@/components/ui/dialog';
-import { HoldToDeleteButton } from '@/components/ui/HoldToDeleteButton';
+import { ShredDelete } from '@/components/paper/ShredDelete';
+import PaperButton from '@/components/paper/PaperButton';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -65,9 +66,25 @@ type ProfileData = {
     clinic_phone?: string;
     clinic_photo?: string;
     signature_data?: string;
-    avatar_url?: string;
+    avatar_url?: string | null;
     theme?: string;
     bio?: string;
+};
+
+// Remove all previously uploaded avatar files for a user in a clinic folder,
+// optionally keeping one filename (the freshly uploaded one).
+const removeStoredAvatarFiles = async (clinicFolder: string, userId: string, keepFileName?: string) => {
+    try {
+        const { data: list } = await supabase.storage.from('avatars').list(clinicFolder);
+        const targets = (list || [])
+            .filter((f) => f.name.startsWith(`avatar-${userId}`) && f.name !== keepFileName)
+            .map((f) => `${clinicFolder}/${f.name}`);
+        if (targets.length > 0) {
+            await supabase.storage.from('avatars').remove(targets);
+        }
+    } catch (err) {
+        console.warn('Avatar cleanup warning:', err);
+    }
 };
 
 const AVATAR_OPTIONS = [
@@ -202,6 +219,10 @@ export default function DoctorProfile() {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [uploading, setUploading] = useState(false);
+    const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+    const [pendingAvatarPreview, setPendingAvatarPreview] = useState<string | null>(null);
+    const [savingAvatar, setSavingAvatar] = useState(false);
+    const [savedAvatarUrl, setSavedAvatarUrl] = useState<string | null>(null);
     const [downloadingPhoto, setDownloadingPhoto] = useState(false);
     const [clinicUploading, setClinicUploading] = useState(false);
     const [watermarkUrl, setWatermarkUrl] = useState<string | null>(null);
@@ -260,6 +281,7 @@ export default function DoctorProfile() {
                     ...profData,
                     email: user.email
                 });
+                setSavedAvatarUrl(profData.avatar_url ?? null);
                 const sigEnabled = isDigitalSignatureEnabled(profData);
                 setDigitalSignatureEnabled(sigEnabled);
                 try {
@@ -679,13 +701,13 @@ export default function DoctorProfile() {
             }
 
             // Update profiles table (only columns that actually exist in DB)
+            const nextAvatarUrl = profile.avatar_url ?? null;
             const profilePayload: any = {
                 full_name: sData.full_name,
                 qualifications: sData.qualifications,
                 registration_id: sData.registration_id,
                 signature_data: profile.signature_data,
-                // @ts-ignore
-                avatar_url: profile.avatar_url,
+                avatar_url: nextAvatarUrl,
                 theme: theme
             };
 
@@ -729,7 +751,15 @@ export default function DoctorProfile() {
             try {
                 localStorage.setItem(`prescripto_sig_enabled_${user.id}`, String(digitalSignatureEnabled));
             } catch {}
-            setProfile(p => p ? { ...p, bio: nextBioStr } : p);
+            // If the user switched from an uploaded photo to a preset/default, free the old storage file now.
+            if (savedAvatarUrl && savedAvatarUrl !== nextAvatarUrl) {
+                const clinicFolder = clinic?.id || profile.clinic_id;
+                if (clinicFolder) {
+                    await removeStoredAvatarFiles(clinicFolder, user.id);
+                }
+            }
+            setSavedAvatarUrl(nextAvatarUrl);
+            setProfile(p => p ? { ...p, bio: nextBioStr, avatar_url: nextAvatarUrl } : p);
             clearPrescriptionProfileCache(user.id);
             queryClient.invalidateQueries({ queryKey: ['myProfile', user.id] });
 
@@ -1123,62 +1153,97 @@ export default function DoctorProfile() {
         }
     };
 
-    const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const clearPendingAvatar = () => {
+        if (pendingAvatarPreview) URL.revokeObjectURL(pendingAvatarPreview);
+        setPendingAvatarFile(null);
+        setPendingAvatarPreview(null);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+    };
+
+    // Stage the chosen file locally. Nothing is uploaded or saved until the user clicks Save Photo.
+    const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file || !user?.id) return;
 
         if (!file.type.startsWith('image/')) {
             toast.error('Please upload an image file');
+            if (fileInputRef.current) fileInputRef.current.value = '';
+            return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+            toast.error('Image size must be less than 10MB');
+            if (fileInputRef.current) fileInputRef.current.value = '';
             return;
         }
 
-        setUploading(true);
+        if (pendingAvatarPreview) URL.revokeObjectURL(pendingAvatarPreview);
+        setPendingAvatarFile(file);
+        setPendingAvatarPreview(URL.createObjectURL(file));
+        if (fileInputRef.current) fileInputRef.current.value = '';
+    };
+
+    const handleSaveAvatar = async () => {
+        if (!pendingAvatarFile || !user?.id) return;
+        const clinicFolder = clinic?.id || profile?.clinic_id;
+        if (!clinicFolder) {
+            toast.error('Clinic folder is missing. Cannot save the profile photo.');
+            return;
+        }
+
+        setSavingAvatar(true);
         try {
-            // 1. Compress image to clean JPEG Blob
-            const compressedBlob = await fileToOptimizedBlob(file, 600, 0.85);
+            // 1. Compress the pending image to a clean JPEG Blob
+            const compressed = await fileToOptimizedBlob(pendingAvatarFile, 600, 0.85);
+            const blob = compressed?.blob ?? pendingAvatarFile;
 
-            // 2. Supabase Storage upload inside clinic folder for strict RLS compliance
-            const clinicFolder = clinic?.id || profile?.clinic_id;
-            const filePath = `${clinicFolder}/avatar-${user.id}.jpg`;
-
+            // 2. Upload with a unique name so the new photo always loads fresh
+            const fileName = `avatar-${user.id}-${Date.now()}.jpg`;
+            const filePath = `${clinicFolder}/${fileName}`;
             const { error: uploadError } = await supabase.storage
                 .from('avatars')
-                .upload(filePath, compressedBlob, {
+                .upload(filePath, blob, {
                     contentType: 'image/jpeg',
-                    upsert: true
+                    upsert: false
                 });
-
             if (uploadError) throw uploadError;
 
-            // 3. Get Public URL
+            // 3. Public URL with cache-buster
             const { data: { publicUrl } } = supabase.storage
                 .from('avatars')
                 .getPublicUrl(filePath);
-
             const finalUrl = `${publicUrl}?t=${Date.now()}`;
 
-            // 4. Update Profile in database (avatar_url exists on profiles)
+            // 4. Save to profile DB. If this fails, remove the new file to keep storage clean.
             const { error: updateError } = await supabase
                 .from('profiles')
                 .update({ avatar_url: finalUrl })
                 .eq('user_id', user.id);
+            if (updateError) {
+                await supabase.storage.from('avatars').remove([filePath]).catch(() => {});
+                throw updateError;
+            }
 
-            if (updateError) throw updateError;
+            // 5. Delete old avatar files from storage immediately (frees space)
+            await removeStoredAvatarFiles(clinicFolder, user.id, fileName);
 
             setProfile(prev => prev ? { ...prev, avatar_url: finalUrl } : null);
-            toast.success('Profile photo updated in Supabase Storage successfully');
-            refreshAuth().catch(() => {});
+            setSavedAvatarUrl(finalUrl);
+            clearPendingAvatar();
+            clearPrescriptionProfileCache(user.id);
+            queryClient.invalidateQueries({ queryKey: ['myProfile', user.id] });
+            await refreshAuth().catch(() => {});
+            toast.success('Profile photo saved');
         } catch (err: any) {
             console.error(err);
-            toast.error(err.message || 'Failed to upload photo');
+            toast.error(err?.message || 'Failed to save photo');
         } finally {
-            setUploading(false);
-            if (fileInputRef.current) fileInputRef.current.value = '';
+            setSavingAvatar(false);
         }
     };
 
     const handleDeletePhoto = () => {
-        if (!profile?.avatar_url || !user?.id) return;
+        if (!user?.id) return;
+        if (!profile?.avatar_url && !pendingAvatarFile) return;
         setMediaDeleteConfirm('avatar');
     };
 
@@ -1213,28 +1278,31 @@ export default function DoctorProfile() {
     };
 
     const executeDeletePhoto = async () => {
-        if (!profile?.avatar_url || !user?.id) return;
+        if (!user?.id) return;
         setUploading(true);
         try {
             const clinicFolder = clinic?.id || profile?.clinic_id;
             if (clinicFolder) {
-                await supabase.storage.from('avatars').remove([`${clinicFolder}/avatar-${user.id}.jpg`]);
+                await removeStoredAvatarFiles(clinicFolder, user.id);
             }
 
-            // Update Profile to null
+            // Reset profile to the default avatar
             const { error: updateError } = await supabase
                 .from('profiles')
                 .update({ avatar_url: null })
                 .eq('user_id', user.id);
-
             if (updateError) throw updateError;
 
-            setProfile(prev => prev ? { ...prev, avatar_url: undefined } : null);
-            toast.success('Profile photo removed');
-            refreshAuth().catch(() => {});
+            clearPendingAvatar();
+            setProfile(prev => prev ? { ...prev, avatar_url: null } : null);
+            setSavedAvatarUrl(null);
+            clearPrescriptionProfileCache(user.id);
+            queryClient.invalidateQueries({ queryKey: ['myProfile', user.id] });
+            await refreshAuth().catch(() => {});
+            toast.success('Profile photo removed — default photo is active');
         } catch (err: any) {
             console.error(err);
-            toast.error(err.message || 'Failed to delete photo');
+            toast.error(err?.message || 'Failed to delete photo');
         } finally {
             setUploading(false);
         }
@@ -1345,17 +1413,17 @@ export default function DoctorProfile() {
                                 role="button"
                                 tabIndex={0}
                                 aria-label="Open profile photo"
-                                onClick={() => setImagePreviewUrl(getAvatarUrl(profile?.avatar_url))}
+                                onClick={() => setImagePreviewUrl(pendingAvatarPreview || getAvatarUrl(profile?.avatar_url))}
                                 onKeyDown={(event) => {
                                     if (event.key === 'Enter' || event.key === ' ') {
                                         event.preventDefault();
-                                        setImagePreviewUrl(getAvatarUrl(profile?.avatar_url));
+                                        setImagePreviewUrl(pendingAvatarPreview || getAvatarUrl(profile?.avatar_url));
                                     }
                                 }}
                                 className="w-28 h-36 sm:w-36 sm:h-44 rounded-2xl sm:rounded-[2rem] bg-slate-100 dark:bg-slate-800 shadow-lg overflow-hidden flex items-center justify-center transform transition-all duration-500 group-hover:scale-105 border-4 border-slate-900/[0.06] dark:border-slate-800 relative cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                             >
                                 <img
-                                    src={getAvatarUrl(profile?.avatar_url)}
+                                    src={pendingAvatarPreview || getAvatarUrl(profile?.avatar_url)}
                                     className="w-full h-full object-cover"
                                     alt="Profile"
                                     onError={(e) => {
@@ -1403,7 +1471,62 @@ export default function DoctorProfile() {
                                     </div>
                                 )}
                             </div>
+                            {(pendingAvatarFile || pendingAvatarPreview) && (
+                                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-2">
+                                    <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                                        New photo selected — click Save Photo to apply
+                                    </span>
+                                </div>
+                            )}
                             <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 justify-center sm:justify-start pt-2.5">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={savingAvatar}
+                                    className="rounded-full border-slate-900/[0.06] dark:border-white/[0.04] bg-white/80 dark:bg-slate-900/90 gap-1.5 font-bold h-9 px-4 text-xs shadow-xs hover:bg-white dark:hover:bg-slate-800 whitespace-nowrap"
+                                    onClick={() => fileInputRef.current?.click()}
+                                >
+                                    <Camera className="w-3.5 h-3.5" />
+                                    Change Photo
+                                </Button>
+                                {pendingAvatarFile && (
+                                    <>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            disabled={savingAvatar}
+                                            onClick={() => void handleSaveAvatar()}
+                                            className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 font-bold h-9 px-4 text-xs whitespace-nowrap"
+                                        >
+                                            {savingAvatar ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                                            Save Photo
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={savingAvatar}
+                                            onClick={clearPendingAvatar}
+                                            className="rounded-full gap-1.5 font-bold h-9 px-4 text-xs whitespace-nowrap"
+                                        >
+                                            Cancel
+                                        </Button>
+                                    </>
+                                )}
+                                {(profile?.avatar_url || pendingAvatarFile) && !pendingAvatarFile && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={uploading}
+                                        onClick={handleDeletePhoto}
+                                        className="rounded-full border-red-500/25 bg-red-500/[0.08] text-red-600 hover:bg-red-500/[0.14] gap-1.5 font-bold h-9 px-4 text-xs whitespace-nowrap"
+                                    >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                        Remove Photo
+                                    </Button>
+                                )}
                                 <Button
                                     variant="outline"
                                     size="sm"
@@ -2023,26 +2146,85 @@ export default function DoctorProfile() {
 
                                         <div className="space-y-2 pt-2">
                                             <Label className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Doctor Passport Avatar</Label>
-                                            <div className="grid grid-cols-4 gap-2.5 p-3 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800">
+                                            <div className="grid grid-cols-5 gap-2 p-3 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        clearPendingAvatar();
+                                                        setProfile(p => ({ ...p!, avatar_url: null }));
+                                                    }}
+                                                    className={cn(
+                                                        "relative aspect-square rounded-xl overflow-hidden border-2 transition-all hover:scale-105 bg-white dark:bg-slate-800 shadow-xs flex items-center justify-center",
+                                                        !profile?.avatar_url ? "border-primary ring-2 ring-primary/30 scale-105" : "border-slate-200 dark:border-slate-700 opacity-75 hover:opacity-100"
+                                                    )}
+                                                    title="Default Avatar"
+                                                >
+                                                    <img src={AVATAR_OPTIONS[2].url} className="w-full h-full object-cover" alt="Default Avatar" />
+                                                    <span className="absolute bottom-0 inset-x-0 bg-black/55 text-white text-[8px] font-black uppercase tracking-wider py-0.5">Default</span>
+                                                    {!profile?.avatar_url && (
+                                                        <div className="absolute inset-0 bg-primary/20 flex items-center justify-center">
+                                                            <CheckCircle2 className="w-5 h-5 text-primary drop-shadow-sm" />
+                                                        </div>
+                                                    )}
+                                                </button>
                                                 {AVATAR_OPTIONS.map((opt) => (
                                                     <button
                                                         key={opt.url}
                                                         type="button"
-                                                        onClick={() => setProfile(p => ({ ...p!, avatar_url: opt.url }))}
+                                                        onClick={() => {
+                                                            clearPendingAvatar();
+                                                            setProfile(p => ({ ...p!, avatar_url: opt.url }));
+                                                        }}
                                                         className={cn(
                                                             "relative aspect-square rounded-xl overflow-hidden border-2 transition-all hover:scale-105 bg-white dark:bg-slate-800 shadow-xs",
-                                                            getAvatarUrl(profile?.avatar_url) === opt.url ? "border-primary ring-2 ring-primary/30 scale-105" : "border-slate-200 dark:border-slate-700 opacity-75 hover:opacity-100"
+                                                            profile?.avatar_url === opt.url ? "border-primary ring-2 ring-primary/30 scale-105" : "border-slate-200 dark:border-slate-700 opacity-75 hover:opacity-100"
                                                         )}
                                                         title={opt.name}
                                                     >
                                                         <img src={opt.url} className="w-full h-full object-cover" alt={opt.name} />
-                                                        {getAvatarUrl(profile?.avatar_url) === opt.url && (
+                                                        {profile?.avatar_url === opt.url && (
                                                             <div className="absolute inset-0 bg-primary/20 flex items-center justify-center">
                                                                 <CheckCircle2 className="w-5 h-5 text-primary drop-shadow-sm" />
                                                             </div>
                                                         )}
                                                     </button>
                                                 ))}
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    disabled={savingAvatar}
+                                                    onClick={() => fileInputRef.current?.click()}
+                                                    className="rounded-full gap-1.5 font-bold h-8 px-3 text-[11px]"
+                                                >
+                                                    <Camera className="w-3.5 h-3.5" /> Upload Custom Photo
+                                                </Button>
+                                                {pendingAvatarFile && (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        disabled={savingAvatar}
+                                                        onClick={() => void handleSaveAvatar()}
+                                                        className="rounded-full gap-1.5 font-bold h-8 px-3 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white"
+                                                    >
+                                                        {savingAvatar ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                                                        Save Photo
+                                                    </Button>
+                                                )}
+                                                {profile?.avatar_url && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        disabled={uploading}
+                                                        onClick={handleDeletePhoto}
+                                                        className="rounded-full gap-1.5 font-bold h-8 px-3 text-[11px] text-red-600 border-red-200"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" /> Use Default Photo
+                                                    </Button>
+                                                )}
                                             </div>
                                         </div>
                                     </div>
@@ -2396,14 +2578,15 @@ export default function DoctorProfile() {
 
                     <DialogFooter className="p-6 sm:p-8 bg-white/90 dark:bg-slate-900/90 border-t border-slate-900/[0.06] dark:border-white/[0.08] flex items-center justify-between">
                         <Button variant="ghost" onClick={() => setShowAddProtocolDialog(false)} className="rounded-full font-bold h-11 px-7 uppercase text-[10px] tracking-widest dark:text-slate-300">Cancel</Button>
-                        <Button 
+                        <PaperButton 
                             onClick={handleSaveProtocol} 
-                            disabled={isSavingProtocol || !newProtocolName || newProtocolMedicines.length === 0}
+                            loading={isSavingProtocol}
+                            icon={<Save className="w-4 h-4" />}
+                            disabled={!newProtocolName || newProtocolMedicines.length === 0}
                             className="rounded-full font-black h-11 px-9 uppercase text-[10px] tracking-widest"
                         >
-                            {isSavingProtocol ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}
                             Save Protocol
-                        </Button>
+                        </PaperButton>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
@@ -2484,7 +2667,7 @@ export default function DoctorProfile() {
                         </DialogDescription>
                     </DialogHeader>
                     <div className="py-2">
-                        <HoldToDeleteButton
+                        <ShredDelete
                             loading={deletingProtocol}
                             durationMs={1500}
                             idleLabel="Hold 1.5s to Delete Protocol"

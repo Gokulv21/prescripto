@@ -22,11 +22,13 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { adminOverrideSubscription, getSubscriptionSnapshot } from "@/lib/subscriptionService";
 import SubscriptionCheckoutModal from "@/components/SubscriptionCheckoutModal";
+import PaperStamp from "@/components/paper/PaperStamp";
 
 export default function SaaSManagement() {
   const [activeTab, setActiveTab] = useState<'subscription' | 'usage' | 'piko' | 'audit'>('subscription');
   const [pikoSearchTerm, setPikoSearchTerm] = useState("");
   const [checkoutClinic, setCheckoutClinic] = useState<any | null>(null);
+  const [stampClinicId, setStampClinicId] = useState<string | null>(null);
 
   const { data: clinicsList = [], refetch: refetchClinics } = useQuery({
     queryKey: ['saas_clinics_subscriptions'],
@@ -138,8 +140,14 @@ export default function SaaSManagement() {
                     return (
                       <div
                         key={c.id}
-                        className="flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl border border-border/70 bg-muted/20 p-4"
+                        className="relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl border border-border/70 bg-muted/20 p-4"
                       >
+                        <PaperStamp
+                          show={Boolean(stampClinicId) && stampClinicId === c.id}
+                          label="EXTENDED"
+                          subLabel="+30d PRO"
+                          className="right-3 top-1/2 -translate-y-1/2"
+                        />
                         <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-black text-sm text-foreground">{c.name}</span>
@@ -180,6 +188,8 @@ export default function SaaSManagement() {
                               try {
                                 await adminOverrideSubscription(c.id, 'pro', 'active', 30);
                                 toast.success(`${c.name} extended +30d Pro`);
+                                setStampClinicId(c.id);
+                                window.setTimeout(() => setStampClinicId((prev) => (prev === c.id ? null : prev)), 1100);
                                 refetchClinics();
                               } catch (e: any) {
                                 toast.error(e?.message || 'Run subscription SQL migration first');

@@ -17,7 +17,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { HoldToDeleteButton } from '@/components/ui/HoldToDeleteButton';
+import { ShredDelete } from '@/components/paper/ShredDelete';
+import PaperButton from '@/components/paper/PaperButton';
 import { toast } from 'sonner';
 import { 
   Users, UserPlus, Trash2, Eye, EyeOff, Loader2, Shield, RefreshCw, 
@@ -457,14 +458,15 @@ export default function UserManagement() {
                 </div>
               )}
 
-              <Button
+              <PaperButton
                 onClick={createUser}
-                disabled={creating || isSelectedRoleAtLimit}
-                className="w-full h-11 rounded-full font-extrabold text-xs uppercase tracking-wider disabled:opacity-60"
+                loading={creating}
+                icon={<UserPlus className="w-4 h-4" />}
+                disabled={isSelectedRoleAtLimit}
+                className="w-full h-11 font-extrabold text-xs uppercase tracking-wider"
               >
-                {creating ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <UserPlus className="w-4 h-4 mr-2" />}
                 {isSelectedRoleAtLimit ? 'Plan Limit Reached — Upgrade to Add More' : 'Register Team Member'}
-              </Button>
+              </PaperButton>
             </div>
           </motion.div>
 
@@ -770,7 +772,7 @@ export default function UserManagement() {
           </DialogHeader>
 
           <div className="py-2">
-            <HoldToDeleteButton
+            <ShredDelete
               loading={removeDialog.processing}
               durationMs={1500}
               idleLabel="Hold 1.5s to Move to Former Staff"

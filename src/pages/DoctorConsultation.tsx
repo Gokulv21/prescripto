@@ -34,7 +34,7 @@ import HistoryViewer from '@/components/consultation/HistoryViewer';
 import ConsultationForm from '@/components/consultation/ConsultationForm';
 import { useModalBackHandler } from '@/lib/backNavigation';
 import { SwipeablePrescriptionView } from '@/components/SwipeablePrescriptionView';
-import { HoldToDeleteButton } from '@/components/ui/HoldToDeleteButton';
+import { ShredDelete } from '@/components/paper/ShredDelete';
 import type { Clinic } from '@/types/clinic';
 
 export default function DoctorConsultation() {
@@ -1497,7 +1497,7 @@ Wishing you a quick recovery!
           </DialogHeader>
 
           <div className="py-2">
-            <HoldToDeleteButton
+            <ShredDelete
               durationMs={2000}
               loading={saving}
               idleLabel="Hold 2s to Delete Visit"

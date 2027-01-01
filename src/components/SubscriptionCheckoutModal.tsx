@@ -10,6 +10,9 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { CheckCircle2, CreditCard, Loader2, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
+import PaperStamp from '@/components/paper/PaperStamp';
+import PaperButton from '@/components/paper/PaperButton';
+import PeelCard from '@/components/paper/PeelCard';
 import { cn } from '@/lib/utils';
 import {
   SUBSCRIPTION_PLANS,
@@ -38,6 +41,7 @@ export default function SubscriptionCheckoutModal({
 }: SubscriptionCheckoutModalProps) {
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
+  const [stampedPlan, setStampedPlan] = useState<string | null>(null);
 
   const handleSubscribe = async (planId: PaidPlanId) => {
     if (!clinicId) return;
@@ -50,7 +54,11 @@ export default function SubscriptionCheckoutModal({
       }
       toast.success(`Subscribed to ${planId.toUpperCase()} (${cycle}) via Test Gateway!`);
       onActivated?.();
-      onOpenChange(false);
+      setStampedPlan(planId);
+      window.setTimeout(() => {
+        setStampedPlan(null);
+        onOpenChange(false);
+      }, 700);
     } catch (err: any) {
       toast.error(err?.message || 'Checkout failed');
     } finally {
@@ -60,7 +68,13 @@ export default function SubscriptionCheckoutModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl rounded-3xl border border-white/70 dark:border-white/15 bg-white/90 dark:bg-slate-900/90">
+      <DialogContent className="relative overflow-hidden max-w-4xl rounded-3xl border border-white/70 dark:border-white/15 bg-white/90 dark:bg-slate-900/90">
+        <PaperStamp
+          show={Boolean(stampedPlan)}
+          label="ACTIVATED"
+          subLabel={stampedPlan ? `${stampedPlan.toUpperCase()} · ${cycle.toUpperCase()}` : undefined}
+          className="right-5 top-5"
+        />
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg font-black">
             <Sparkles className="w-5 h-5 text-primary" />
@@ -71,7 +85,7 @@ export default function SubscriptionCheckoutModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex items-center justify-center gap-2 py-2">
+        <PeelCard cornerLabel="2 Months Free" className="flex items-center justify-center gap-2 py-2 mx-auto rounded-full">
           {(['monthly', 'yearly'] as const).map((c) => (
             <button
               key={c}
@@ -87,7 +101,7 @@ export default function SubscriptionCheckoutModal({
               {c === 'monthly' ? 'Monthly Billing' : 'Yearly (2 Months Free)'}
             </button>
           ))}
-        </div>
+        </PeelCard>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
           {SUBSCRIPTION_PLANS.map((plan) => {
@@ -129,8 +143,10 @@ export default function SubscriptionCheckoutModal({
                   </ul>
                 </div>
 
-                <Button
+                <PaperButton
                   type="button"
+                  loading={loadingPlan === plan.id}
+                  icon={<CreditCard className="w-4 h-4" />}
                   disabled={!LIVE_PAYMENTS_ENABLED || loadingPlan !== null}
                   onClick={() => {
                     if (!LIVE_PAYMENTS_ENABLED) {
@@ -141,13 +157,8 @@ export default function SubscriptionCheckoutModal({
                   }}
                   className="w-full rounded-xl font-bold gap-2"
                 >
-                  {loadingPlan === plan.id ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <CreditCard className="w-4 h-4" />
-                  )}
                   {isCurrent ? 'Extend Plan' : `Choose ${plan.name}`}
-                </Button>
+                </PaperButton>
               </div>
             );
           })}

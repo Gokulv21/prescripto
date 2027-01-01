@@ -10,7 +10,8 @@ import {
   ShieldCheck, User, Mail, Lock, Globe, Sparkles, Trash2,
   ShieldX, History, AlertCircle, Search, RefreshCw, Clock, MessageSquare, Filter, Crown, RotateCcw
 } from "lucide-react";
-import { HoldToDeleteButton } from "@/components/ui/HoldToDeleteButton";
+import { ShredDelete } from "@/components/paper/ShredDelete";
+import PaperButton from "@/components/paper/PaperButton";
 import { getSubscriptionSnapshot, SUBSCRIPTION_PLANS, type PaidPlanId } from "@/lib/subscriptionService";
 import { sendClinicWelcomeEmail } from "@/lib/emailjsService";
 import { getPasswordPolicyError } from "@/lib/passwordPolicy";
@@ -811,13 +812,13 @@ export default function ClinicSelection() {
                       </div>
                     </div>
                   </div>
-                  <Button
+                  <PaperButton
                     type="submit"
-                    disabled={isCreating}
-                    className="w-full h-14 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-xs tracking-widest gap-2 shadow-lg shadow-blue-500/20 transition-all active:scale-[0.98]"
+                    loading={isCreating}
+                    className="w-full h-14 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-xs tracking-widest gap-2 shadow-lg shadow-blue-500/20"
                   >
-                    {isCreating ? <Loader2 className="w-5 h-5 animate-spin" /> : "Verify & Launch Clinic"}
-                  </Button>
+                    {isCreating ? "Launching..." : "Verify & Launch Clinic"}
+                  </PaperButton>
                 </form>
               </DialogContent>
             </Dialog>
@@ -1495,7 +1496,7 @@ export default function ClinicSelection() {
               />
             </div>
 
-            <HoldToDeleteButton
+            <ShredDelete
               disabled={
                 deleteDialog.confirmText.trim().toLowerCase() !==
                 String(deleteDialog.clinic?.slug || '').trim().toLowerCase()

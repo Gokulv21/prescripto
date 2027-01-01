@@ -53,6 +53,8 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { resolveClinicLogoUrl } from '@/lib/clinicLogo';
 import QrCameraScannerModal from '@/components/QrCameraScannerModal';
+import PaperButton from '@/components/paper/PaperButton';
+import PaperTicket, { TearStub } from '@/components/paper/PaperTicket';
 import ClinicVectorBackdrop from '@/components/ClinicVectorBackdrop';
 import {
   ClinicStaffSchedule,
@@ -668,7 +670,7 @@ export default function PublicBooking() {
                       ? 'Day'
                       : 'Yrs';
                 return (
-                  <div
+                  <PaperTicket
                     key={appt.id}
                     className={cn(glassCardClass, 'overflow-hidden')}
                   >
@@ -782,14 +784,12 @@ export default function PublicBooking() {
 
                       <div className="flex flex-wrap gap-2.5 pt-1">
                         {(appt.status === 'scheduled' || appt.status === 'checked_in') && (
-                          <Button
-                            type="button"
-                            variant="outline"
+                          <TearStub
                             onClick={() => setCancelWarningAppt(appt)}
-                            className="rounded-full font-bold text-xs text-rose-600 border-rose-300/70 bg-white/70 hover:bg-rose-50 dark:bg-slate-800/70 dark:hover:bg-rose-950/30 flex-1 h-10"
+                            className="text-xs text-rose-600 border-rose-300/70 bg-white/70 hover:bg-rose-50 dark:bg-slate-800/70 dark:hover:bg-rose-950/30 flex-1 h-10"
                           >
                             Cancel Appointment
-                          </Button>
+                          </TearStub>
                         )}
                         <Button
                           type="button"
@@ -803,7 +803,7 @@ export default function PublicBooking() {
                         </Button>
                       </div>
                     </div>
-                  </div>
+                  </PaperTicket>
                 );
               })}
             </motion.div>
@@ -1327,20 +1327,21 @@ export default function PublicBooking() {
                 )}
               </AnimatePresence>
 
-              <Button
+              <PaperButton
                 type="submit"
-                disabled={submitting || !selectedTime}
-                className="w-full h-12 rounded-full font-black text-sm gap-2 transition-all active:scale-[0.98]"
+                loading={submitting}
+                disabled={!selectedTime}
+                className="w-full h-12 bg-blue-600 hover:bg-blue-700 text-white font-black text-sm gap-2 shadow-md"
               >
                 {submitting ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Confirming...</span>
                 ) : (
                   <>
                     <span>Confirm Appointment</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
-              </Button>
+              </PaperButton>
             </form>
           </motion.div>
         )}

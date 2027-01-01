@@ -18,7 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { HoldToDeleteButton } from '@/components/ui/HoldToDeleteButton';
+import { ShredDelete } from '@/components/paper/ShredDelete';
 import { toast } from 'sonner';
 import {
   Receipt, Plus, Trash2, Loader2, Save, Lock, AlertTriangle, Sparkles, IndianRupee,
@@ -625,7 +625,7 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
             <Button type="button" variant="outline" disabled={dataActionBusy} onClick={() => setDataAction(null)} className="rounded-xl">Cancel</Button>
             {dataAction === 'delete' ? (
               <div className="w-full sm:w-auto sm:min-w-60">
-                <HoldToDeleteButton
+                <ShredDelete
                   durationMs={2000}
                   disabled={!dataRange.from || !dataRange.to}
                   loading={dataActionBusy}
@@ -659,7 +659,7 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
             </DialogDescription>
           </DialogHeader>
           <div className="py-2">
-            <HoldToDeleteButton
+            <ShredDelete
               loading={deletingItem}
               durationMs={1500}
               idleLabel="Hold 1.5s to Delete Fee Item"

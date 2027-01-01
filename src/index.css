@@ -684,3 +684,114 @@ button:not(:disabled):active,
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* ── Paper UI Interaction Language ─────────────────────────────── */
+@keyframes paper-tear {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 1; }
+  45% { transform: translate3d(6px, 3px, 0) rotate(2.5deg); opacity: 0.85; }
+  100% { transform: translate3d(28px, 14px, 0) rotate(8deg); opacity: 0.25; }
+}
+
+.paper-surface {
+  background-color: #fffdf7;
+  background-image:
+    radial-gradient(circle at 18% 22%, rgba(148, 163, 184, 0.09) 0, transparent 42%),
+    radial-gradient(circle at 82% 78%, rgba(180, 140, 90, 0.08) 0, transparent 45%),
+    repeating-linear-gradient(0deg, rgba(120, 113, 108, 0.035) 0 1px, transparent 1px 4px);
+}
+
+.dark .paper-surface {
+  background-color: #16181d;
+  background-image:
+    radial-gradient(circle at 18% 22%, rgba(255, 255, 255, 0.04) 0, transparent 42%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 4px);
+}
+
+.paper-stamp {
+  filter: url(#none);
+  box-shadow: inset 0 0 0 1px currentColor, 0 2px 10px rgba(15, 23, 42, 0.10);
+  -webkit-mask-image: radial-gradient(circle at 30% 40%, rgba(0, 0, 0, 0.92) 0, #000 55%, rgba(0, 0, 0, 0.86) 100%);
+  mask-image: radial-gradient(circle at 30% 40%, rgba(0, 0, 0, 0.92) 0, #000 55%, rgba(0, 0, 0, 0.86) 100%);
+}
+
+.paper-stamp::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  background: radial-gradient(circle at 70% 30%, currentColor 0, transparent 58%);
+  opacity: 0.10;
+  pointer-events: none;
+}
+
+.paper-peel-card {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.paper-peel-corner {
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border-bottom-right-radius: 1.5rem;
+}
+
+.paper-peel-flap {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 34px;
+  height: 34px;
+  background: linear-gradient(135deg, transparent 46%, rgba(255, 255, 255, 0.96) 47%, #e2e8f0 72%, #cbd5e1 100%);
+  clip-path: polygon(100% 0, 0 100%, 100% 100%);
+  box-shadow: -4px -4px 10px rgba(15, 23, 42, 0.16);
+  transform-origin: bottom right;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.32s ease;
+}
+
+.dark .paper-peel-flap {
+  background: linear-gradient(135deg, transparent 46%, rgba(51, 65, 85, 0.96) 47%, #334155 72%, #1e293b 100%);
+}
+
+.paper-peel-card:hover .paper-peel-flap,
+.paper-peel-card:focus-within .paper-peel-flap {
+  transform: scale(1.28) rotate(-3deg);
+  box-shadow: -8px -8px 16px rgba(15, 23, 42, 0.22);
+}
+
+.paper-perforation {
+  background-image: radial-gradient(circle, rgba(15, 23, 42, 0.10) 1px, transparent 1px);
+  background-size: 8px 8px;
+}
+
+.paper-stub {
+  background-image: repeating-linear-gradient(0deg, rgba(120, 113, 108, 0.045) 0 1px, transparent 1px 4px);
+}
+
+.paper-shred-strip {
+  display: block;
+  height: 100%;
+  transform-origin: top center;
+  animation: paper-shred-fall 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes paper-shred-fall {
+  0% { transform: translateY(0) scaleY(1); opacity: 0.95; }
+  55% { transform: translateY(8%) scaleY(0.82); opacity: 0.8; }
+  100% { transform: translateY(110%) scaleY(0.55); opacity: 0; }
+}
+
+.paper-tear-stub.is-tearing {
+  transform-origin: left center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paper-peel-flap,
+  .paper-peel-card:hover .paper-peel-flap,
+  .paper-peel-card:focus-within .paper-peel-flap,
+  .paper-shred-strip,
+  .paper-tear-stub.is-tearing {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
+  }
+}

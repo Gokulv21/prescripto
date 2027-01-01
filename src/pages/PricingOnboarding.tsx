@@ -35,6 +35,9 @@ import ClinicVectorBackdrop from '@/components/ClinicVectorBackdrop';
 import { ZevoxLogo } from '@/components/ZevoxLogo';
 import logo from '@/assets/logo.png';
 import { getPasswordPolicyError } from '@/lib/passwordPolicy';
+import PaperButton from '@/components/paper/PaperButton';
+import PaperStamp from '@/components/paper/PaperStamp';
+import PeelCard from '@/components/paper/PeelCard';
 
 function loadRazorpayScript(): Promise<boolean> {
   return new Promise((resolve) => {
@@ -327,7 +330,13 @@ export default function PricingOnboarding() {
               transition={{ duration: 0.35 }}
               className="py-12"
             >
-              <Card className="max-w-md mx-auto rounded-[28px] p-8 text-center space-y-5 border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 shadow-2xl">
+              <Card className="relative overflow-hidden max-w-md mx-auto rounded-[28px] p-8 text-center space-y-5 border border-white/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 shadow-2xl">
+                <PaperStamp
+                  show={celebratingPayment}
+                  label="PAID"
+                  subLabel={`₹${paymentReceipt.amountInr}`}
+                  className="right-5 top-5"
+                />
                 <motion.div
                   initial={{ scale: 0 }}
                   animate={{ scale: [0, 1.15, 1] }}
@@ -629,19 +638,15 @@ export default function PricingOnboarding() {
                       </div>
                     </div>
 
-                    <Button
+                    <PaperButton
                       type="submit"
-                      variant="ghost"
-                      disabled={submittingOnboard || usernameStatus === 'taken' || !passwordsMatch || !acceptedTerms}
-                      className="w-full h-11 rounded-full font-semibold text-sm gap-2 mt-2 bg-white/90 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 shadow-[0_4px_14px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] transition-all active:scale-[0.98]"
+                      loading={submittingOnboard}
+                      disabled={usernameStatus === 'taken' || !passwordsMatch || !acceptedTerms}
+                      icon={<Sparkles className="w-4 h-4" />}
+                      className="w-full h-11 font-semibold text-sm gap-2 mt-2 bg-white/90 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 shadow-[0_4px_14px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.9)]"
                     >
-                      {submittingOnboard ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Sparkles className="w-4 h-4" />
-                      )}
                       Create Clinic &amp; Launch
-                    </Button>
+                    </PaperButton>
                   </form>
                 </CardContent>
               </Card>
@@ -666,7 +671,7 @@ export default function PricingOnboarding() {
                     </p>
                   </div>
 
-                  <div className="inline-flex items-center gap-1 bg-slate-900/[0.06] dark:bg-white/[0.08] p-1 rounded-full border border-slate-900/[0.04] dark:border-white/10 shrink-0 self-start lg:self-end">
+                  <PeelCard cornerLabel="2 Months Free" className="inline-flex items-center gap-1 bg-slate-900/[0.06] dark:bg-white/[0.08] p-1 rounded-full border border-slate-900/[0.04] dark:border-white/10 shrink-0 self-start lg:self-end">
                     {(['monthly', 'yearly'] as const).map((c) => (
                       <button
                         key={c}
@@ -687,7 +692,7 @@ export default function PricingOnboarding() {
                         )}
                       </button>
                     ))}
-                  </div>
+                  </PeelCard>
                 </div>
 
                 {/* Pre-Launch KYC Notice when LIVE_PAYMENTS_ENABLED is false */}
@@ -774,29 +779,18 @@ export default function PricingOnboarding() {
                           </ul>
                         </div>
 
-                        <Button
+                        <PaperButton
                           type="button"
-                          variant="ghost"
+                          loading={loadingPlan === plan.id}
+                          icon={!LIVE_PAYMENTS_ENABLED ? <Lock className="w-3.5 h-3.5" /> : <CreditCard className="w-3.5 h-3.5" />}
                           disabled={!LIVE_PAYMENTS_ENABLED || loadingPlan !== null}
                           onClick={() => handleStartSubscribe(plan.id)}
-                          className="w-full h-10 rounded-full font-semibold text-xs gap-2 transition-all bg-white/90 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] disabled:opacity-70"
+                          className="w-full h-10 font-semibold text-xs gap-2 bg-white/90 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.9)]"
                         >
-                          {!LIVE_PAYMENTS_ENABLED ? (
-                            <>
-                              <Lock className="w-3.5 h-3.5" />
-                              Coming Soon · ₹{price.toLocaleString('en-IN')}
-                            </>
-                          ) : (
-                            <>
-                              {loadingPlan === plan.id ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <CreditCard className="w-3.5 h-3.5" />
-                              )}
-                              Get {plan.name} · ₹{price.toLocaleString('en-IN')}
-                            </>
-                          )}
-                        </Button>
+                          {!LIVE_PAYMENTS_ENABLED
+                            ? `Coming Soon · ₹${price.toLocaleString('en-IN')}`
+                            : `Get ${plan.name} · ₹${price.toLocaleString('en-IN')}`}
+                        </PaperButton>
                       </div>
                     );
                   })}

@@ -8,6 +8,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import PaperStamp from '@/components/paper/PaperStamp';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
@@ -735,7 +736,13 @@ export default function BillingModal({
 
         {activeReceipt && !isEditingExisting ? (
           /* ── RECEIPT PREVIEW & PRINT VIEW ── */
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+          <div className="relative min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+            <PaperStamp
+              show={activeReceipt.payment_status === 'paid'}
+              label="PAID"
+              subLabel={activeReceipt.payment_mode ? activeReceipt.payment_mode.toUpperCase() : undefined}
+              className="right-4 top-16 sm:right-6"
+            />
             <div className={cn(
               "flex flex-wrap items-center justify-between gap-3 border px-4 py-3 rounded-2xl",
               activeReceipt.payment_status === 'cancelled'
