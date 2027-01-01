@@ -182,22 +182,72 @@ export default function Billing() {
     anchor: 'main' | 'dock';
   } | null>(null);
   const collectedBreakdownRef = useRef<HTMLDivElement>(null);
+  const collectedBreakdownAnchorRef = useRef<HTMLButtonElement | null>(null);
+  const billingListRef = useRef<HTMLDivElement>(null);
+  const [billingViewport, setBillingViewport] = useState<{ left: number; width: number } | null>(null);
 
-  const openCollectedBreakdown = (event: ReactMouseEvent<HTMLButtonElement>, anchor: 'main' | 'dock') => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const panelWidth = anchor === 'main'
-      ? Math.min(Math.max(rect.width, 300), window.innerWidth - 24)
-      : Math.min(320, window.innerWidth - 24);
+  useEffect(() => {
+    const main = document.querySelector('main');
+    if (!main) return;
+    const content = billingListRef.current || main;
+    const measure = () => {
+      const rect = content.getBoundingClientRect();
+      const next = { left: Math.round(rect.left), width: Math.round(rect.width) };
+      setBillingViewport((current) => current && current.left === next.left && current.width === next.width ? current : next);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(main);
+    if (content !== main) observer.observe(content);
+    measure();
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [activeSubTab]);
+
+  const getCollectedBreakdownPosition = (button: HTMLButtonElement, anchor: 'main' | 'dock') => {
+    const rect = button.getBoundingClientRect();
+    const panelWidth = Math.min(Math.max(rect.width, 220), window.innerWidth - 24);
     const nextLeft = rect.left;
     const nextTop = rect.bottom + 8;
-    const position = {
-      left: Math.max(12, Math.min(nextLeft, window.innerWidth - panelWidth - 12)),
-      top: Math.max(12, Math.min(nextTop, window.innerHeight - 160)),
+    return {
+      left: Math.round(Math.max(12, Math.min(nextLeft, window.innerWidth - panelWidth - 12))),
+      top: Math.round(Math.max(12, Math.min(nextTop, window.innerHeight - 160))),
       width: panelWidth,
       anchor,
     };
+  };
+
+  const openCollectedBreakdown = (event: ReactMouseEvent<HTMLButtonElement>, anchor: 'main' | 'dock') => {
+    const position = getCollectedBreakdownPosition(event.currentTarget, anchor);
+    collectedBreakdownAnchorRef.current = event.currentTarget;
     setCollectedBreakdownPosition((current) => current?.anchor === anchor ? null : position);
   };
+
+  useEffect(() => {
+    if (!collectedBreakdownPosition) return;
+    const anchor = collectedBreakdownAnchorRef.current;
+    if (!anchor) return;
+    const updatePosition = () => {
+      const next = getCollectedBreakdownPosition(anchor, collectedBreakdownPosition.anchor);
+      setCollectedBreakdownPosition((current) => {
+        if (!current || current.anchor !== next.anchor) return current;
+        if (current.left === next.left && current.top === next.top && current.width === next.width) return current;
+        return next;
+      });
+    };
+    const observer = new ResizeObserver(updatePosition);
+    observer.observe(anchor);
+    if (anchor.parentElement) observer.observe(anchor.parentElement);
+    const main = anchor.closest('main');
+    if (main) observer.observe(main);
+    window.addEventListener('resize', updatePosition);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [collectedBreakdownPosition?.anchor]);
 
   useEffect(() => {
     if (!collectedBreakdownPosition) return;
@@ -524,8 +574,9 @@ export default function Billing() {
             initial={false}
             animate={{ y: dockVisible ? 0 : -240, opacity: dockVisible ? 1 : 0 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            style={billingViewport ? { left: billingViewport.left, width: billingViewport.width } : undefined}
             className={cn(
-              'fixed inset-x-3 top-[72px] z-40 rounded-2xl border border-slate-900/[0.08] bg-white/90 p-2.5 shadow-[0_14px_36px_-10px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-2xl dark:border-white/[0.12] dark:bg-slate-900/90 dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.7)] sm:inset-x-6 md:left-[116px] md:right-5 space-y-2',
+              'fixed top-[72px] z-40 rounded-2xl border border-slate-900/[0.08] bg-white/90 p-2.5 shadow-[0_14px_36px_-10px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-2xl dark:border-white/[0.12] dark:bg-slate-900/90 dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.7)] space-y-2 will-change-[left,width]',
               !dockVisible && 'pointer-events-none invisible'
             )}
           >
@@ -1006,7 +1057,7 @@ export default function Billing() {
           )}
 
           {/* Today's Invoices List */}
-          <div className="space-y-3">
+          <div ref={billingListRef} className="space-y-3">
             {loadingInvoices ? (
               <div className="py-12 flex flex-col items-center justify-center text-muted-foreground gap-2">
                 <Loader2 className="w-6 h-6 animate-spin text-primary" />
@@ -1204,7 +1255,7 @@ export default function Billing() {
           animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
           transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           style={{ top: collectedBreakdownPosition.top, left: collectedBreakdownPosition.left, width: collectedBreakdownPosition.width, maxHeight: `min(520px, calc(100dvh - ${collectedBreakdownPosition.top}px - 12px))`, transformOrigin: 'top left' }}
-          className="fixed z-[130] rounded-[22px] border border-white/70 bg-background/95 p-3.5 shadow-[0_22px_65px_-20px_rgba(15,23,42,0.38)] backdrop-blur-2xl dark:border-white/15"
+          className="fixed z-[130] rounded-[22px] border border-white/70 bg-background/95 p-3.5 shadow-[0_22px_65px_-20px_rgba(15,23,42,0.38)] backdrop-blur-2xl dark:border-white/15 will-change-[left,width,top]"
         >
           <div className="mb-3 flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
