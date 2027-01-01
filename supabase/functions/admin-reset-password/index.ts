@@ -77,16 +77,24 @@ serve(async (req) => {
       )
     }
 
-    if (!newPassword || typeof newPassword !== 'string' || newPassword.trim().length < 6) {
+    const rawPassword = typeof newPassword === 'string' ? newPassword : ''
+    if (rawPassword.length < 8) {
       return new Response(
-        JSON.stringify({ error: 'Password must be at least 6 characters long.' }),
+        JSON.stringify({ error: 'Password must be at least 8 characters long.' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
       )
     }
 
-    if (newPassword.length > 72) {
+    if (rawPassword.length > 72) {
       return new Response(
         JSON.stringify({ error: 'Password cannot exceed 72 characters.' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+      )
+    }
+
+    if (!/[a-z]/.test(rawPassword) || !/[A-Z]/.test(rawPassword) || !/[0-9]/.test(rawPassword)) {
+      return new Response(
+        JSON.stringify({ error: 'Password must include uppercase, lowercase and a number.' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
       )
     }
@@ -200,7 +208,7 @@ serve(async (req) => {
     // 5. Update password via Supabase Admin SDK
     const { error: resetError } = await adminClient.auth.admin.updateUserById(
       userId,
-      { password: newPassword.trim() }
+      { password: rawPassword }
     )
 
     if (resetError) {

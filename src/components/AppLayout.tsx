@@ -283,10 +283,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
               <div className="whitespace-nowrap">
                 <div className="flex items-center gap-1.5">
                   <h2 className="font-extrabold text-slate-900 dark:text-white text-base tracking-tight leading-none">PreScripto</h2>
-                  <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20">
-                    <ZevoxLogo size={11} showText={false} />
-                    <span>by Zevox</span>
-                  </span>
+                  <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap">by Zevox</span>
                 </div>
                 <p className="text-[10px] text-muted-foreground font-bold mt-1 truncate">{profile?.full_name}</p>
               </div>
@@ -429,9 +426,8 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
               <span className="font-black text-[15px] sm:text-base tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
                 PreScripto
               </span>
-              <span className="inline-flex items-center gap-1 text-[8px] font-black text-primary uppercase tracking-widest whitespace-nowrap mt-0.5">
-                <ZevoxLogo size={10} showText={false} />
-                <span>by Zevox</span>
+              <span className="text-[9px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap mt-0.5">
+                by Zevox
               </span>
             </div>
             
@@ -439,9 +435,8 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
               <span className="text-xs font-black uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 PreScripto
               </span>
-              <span className="text-[9px] font-black uppercase tracking-wider text-primary bg-primary/10 border border-primary/20 px-1.5 py-0.5 rounded-md whitespace-nowrap leading-none inline-flex items-center gap-1">
-                <ZevoxLogo size={11} showText={false} />
-                <span>by Zevox</span>
+              <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap leading-none">
+                by Zevox
               </span>
             </div>
           </div>

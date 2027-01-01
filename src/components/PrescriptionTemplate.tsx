@@ -518,7 +518,7 @@ const displayDate = visit?.created_at
 const today = displayDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 const time = displayDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 
-const shareToWhatsApp = () => {
+const shareToWhatsApp = async () => {
     const patientPhone = patient?.phone || '';
 
     // Format phone number: remove non-digits
@@ -531,13 +531,21 @@ const shareToWhatsApp = () => {
     const patientName = (patient?.title ? patient.title + ' ' : '') + (patient?.name ?? 'Patient');
     const resolvedDoctorName = doctorName || doctorProfile?.full_name || 'Doctor';
     const resolvedClinicName = clinicName || ownerProfile?.clinic_name || doctorProfile?.clinic_name || 'Clinic';
-    const publicLink = visit?.id ? `${window.location.origin}/prescripto/rx/${visit.id}` : '';
-    if (!publicLink) {
+    if (!visit?.id) {
         toast.error("Visit data missing, cannot share.");
         return;
     }
 
-    const message = `Hello ${patientName},  
+    try {
+        const { data: linkData, error: linkError } = await (supabase as any)
+            .rpc('create_prescription_share_link', { p_visit_id: visit.id });
+        if (linkError || !linkData?.token) {
+            toast.error("Could not create secure share link.");
+            return;
+        }
+        const publicLink = `${window.location.origin}/prescripto/rx/${linkData.token}`;
+
+        const message = `Hello ${patientName},  
 
 Your prescription 📝 from ${resolvedDoctorName} (${resolvedClinicName}) is ready.  
 Access it here:  👇🏻 
@@ -549,10 +557,13 @@ Follow the instructions carefully.
 
 — ${resolvedClinicName}`;
 
-    const encodedMsg = encodeURIComponent(message);
-    const whatsappUrl = `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodedMsg}`;
+        const encodedMsg = encodeURIComponent(message);
+        const whatsappUrl = `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodedMsg}`;
 
-    window.open(whatsappUrl, '_blank');
+        window.open(whatsappUrl, '_blank');
+    } catch {
+        toast.error("Could not create secure share link.");
+    }
 };
 
 const vitals = [

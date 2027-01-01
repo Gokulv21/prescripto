@@ -55,14 +55,14 @@ export const SUBSCRIPTION_PLANS: PlanDefinition[] = [
   {
     id: 'pro',
     name: 'Pro Hospital',
-    tagline: '2 Owners · 10 Doctors · 10 Staff — Full AI & Audit Suite',
+    tagline: '2 Owners · 10 Doctors · 10 Staff — Full Analytics & Audit Suite',
     monthlyInr: 999,
     yearlyInr: 9990,
     limits: { maxOwners: 2, maxDoctors: 10, maxStaff: 10 },
     features: [
       '2 Owners (1 Co-Owner), 10 Doctors, 10 Staff',
       'Everything in Growth Clinic',
-      'ぴこ AI Clinical Copilot',
+      'Clinical Assistant (ぴこ AI)',
       'Predictive Analytics & Hospital Audit Trail',
     ],
   },

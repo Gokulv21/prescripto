@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { 
   Sparkles, HeartPulse, Star, GripVertical, Activity, Info, Printer, 
@@ -93,14 +93,14 @@ const problemSolutionFeatures: ProblemSolutionFeature[] = [
     icon: BrainCircuit,
     iconColor: 'text-indigo-600 dark:text-indigo-400',
     iconBg: 'bg-white border border-slate-200/80 shadow-xs p-1',
-    title: 'ぴこ AI (Piko AI) — Doctor Copilot, Staff Assistant & Business Intelligence',
+    title: 'ぴこ AI — Clinical Assistant, Staff Assistant & Business Analytics',
     tagline: 'Surgery & treatment doubts, X-ray/lab analysis, realtime patient fetch & owner BI',
     problem:
       'Doctors waste consultation time checking textbooks for surgery steps, treatment protocols, or lab interpretations, while clinic staff and owners struggle to pull realtime patient records, disease trends, or revenue summaries quickly.',
     solution:
-      'ぴこ AI works as a Doctor’s Clinical Copilot (clarifying surgery doubts, treatment plans, dosing, and analyzing uploaded/captured X-rays & lab reports in clean comparison tables), a Staff Assistant (fetching realtime patient visits & vitals by name/ID), and an Owner Business Analyst — with 7-day cross-device history, Pin, Archive, Delete & Full-Screen view.',
+      'ぴこ AI works as a Doctor’s Clinical Assistant (clarifying surgery doubts, treatment plans, dosing, and analyzing uploaded/captured X-rays & lab reports in clean comparison tables), a Staff Assistant (fetching realtime patient visits & vitals by name/ID), and an Owner Business Analyst — with 7-day cross-device history, Pin, Archive, Delete & Full-Screen view.',
     highlights: [
-      'Doctor Copilot: surgery doubts, treatment protocols & dosing',
+      'Clinical Assistant: surgery doubts, treatment protocols & dosing',
       'X-Ray & Lab Vision: upload or camera capture with tabular analysis',
       'Staff Assistant: realtime patient data, visits & vitals lookup',
       '7-Day History: cross-device sync, Pin, Archive, Delete & Full Screen',
@@ -167,7 +167,7 @@ const versionHistory = [
   {
     version: '1.5',
     date: 'November 2026',
-    label: 'AI Integration',
+    label: 'Clinical Assistant',
     accent: 'from-blue-600 via-indigo-600 to-purple-600',
     textAccent: 'text-blue-600 dark:text-blue-400',
     bgAccent: 'bg-blue-50 dark:bg-blue-950/30',
@@ -177,8 +177,8 @@ const versionHistory = [
         icon: BrainCircuit,
         iconColor: 'text-amber-500',
         iconBg: 'bg-amber-500/15',
-        title: 'ぴこ AI (Piko AI) Clinical Copilot',
-        desc: 'All-new floating AI copilot integrated across the entire platform. Instant access to clinical calculations, drug interactions, disease guidance, and query logs with clinic-level analytics.'
+        title: 'ぴこ AI Clinical Assistant',
+        desc: 'Floating clinical assistant integrated across the entire platform. Instant access to clinical calculations, drug interactions, disease guidance, and query logs with clinic-level analytics.'
       },
       {
         icon: Palette,
@@ -226,7 +226,7 @@ const versionHistory = [
         icon: Activity,
         iconColor: 'text-teal-500',
         iconBg: 'bg-teal-500/15',
-        title: 'Predictive Clinical Intelligence & Analytics Engine',
+        title: 'Clinical Analytics & Reporting',
         desc: 'Real-time patient flow dynamics, peak hour forecasting, demographic distributions, and diagnostic trend graphs.'
       },
       {
@@ -343,6 +343,7 @@ const versionHistory = [
 
 export default function About() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { slug } = useParams();
   const [videoOpen, setVideoOpen] = useState(false);
   const [pikoModalOpen, setPikoModalOpen] = useState(false);
@@ -404,7 +405,7 @@ export default function About() {
           {/* Minimal Version Pill */}
           <div className="inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 shadow-sm">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
               <span className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300">
                 Release v{CURRENT_VERSION}
               </span>
@@ -616,6 +617,11 @@ export default function About() {
             <p className="text-[11px] font-black text-muted-foreground uppercase tracking-[0.2em]">· Enterprise Clinical Systems</p>
           </div>
           <p className="text-[10px] text-muted-foreground/80 font-medium">Built with precision for healthcare practitioners</p>
+          <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+            <Link to="/privacy" state={{ from: location.pathname }} className="px-2.5 py-1 rounded-full bg-muted/60 hover:bg-muted transition-colors">Privacy Policy</Link>
+            <Link to="/terms" state={{ from: location.pathname }} className="px-2.5 py-1 rounded-full bg-muted/60 hover:bg-muted transition-colors">Terms &amp; Conditions</Link>
+            <Link to="/refunds" state={{ from: location.pathname }} className="px-2.5 py-1 rounded-full bg-muted/60 hover:bg-muted transition-colors">Refund Policy</Link>
+          </div>
           <div className="pt-2 flex items-center justify-center">
             <a
               href="mailto:contact.zevox@gmail.com"
@@ -641,14 +647,14 @@ export default function About() {
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <DialogTitle className="text-lg sm:text-xl font-black text-foreground">
-                    ぴこ AI (Piko AI) — Doctor Copilot, Staff Assistant &amp; Owner BI
+                    ぴこ AI — Clinical Assistant, Staff Assistant &amp; Owner Analytics
                   </DialogTitle>
                   <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider">
                     Pro Hospital
                   </span>
                 </div>
                 <DialogDescription className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                  Surgery &amp; Treatment Copilot · X-Ray/Lab Vision · Realtime Staff Patient Lookup · Owner BI
+                  Surgery &amp; Treatment Support · X-Ray/Lab Review · Realtime Staff Patient Lookup · Owner Analytics
                 </DialogDescription>
               </div>
             </div>

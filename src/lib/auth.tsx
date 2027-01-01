@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, ReactNode, useRef, useM
 import { supabase } from '@/integrations/supabase/client';
 import type { User, Session } from '@supabase/supabase-js';
 import { logSecurityEvent } from './security';
+import { getPasswordPolicyError } from './passwordPolicy';
 
 export type AppRole = 'doctor' | 'staff' | 'superadmin' | 'owner';
 
@@ -9,7 +10,7 @@ interface AuthContextType {
   user: User | null;
   session: Session | null;
   roles: AppRole[];
-  profile: { id?: string; full_name: string; clinic_id?: string; role?: string; is_superadmin?: boolean; avatar_url?: string; registration_id?: string; qualifications?: string; bio?: string; signature_data?: string } | null;
+  profile: { id?: string; full_name: string; clinic_id?: string; role?: string; is_superadmin?: boolean; avatar_url?: string; registration_id?: string; qualifications?: string; bio?: string; signature_data?: string; weak_password_flagged?: boolean; weak_password_deadline?: string | null; account_deactivated?: boolean } | null;
   loading: boolean;
   error: string | null;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
@@ -34,8 +35,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [roles, setRoles] = useState<AppRole[]>(() => getSafeStorageItem<AppRole[]>('app_roles', []));
-  const [profile, setProfile] = useState<{ id?: string; full_name: string; clinic_id?: string; role?: string; is_superadmin?: boolean; avatar_url?: string; registration_id?: string; qualifications?: string; bio?: string; signature_data?: string } | null>(() => 
-    getSafeStorageItem<{ id?: string; full_name: string; clinic_id?: string; role?: string; is_superadmin?: boolean; avatar_url?: string; registration_id?: string; qualifications?: string; bio?: string; signature_data?: string } | null>('user_profile', null)
+  const [profile, setProfile] = useState<{ id?: string; full_name: string; clinic_id?: string; role?: string; is_superadmin?: boolean; avatar_url?: string; registration_id?: string; qualifications?: string; bio?: string; signature_data?: string; weak_password_flagged?: boolean; weak_password_deadline?: string | null; account_deactivated?: boolean } | null>(() => 
+    getSafeStorageItem<{ id?: string; full_name: string; clinic_id?: string; role?: string; is_superadmin?: boolean; avatar_url?: string; registration_id?: string; qualifications?: string; bio?: string; signature_data?: string; weak_password_flagged?: boolean; weak_password_deadline?: string | null; account_deactivated?: boolean } | null>('user_profile', null)
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const fetchPromise = Promise.all([
         supabase.from('user_roles').select('role').eq('user_id', userId),
-        supabase.from('profiles').select('id, full_name, is_superadmin, clinic_id, role, avatar_url, registration_id, qualifications, bio, signature_data').eq('user_id', userId).maybeSingle(),
+        supabase.from('profiles').select('id, full_name, is_superadmin, clinic_id, role, avatar_url, registration_id, qualifications, bio, signature_data, weak_password_flagged, weak_password_deadline, account_deactivated').eq('user_id', userId).maybeSingle(),
       ]);
 
       const raceResult = await Promise.race([fetchPromise, timeoutPromise]);
@@ -278,6 +279,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const result = await Promise.race([loginPromise, loginTimeout]);
       if (result.error) {
         logSecurityEvent('LOGIN_FAILURE', { email });
+      } else if (getPasswordPolicyError(password)) {
+        try {
+          await (supabase as any).rpc('flag_weak_password');
+          const signedInUserId = result.data?.user?.id;
+          if (signedInUserId) {
+            await fetchUserData(signedInUserId, true, true);
+          }
+        } catch (flagErr) {
+          console.warn('[Auth] Weak password flag failed:', flagErr);
+        }
       }
       return { error: result.error as Error | null };
     } catch (err: any) {

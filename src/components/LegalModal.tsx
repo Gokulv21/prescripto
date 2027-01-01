@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -32,7 +32,7 @@ export const LEGAL_DOCUMENTS: Record<Exclude<LegalDocType, 'support'>, LegalDocu
     id: 'privacy',
     title: 'Privacy Policy',
     subtitle: 'Comprehensive data protection, clinical tenant isolation, and privacy commitments of PreScripto by Zevox.',
-    lastUpdated: 'December 15, 2026',
+    lastUpdated: 'January 1, 2027',
     sections: [
       {
         heading: '1. Scope & Definitions',
@@ -57,7 +57,20 @@ export const LEGAL_DOCUMENTS: Record<Exclude<LegalDocType, 'support'>, LegalDocu
         ],
       },
       {
-        heading: '4. How We Use Information',
+        heading: '4. Device Permissions, Uploads & User Consent',
+        body: [
+          'PreScripto asks for device permissions only when you use the related feature. The app still works without them, but that specific feature stays off until you allow access.',
+          'Camera: Used only to scan patient QR codes and to capture prescription, lab report, or X-ray images that you choose to upload.',
+          'Microphone: Used only during voice consultation dictation and ぴこ AI voice input. Audio is processed to convert speech to text and is not stored unless you save it.',
+          'Notifications: Used for queue alerts, bill approval requests, and account security alerts. You can turn them off at any time in your browser or device settings.',
+          'Files & Device Media: Used when you upload a clinic logo, doctor signature, prescription image, lab report, or QR image. Only the files you select are read.',
+          'Local Device Storage: Your browser stores your login session, theme, dock position, and app preferences on your device. You can clear them by signing out or clearing browser data.',
+          'Payment Details: Card, UPI, and netbanking details are entered only on Razorpay. PreScripto never receives or stores them.',
+          'You can withdraw any permission at any time from your browser or device settings. Withdrawing a permission stops only the related feature and does not delete your clinic data. Withdrawing consent for data we need to run your workspace may limit access; contact Zevox Support for help.',
+        ],
+      },
+      {
+        heading: '5. How We Use Information',
         body: [
           'To provision, authenticate, and operate your clinic’s OPD queue, digital prescription, printing, TV waiting display, and billing workflows.',
           'To verify subscription entitlements, enforce plan seat quotas, prevent duplicate/fraudulent payment replay, and provide responsive customer support.',
@@ -65,41 +78,41 @@ export const LEGAL_DOCUMENTS: Record<Exclude<LegalDocType, 'support'>, LegalDocu
         ],
       },
       {
-        heading: '5. Payment & Financial Security (Razorpay)',
+        heading: '6. Payment & Financial Security (Razorpay)',
         body: [
           'All subscription payments are processed exclusively through Razorpay (PCI-DSS Level 1 certified payment gateway). PreScripto by Zevox never collects, transmits through its own forms, or stores raw credit/debit card numbers, CVV codes, netbanking credentials, or UPI PINs.',
           'We store only Razorpay payment/order reference IDs, plan tier, billing cycle, payment verification status, and invoice timestamps for audit and compliance.',
         ],
       },
       {
-        heading: '6. AI Assistant (ぴこ AI) & Sandboxed Processing',
+        heading: '7. AI Assistant (ぴこ AI) & Sandboxed Processing',
         body: [
           'When Pro Hospital users invoke ぴこ AI, queries are processed through a role-authorized, sandboxed backend boundary with strict context minimization.',
           'Your clinic’s patient records and prescriptions are never used to train public or third-party foundation AI models.',
         ],
       },
       {
-        heading: '7. Support & Official Communications',
+        heading: '8. Support & Official Communications',
         body: [
           'Official support, billing inquiries, and legal notices are handled through Zevox Support at contact.zevox@gmail.com.',
         ],
       },
       {
-        heading: '8. Security Controls & Encryption',
+        heading: '9. Security Controls & Encryption',
         body: [
           'All data in transit is encrypted using 256-bit TLS/HTTPS. Database storage is encrypted at rest, administrative RPCs enforce server-side role verification, and subscription/billing mutations are protected by database triggers and HMAC signature verification.',
           'Shared-workstation clinics are advised to sign out between shifts and enable browser session hygiene policies.',
         ],
       },
       {
-        heading: '9. Data Retention, Export & Deletion',
+        heading: '10. Data Retention, Export & Deletion',
         body: [
           'If a subscription expires, your clinical and billing data remains safely preserved in read-locked storage so your clinic can renew at any time without losing patient history.',
           'Clinic Owners may request a structured data export or permanent workspace deletion by emailing contact.zevox@gmail.com from their registered official clinic/owner email address.',
         ],
       },
       {
-        heading: '10. Contact & Privacy Officer',
+        heading: '11. Contact & Privacy Officer',
         body: [
           'For privacy inquiries, data correction/deletion requests, or security disclosures, contact Zevox Support at contact.zevox@gmail.com or visit https://zevox.pages.dev/.',
         ],
@@ -110,7 +123,7 @@ export const LEGAL_DOCUMENTS: Record<Exclude<LegalDocType, 'support'>, LegalDocu
     id: 'terms',
     title: 'Terms & Conditions',
     subtitle: 'Master SaaS Subscription Agreement governing access to and use of PreScripto by Zevox.',
-    lastUpdated: 'December 15, 2026',
+    lastUpdated: 'January 1, 2027',
     sections: [
       {
         heading: '1. Acceptance & Authorized Healthcare Use',
@@ -172,7 +185,15 @@ export const LEGAL_DOCUMENTS: Record<Exclude<LegalDocType, 'support'>, LegalDocu
         ],
       },
       {
-        heading: '10. Governing Law & Disputes',
+        heading: '10. Device Permissions & User Consent',
+        body: [
+          'You consent to PreScripto using your device camera, microphone, file uploads, local storage, and browser notifications only when you use the related features. You can withdraw any permission at any time from your browser or device settings.',
+          'Your clinic is responsible for obtaining valid patient consent before entering patient records, uploading reports or prescriptions, or using voice and image features, as required by applicable law.',
+          'Withdrawing a permission or consent may disable the related feature. It does not delete stored clinic data unless you request deletion under the Privacy Policy.',
+        ],
+      },
+      {
+        heading: '11. Governing Law & Disputes',
         body: [
           'These Terms are governed by the laws of India. Any disputes shall be addressed first via good-faith resolution with Zevox Support (contact.zevox@gmail.com) before formal proceedings.',
         ],
@@ -245,6 +266,16 @@ export default function LegalModal({
   onChangeDoc,
 }: LegalModalProps) {
   const [copied, setCopied] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Always open a legal document from the top (like corporate apps / iOS Settings)
+  useEffect(() => {
+    if (!open) return;
+    const id = requestAnimationFrame(() => {
+      if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    });
+    return () => cancelAnimationFrame(id);
+  }, [activeDoc, open]);
 
   const isSupport = activeDoc === 'support';
   const doc = isSupport ? null : LEGAL_DOCUMENTS[activeDoc];
@@ -311,7 +342,7 @@ export default function LegalModal({
           </div>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-3 text-xs sm:text-[13px] leading-relaxed bg-white dark:bg-slate-900">
+        <div ref={scrollRef} key={activeDoc} className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-3 text-xs sm:text-[13px] leading-relaxed bg-white dark:bg-slate-900">
           {isSupport ? (
             <div className="space-y-3">
               <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-slate-800/50 p-3.5 space-y-1.5">

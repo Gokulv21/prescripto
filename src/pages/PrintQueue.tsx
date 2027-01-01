@@ -784,7 +784,7 @@ export default function PrintQueue() {
             "inline-flex items-center gap-1.5 font-bold",
             isOnline ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"
           )}>
-            <span className={cn("w-2 h-2 rounded-full shrink-0", isOnline ? "bg-emerald-500 animate-pulse" : "bg-red-500")} />
+            <span className={cn("w-2 h-2 rounded-full shrink-0", isOnline ? "bg-emerald-500" : "bg-red-500")} />
             {isOnline ? 'Station Online' : 'Offline'}
           </span>
           {lastPrintMeta && (

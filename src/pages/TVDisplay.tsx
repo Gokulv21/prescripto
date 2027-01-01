@@ -435,7 +435,7 @@ export default function TVDisplay() {
             <h1 className="text-sm sm:text-lg md:text-2xl font-black tracking-tight text-white truncate">{clinic.name}</h1>
             <div className="hidden sm:flex items-center gap-2 text-[10px] md:text-xs font-bold text-slate-400">
               <p className="uppercase tracking-widest flex items-center gap-1.5 text-cyan-400">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                 Live Queue
               </p>
               {clinic.phone && (
@@ -621,13 +621,13 @@ export default function TVDisplay() {
       {/* 3. Responsive Footer Announcement Banner */}
       <footer className="min-h-[2.5rem] bg-[#17191d] border-t border-white/10 px-4 sm:px-8 py-2 flex flex-wrap items-center justify-between text-[11px] sm:text-xs font-bold text-zinc-400 shrink-0 gap-2">
         <div className="flex items-center gap-2 sm:gap-3">
-          <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+          <span className="w-2 h-2 rounded-full bg-cyan-400"></span>
           <span>Prescripto Clinical Display System</span>
         </div>
         <div>
           {isAudioEnabled ? (
             <span className="text-emerald-400 flex items-center gap-1.5 font-bold">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
               Audio Active ({tvVoiceMode === 'tamil' ? 'Tamil' : tvVoiceMode === 'english' ? 'English' : tvVoiceMode === 'both' ? 'Tamil + EN' : 'Chime'})
             </span>
           ) : (

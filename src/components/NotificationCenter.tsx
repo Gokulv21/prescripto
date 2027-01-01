@@ -15,6 +15,7 @@ import {
   setSoundEnabledForUser,
 } from '@/lib/pwaNotifications';
 import { subscribeBrowserToWebPush } from '@/lib/webPush';
+import { getPasswordPolicyError } from '@/lib/passwordPolicy';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -401,8 +402,9 @@ export default function NotificationCenter() {
       toast.error('Passwords do not match');
       return;
     }
-    if (newPassword.length < 6) {
-      toast.error('Password must be at least 6 characters');
+    const passwordError = getPasswordPolicyError(newPassword);
+    if (passwordError) {
+      toast.error(passwordError);
       return;
     }
 

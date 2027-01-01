@@ -53,6 +53,7 @@ import {
 import { PatientSelectCard } from './PatientSelectCard';
 import { PatientSummaryCard } from './PatientSummaryCard';
 import { RichMarkdownContent } from './RichMarkdownContent';
+import { PikoMascot } from './PikoMascot';
 
 interface PrescriptoPikoProps {
   clinicId?: string;
@@ -1001,7 +1002,47 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
               className="flex-1 overflow-y-auto p-4 space-y-4 text-xs select-text"
               style={{ userSelect: 'text', WebkitUserSelect: 'text', WebkitTouchCallout: 'default' }}
             >
+              {messages.length <= 1 && !isTyping && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex flex-col items-center text-center gap-3 pt-3 pb-1"
+                >
+                  <div className="relative">
+                    <div className="absolute inset-0 -z-10 mx-auto h-full w-full rounded-full bg-indigo-500/20 blur-2xl" />
+                    <PikoMascot size={82} state="idle" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      Hi {doctorName}, how can I help?
+                    </p>
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      Ask a clinical question, find a patient, or check clinic numbers.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 w-full pt-1">
+                    {[
+                      'Find patient by name',
+                      'Today\u2019s clinic revenue',
+                      'Amoxicillin pediatric dose',
+                      'Explain lab report image',
+                    ].map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => handleSendMessage(q)}
+                        className="text-left text-[11px] font-bold px-3 py-2 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:border-indigo-400/70 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40 hover:text-indigo-700 dark:hover:text-indigo-300 transition-all active:scale-[0.98]"
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
               {messages.map((msg, msgIdx) => {
+                // Hide the plain init greeting when the welcome hero (mascot + chips) is shown
+                if (messages.length <= 1 && msg.id === 'init-1') return null;
                 const isErrorMsg = msg.id?.startsWith('err-') || msg.text?.includes('could not respond right now');
                 const previousUserMsg = isErrorMsg
                   ? [...messages.slice(0, msgIdx)].reverse().find((m) => m.sender === 'user' && m.text)
@@ -1150,16 +1191,37 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                 );
               })}
 
-              {/* Typing Loader */}
+              {/* Typing Loader with animated mascot */}
               {isTyping && (
-                <div className="flex items-center gap-2 text-slate-400 text-xs p-2">
-                  <div className="flex gap-1 items-center bg-slate-100 dark:bg-slate-800 px-3 py-2 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-600 dark:bg-slate-300 animate-bounce [animation-delay:-0.3s]" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-600 dark:bg-slate-300 animate-bounce [animation-delay:-0.15s]" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-600 dark:bg-slate-300 animate-bounce" />
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex items-center gap-2.5 p-1"
+                >
+                  <div className="relative shrink-0">
+                    <motion.div
+                      className="absolute inset-0 rounded-full bg-indigo-500/25 blur-lg"
+                      animate={{ opacity: [0.35, 0.75, 0.35], scale: [0.9, 1.1, 0.9] }}
+                      transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+                    />
+                    <PikoMascot size={46} state="thinking" className="relative" />
                   </div>
-                  <span className="text-[10px] italic">ぴこ AI is thinking...</span>
-                </div>
+                  <div className="flex items-center gap-2 bg-white/90 dark:bg-slate-800/90 px-3.5 py-2.5 rounded-2xl rounded-bl-md border border-indigo-200/60 dark:border-indigo-800/50 shadow-xs">
+                    <motion.span
+                      className="text-[11px] font-bold text-slate-600 dark:text-slate-300"
+                      animate={{ opacity: [0.55, 1, 0.55] }}
+                      transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+                    >
+                      ぴこ AI is searching
+                    </motion.span>
+                    <span className="flex gap-0.5 items-center">
+                      <span className="w-1 h-1 rounded-full bg-indigo-500 animate-bounce [animation-delay:-0.3s]" />
+                      <span className="w-1 h-1 rounded-full bg-indigo-500 animate-bounce [animation-delay:-0.15s]" />
+                      <span className="w-1 h-1 rounded-full bg-indigo-500 animate-bounce" />
+                    </span>
+                  </div>
+                </motion.div>
               )}
 
               <div ref={messagesEndRef} />
@@ -1284,7 +1346,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                     handleSendMessage();
                   }
                 }}
-                placeholder="Ask anything..."
+                placeholder={isTyping ? 'ぴこ AI is searching...' : 'Ask about patients, doses, or reports...'}
                 style={{ userSelect: 'text', WebkitUserSelect: 'text' }}
                 className="flex-1 min-h-[40px] max-h-28 resize-none overflow-y-auto bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-white/15 rounded-2xl px-4 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-400/40 select-text"
               />

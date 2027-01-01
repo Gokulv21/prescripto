@@ -1,7 +1,6 @@
 import { useAuth } from '@/lib/auth';
 import { useNavigate, useParams, useOutletContext, Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
-import pikoLogo from '@/assets/piko-logo.png';
 import logo from '@/assets/logo.png';
 import {
   ClipboardPlus, Stethoscope, Printer, Users, Activity,
@@ -534,38 +533,6 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* ぴこ AI Quick Launcher — Tab/Pill between Welcome & Live Practice on Laptop/Tablet, Logo-only on Phone */}
-        <div className="flex items-center shrink-0">
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent('prescripto-open-piko'))}
-            aria-label="Open ぴこ AI"
-            title="ぴこ AI — Clinical & Staff Assistant"
-            className="sm:hidden w-11 h-11 rounded-2xl bg-white/90 dark:bg-slate-900/80 border border-sky-200/80 dark:border-sky-800/60 shadow-md shadow-sky-500/10 flex items-center justify-center p-2 active:scale-95 transition-transform"
-          >
-            <img src={pikoLogo} alt="ぴこ AI" className="w-full h-full object-contain" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent('prescripto-open-piko'))}
-            className="hidden sm:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/80 dark:bg-slate-900/90 hover:bg-white dark:hover:bg-slate-900 border border-sky-200/80 dark:border-sky-800/60 hover:border-blue-400/70 shadow-sm hover:shadow-md transition-all active:scale-95 group"
-          >
-            <img src={pikoLogo} alt="ぴこ AI" className="w-5 h-5 object-contain shrink-0" />
-            <span className="text-xs font-extrabold tracking-tight text-slate-800 dark:text-white">
-              ぴこ AI
-            </span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
-              Ask AI
-            </span>
-          </button>
-        </div>
-
-        {/* Live Indicator Pill */}
-        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/90 dark:bg-slate-900/90 border border-slate-200/60 dark:border-slate-800 shadow-xs shrink-0">
-          <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
-          <span className="text-[10px] font-extrabold tracking-wider uppercase text-slate-600 dark:text-slate-300">Live Practice</span>
-        </div>
       </div>
 
       {/* ── Primary Hero Glass Card (Matches Skynex Main Card) ── */}
@@ -629,8 +596,8 @@ export default function Dashboard() {
           </div>
 
           <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 text-xs font-bold">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span>{waitingVisits > 0 ? 'Active Flow' : 'Optimal'}</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span>{waitingVisits > 0 ? 'In Progress' : 'On Track'}</span>
           </div>
         </div>
 

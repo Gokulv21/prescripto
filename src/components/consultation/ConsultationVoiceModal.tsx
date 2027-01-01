@@ -1915,7 +1915,7 @@ export default function ConsultationVoiceModal({
                       : 'text-muted-foreground hover:text-foreground'
                   )}
                 >
-                  AI Free Speak
+                  Free Speak
                 </button>
                 <button
                   type="button"
@@ -2265,7 +2265,7 @@ export default function ConsultationVoiceModal({
                     </p>
                     <p className="text-[11px] text-muted-foreground truncate">
                       {isTranscribingAudio
-                        ? 'Transcribing your voice with AI...'
+                        ? 'Transcribing your voice...'
                         : voiceEngine === 'cloud' && isCloudRecording
                           ? `Recording ${Math.floor(recordSeconds / 60)}:${String(recordSeconds % 60).padStart(2, '0')} — tap mic to stop & update`
                           : interimText
@@ -2397,7 +2397,7 @@ export default function ConsultationVoiceModal({
                                 : 'Paused'}
                     </span>
                     <span className="text-[10px] font-semibold text-muted-foreground">
-                      · {freeSpeakMode ? 'AI Free Speak (1 → 4)' : currentStep.section}
+                      · {freeSpeakMode ? 'Free Speak (1 → 4)' : currentStep.section}
                     </span>
                   </div>
                   <p className="text-xs font-semibold text-foreground truncate">
@@ -2430,7 +2430,7 @@ export default function ConsultationVoiceModal({
                           ? 'bg-background text-primary shadow-xs'
                           : 'text-muted-foreground hover:text-foreground'
                       )}
-                      title="Record audio and transcribe via AI (Best for iPad & iPhone)"
+                      title="Record audio and transcribe (Best for iPad & iPhone)"
                     >
                       Cloud
                     </button>
@@ -2531,7 +2531,7 @@ export default function ConsultationVoiceModal({
                         onClick={() => scheduleFreeSpeakFlush(true)}
                         className="h-7 px-2.5 text-[11px] font-bold shrink-0"
                       >
-                        Retry AI
+                        Retry
                       </Button>
                     )}
                   </div>

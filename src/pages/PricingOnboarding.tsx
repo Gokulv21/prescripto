@@ -34,6 +34,7 @@ import LegalModal, { type LegalDocType } from '@/components/LegalModal';
 import ClinicVectorBackdrop from '@/components/ClinicVectorBackdrop';
 import { ZevoxLogo } from '@/components/ZevoxLogo';
 import logo from '@/assets/logo.png';
+import { getPasswordPolicyError } from '@/lib/passwordPolicy';
 
 function loadRazorpayScript(): Promise<boolean> {
   return new Promise((resolve) => {
@@ -233,8 +234,9 @@ export default function PricingOnboarding() {
       toast.error('Please choose an available username.');
       return;
     }
-    if (password.length < 6) {
-      toast.error('Password must be at least 6 characters.');
+    const passwordError = getPasswordPolicyError(password);
+    if (passwordError) {
+      toast.error(passwordError);
       return;
     }
     if (password !== confirmPassword) {
@@ -292,7 +294,7 @@ export default function PricingOnboarding() {
   };
 
   const activeLimits = paymentReceipt ? getPlanLimits(paymentReceipt.plan) : null;
-  const passwordsMatch = password.length >= 6 && password === confirmPassword;
+  const passwordsMatch = !getPasswordPolicyError(password) && password === confirmPassword;
 
   return (
     <div className="relative min-h-[100dvh] overflow-x-hidden py-6 sm:py-8 px-4 sm:px-8 font-jakarta-sans bg-gradient-to-br from-sky-50 via-indigo-50/75 to-emerald-50/75 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950/90">
@@ -332,7 +334,6 @@ export default function PricingOnboarding() {
                   transition={{ duration: 0.55 }}
                   className="w-16 h-16 rounded-2xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center mx-auto relative"
                 >
-                  <span className="absolute inset-0 rounded-2xl bg-emerald-500/20 animate-ping" />
                   <CheckCircle2 className="w-8 h-8 relative z-10" />
                 </motion.div>
                 <div className="space-y-1.5">
@@ -547,12 +548,12 @@ export default function PricingOnboarding() {
                       </div>
 
                       <div className="space-y-1.5">
-                        <Label className="text-xs font-bold">Password (min 6 chars) *</Label>
+                        <Label className="text-xs font-bold">Password (min 8 chars, upper + lower + number) *</Label>
                         <div className="relative">
                           <Input
                             required
                             type={showPass ? 'text' : 'password'}
-                            minLength={6}
+                            minLength={8}
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             placeholder="••••••••"
@@ -581,7 +582,7 @@ export default function PricingOnboarding() {
                         <Input
                           required
                           type={showPass ? 'text' : 'password'}
-                          minLength={6}
+                          minLength={8}
                           value={confirmPassword}
                           onChange={(e) => setConfirmPassword(e.target.value)}
                           placeholder="Re-enter password"
@@ -613,8 +614,8 @@ export default function PricingOnboarding() {
                               className="font-bold text-primary hover:underline"
                             >
                               Privacy Policy
-                            </button>
-                            , and{' '}
+                            </button>{' '}
+                            (including device permissions &amp; user consent), and{' '}
                             <button
                               type="button"
                               onClick={() => openLegal('refunds')}
@@ -734,7 +735,7 @@ export default function PricingOnboarding() {
                                     : 'bg-slate-900/[0.06] dark:bg-white/10 text-slate-600 dark:text-slate-300'
                               )}
                             >
-                              {isPro ? 'AI Suite' : isGrowth ? 'Popular' : 'Starter'}
+                              {isPro ? 'Advanced' : isGrowth ? 'Popular' : 'Starter'}
                             </span>
                             {isPro && <Crown className="w-4 h-4 text-amber-500" />}
                           </div>
@@ -815,19 +816,24 @@ export default function PricingOnboarding() {
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap gap-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    <button type="button" onClick={() => openLegal('privacy')} className="hover:text-foreground transition-colors">
-                      Privacy
-                    </button>
-                    <button type="button" onClick={() => openLegal('terms')} className="hover:text-foreground transition-colors">
-                      Terms
-                    </button>
-                    <button type="button" onClick={() => openLegal('refunds')} className="hover:text-foreground transition-colors">
-                      Refunds
-                    </button>
-                    <button type="button" onClick={() => openLegal('support')} className="hover:text-foreground transition-colors">
-                      Support
-                    </button>
+                  <div className="flex flex-wrap gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    {(
+                      [
+                        { id: 'privacy', label: 'Privacy Policy' },
+                        { id: 'terms', label: 'Terms & Conditions' },
+                        { id: 'refunds', label: 'Refund Policy' },
+                        { id: 'support', label: 'Support' },
+                      ] as const
+                    ).map((doc) => (
+                      <button
+                        key={doc.id}
+                        type="button"
+                        onClick={() => openLegal(doc.id)}
+                        className="px-2.5 py-1 rounded-full bg-white/80 dark:bg-white/10 border border-slate-900/[0.08] dark:border-white/10 hover:text-foreground transition-colors"
+                      >
+                        {doc.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
               </div>

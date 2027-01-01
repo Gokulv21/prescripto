@@ -327,7 +327,7 @@ export default function DoctorConsultation() {
     setAdvice('');
   };
 
-  const shareToWhatsApp = (visitData: any, patientData: any) => {
+  const shareToWhatsApp = async (visitData: any, patientData: any) => {
     if (!visitData || !patientData) return;
     const patientPhone = patientData.phone || '';
     let cleanPhone = patientPhone.replace(/\D/g, '');
@@ -336,9 +336,17 @@ export default function DoctorConsultation() {
     const patientName = (patientData.title ? patientData.title + ' ' : '') + (patientData.name ?? 'Patient');
     const resolvedDoctorName = activeDocName || user?.user_metadata?.full_name || 'Doctor';
     const resolvedClinicName = activeClinicName || 'Clinic';
-    const publicLink = `${window.location.origin}/prescripto/rx/${visitData.id}`;
 
-    const message = `Hello ${patientName},  
+    try {
+      const { data: linkData, error: linkError } = await (supabase as any)
+        .rpc('create_prescription_share_link', { p_visit_id: visitData.id });
+      if (linkError || !linkData?.token) {
+        toast.error('Could not create secure share link.');
+        return;
+      }
+      const publicLink = `${window.location.origin}/prescripto/rx/${linkData.token}`;
+
+      const message = `Hello ${patientName},  
 
 Your prescription 📝 from ${resolvedDoctorName} (${resolvedClinicName}) is ready.  
 Access it here:  👇
@@ -349,7 +357,10 @@ Wishing you a quick recovery!
 
 — ${resolvedClinicName}`;
 
-    window.open(`https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(message)}`, '_blank');
+      window.open(`https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(message)}`, '_blank');
+    } catch {
+      toast.error('Could not create secure share link.');
+    }
   };
 
   const getVitalsTrendData = (key: string): number[] => {

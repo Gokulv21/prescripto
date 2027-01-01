@@ -1564,7 +1564,7 @@ export default function DoctorProfile() {
                             <CardHeader className="border-b border-slate-50 dark:border-slate-800 px-8 py-6">
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
-                                        <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                                        <div className="w-2 h-2 rounded-full bg-emerald-500" />
                                         <CardTitle className="text-sm font-black uppercase tracking-widest dark:text-slate-100">Clinic Timeline</CardTitle>
                                     </div>
                                     <Activity className="w-4 h-4 text-slate-300 dark:text-slate-700" />

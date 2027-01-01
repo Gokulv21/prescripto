@@ -707,7 +707,7 @@ export default function BillingModal({
             });
           }
         }}
-        className="flex max-h-[92dvh] w-[96vw] max-w-4xl flex-col gap-0 overflow-hidden rounded-3xl p-0"
+        className="!flex max-h-[92dvh] w-[96vw] max-w-4xl flex-col gap-0 overflow-hidden rounded-3xl p-0"
       >
         <DialogHeader className="shrink-0 border-b border-border bg-muted/20 px-4 py-3 sm:px-5">
           <div className="flex items-center justify-between pr-8 gap-3">
@@ -968,31 +968,19 @@ export default function BillingModal({
               </div>
             )}
 
-            {/* Quick Add from Owner Catalog (Top 5 Frequently Used + Expand) */}
+            {/* Quick Add from Owner Catalog — single-row horizontal scroll (no vertical growth) */}
             {quickCatalogItems.length > 0 && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Label className="text-[11px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-primary" /> Quick Add from Clinic Fee Catalog
-                  </Label>
-                  {quickCatalogItems.length > 5 && (
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      onClick={() => setCatalogExpanded((v) => !v)}
-                      className="text-[10px] font-bold text-primary hover:underline"
-                    >
-                      {catalogExpanded ? 'Show top 5' : `Show all (${quickCatalogItems.length})`}
-                    </button>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {(catalogExpanded ? quickCatalogItems : quickCatalogItems.slice(0, 5)).map(cat => (
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-primary" /> Quick Add from Clinic Fee Catalog
+                </Label>
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-0.5">
+                  {quickCatalogItems.map(cat => (
                     <button
                       key={cat.id}
                       type="button"
                       onClick={() => addCatalogLine(cat)}
-                      className="text-xs font-bold px-2.5 py-1.5 rounded-xl border border-border bg-card hover:bg-muted/80 text-foreground transition-colors flex items-center gap-1.5"
+                      className="shrink-0 text-xs font-bold px-2.5 py-1.5 rounded-xl border border-border bg-card hover:bg-muted/80 text-foreground transition-colors flex items-center gap-1.5"
                     >
                       <Plus className="w-3 h-3 text-primary" />
                       <span>{cat.name}</span>
@@ -1067,11 +1055,11 @@ export default function BillingModal({
               </div>
               <div className="rounded-2xl border border-border overflow-hidden divide-y divide-border/60">
                 {items.map((it, idx) => (
-                  <div key={idx} className="p-3 flex flex-col sm:flex-row sm:items-center gap-2.5 bg-card">
+                  <div key={idx} className="px-3 py-2 flex items-center gap-2 bg-card">
                     <div className="flex-1 min-w-0">
-                      <p className="font-bold text-sm text-foreground truncate">{it.item_name}</p>
+                      <p className="font-semibold text-[13px] text-foreground truncate">{it.item_name}</p>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <div className="w-28 relative">
                         <Input
                           ref={(el) => { itemPriceRefs.current[idx] = el; }}
@@ -1112,7 +1100,7 @@ export default function BillingModal({
             </div>
 
             {/* Add Service / Charge (Name + Rate + Add — Tab/Enter + Catalog Autocomplete) */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end bg-muted/40 p-3 rounded-2xl border border-border/60">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end bg-muted/40 p-2.5 rounded-2xl border border-border/60">
               <div className="sm:col-span-7 space-y-1 relative">
                 <Label className="text-[10px] font-bold">Service / Charge / Medicine</Label>
                 <Input
@@ -1329,7 +1317,7 @@ export default function BillingModal({
 
             </div>
           </div>
-          <div className="shrink-0 border-t border-border bg-background/95 px-4 py-3 backdrop-blur-xl sm:px-5">
+          <div className="shrink-0 border-t border-border bg-background/95 px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur-xl sm:px-5">
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-center justify-between gap-3 sm:block">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] font-semibold text-muted-foreground">

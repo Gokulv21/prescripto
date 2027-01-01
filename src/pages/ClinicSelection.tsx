@@ -13,6 +13,7 @@ import {
 import { HoldToDeleteButton } from "@/components/ui/HoldToDeleteButton";
 import { getSubscriptionSnapshot, SUBSCRIPTION_PLANS, type PaidPlanId } from "@/lib/subscriptionService";
 import { sendClinicWelcomeEmail } from "@/lib/emailjsService";
+import { getPasswordPolicyError } from "@/lib/passwordPolicy";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn, normalizeWebsiteUrl } from "@/lib/utils";
@@ -318,6 +319,12 @@ export default function ClinicSelection() {
     e.preventDefault();
     if (!formData.clinicName.trim() || !formData.ownerName.trim() || !formData.ownerUsername.trim() || !formData.password) {
       toast.error("Please fill Clinic Name, Owner Name, Username, and Password");
+      return;
+    }
+
+    const ownerPasswordError = getPasswordPolicyError(formData.password);
+    if (ownerPasswordError) {
+      toast.error(ownerPasswordError);
       return;
     }
 
@@ -730,7 +737,7 @@ export default function ClinicSelection() {
                         <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                         <Input
                           type="password"
-                          placeholder="••••••••"
+                          placeholder="Min 8 chars: Aa1..."
                           className="pl-12 h-12 rounded-xl border-slate-200"
                           value={formData.password}
                           onChange={e => setFormData({ ...formData, password: e.target.value })}
@@ -944,7 +951,7 @@ export default function ClinicSelection() {
                           <div className="flex items-center gap-2">
                             <div className={cn(
                               "w-2 h-2 rounded-full",
-                              clinic.is_blocked ? "bg-red-500" : "bg-emerald-500 animate-pulse"
+                              clinic.is_blocked ? "bg-red-500" : "bg-emerald-500"
                             )} />
                             <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
                               {clinic.is_blocked ? "Access Blocked" : "Environment Active"}

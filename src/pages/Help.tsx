@@ -1,3 +1,4 @@
+import { Link, useLocation } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import {
@@ -10,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import helpImg from '@/assets/Help.png';
 
 export default function Help() {
+  const location = useLocation();
   const features = [
     {
       title: "ぴこ AI Clinical Assistant",
@@ -63,12 +65,12 @@ export default function Help() {
 
   const faqSections = [
     {
-      title: "ぴこ AI Clinical AI Assistant",
+      title: "ぴこ AI Clinical Assistant",
       icon: <BrainCircuit className="w-5 h-5 text-blue-500" />,
       questions: [
         {
           q: "What is ぴこ AI and how do I open it?",
-          a: "ぴこ AI is your built-in clinical intelligence copilot. Click the floating 'ぴこ AI' pill button in the bottom right corner of any page to open the interactive assistant panel."
+          a: "ぴこ AI is your built-in clinical assistant. Click the floating 'ぴこ AI' button in the bottom right corner of any page to open the assistant panel."
         },
         {
           q: "Can ぴこ AI help with medical calculations and drug queries?",
@@ -285,7 +287,12 @@ export default function Help() {
       </div>
 
       {/* Footer Branding */}
-      <div className="text-center pt-10">
+      <div className="text-center pt-10 space-y-3">
+        <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+          <Link to="/privacy" state={{ from: location.pathname }} className="px-2.5 py-1 rounded-full bg-muted/60 hover:bg-muted transition-colors">Privacy Policy</Link>
+          <Link to="/terms" state={{ from: location.pathname }} className="px-2.5 py-1 rounded-full bg-muted/60 hover:bg-muted transition-colors">Terms &amp; Conditions</Link>
+          <Link to="/refunds" state={{ from: location.pathname }} className="px-2.5 py-1 rounded-full bg-muted/60 hover:bg-muted transition-colors">Refund Policy</Link>
+        </div>
         <p className="text-[10px] font-black text-slate-300 dark:text-slate-700 uppercase tracking-[0.5em]">
           Prescripto Healthcare — Opulent Digital Solutions
         </p>

@@ -27,6 +27,14 @@ function getCorsHeaders(req: Request) {
   }
 }
 
+// Remove direct identifiers before sending clinical context to the AI provider.
+function redactPii(value: string): string {
+  return String(value || '')
+    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[EMAIL REDACTED]')
+    .replace(/(?:\+?91[\s-]?)?[6-9]\d{9}\b/g, '[PHONE REDACTED]')
+    .replace(/\b\d{10,}\b/g, '[NUMBER REDACTED]')
+}
+
 const MODEL_CACHE_TTL_MS = 30 * 60 * 1000
 let cachedDiscoveredModels: string[] | null = null
 let cachedModelsFetchedAt = 0
@@ -124,6 +132,36 @@ serve(async (req) => {
       )
     }
 
+    // 3b. Server-side identity + clinic authorization (never trust client clinicId/userRole)
+    const { data: callerProfile, error: callerProfileError } = await supabaseClient
+      .from('profiles')
+      .select('clinic_id, role, is_superadmin')
+      .eq('user_id', user.id)
+      .maybeSingle()
+
+    if (callerProfileError || !callerProfile) {
+      return new Response(JSON.stringify({ error: 'Forbidden: user profile not found.' }), {
+        status: 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const callerIsSuper =
+      callerProfile.is_superadmin === true || String(callerProfile.role || '').toLowerCase() === 'superadmin'
+    const callerClinicId = callerProfile.clinic_id || null
+    const requestedClinicId = typeof clinicId === 'string' && clinicId.trim() ? clinicId.trim() : null
+
+    if (!callerIsSuper && requestedClinicId && requestedClinicId !== callerClinicId) {
+      return new Response(JSON.stringify({ error: 'Forbidden: clinic access denied.' }), {
+        status: 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const effectiveClinicId = callerIsSuper ? requestedClinicId : callerClinicId
+    const effectiveUserRole = callerIsSuper ? 'superadmin' : String(callerProfile.role || 'staff')
+    const safeClinicContext = redactPii(typeof clinicContext === 'string' ? clinicContext.slice(0, 2000) : '')
+
     // 4. Explicit patient lookup with strict clinic multi-tenant isolation
     const qLower = typeof message === 'string' ? message.toLowerCase().trim() : ''
     const isExplicitPatientLookup =
@@ -133,7 +171,7 @@ serve(async (req) => {
       )
 
     let patientMatches: any[] = []
-    if (isExplicitPatientLookup && clinicId && typeof clinicId === 'string') {
+    if (isExplicitPatientLookup && effectiveClinicId) {
       const clean = message
         .replace(/\b(search|patient|find|lookup|open|show|fetch|get|details|record|history|profile|for|of|the|give|me|please|pathi|oda|venum)\b/gi, ' ')
         .replace(/\s+/g, ' ')
@@ -142,12 +180,18 @@ serve(async (req) => {
         const { data } = await supabaseClient
           .from('patients')
           .select('id, name, title, age, sex, phone, registration_id, reg_no, last_opened_at')
-          .eq('clinic_id', clinicId)
+          .eq('clinic_id', effectiveClinicId)
           .ilike('name', `%${clean}%`)
           .limit(5)
         patientMatches = data || []
       }
     }
+
+    // Strip phone numbers before sharing matched patient context with the AI provider
+    const safePatientMatches = patientMatches.map((p: any) => {
+      const { phone: _phone, ...rest } = p || {}
+      return rest
+    })
 
     // 5. Call Google Gemini AI with server-side secret API key (zero client leakage)
     const modelErrors: string[] = []
@@ -213,7 +257,7 @@ serve(async (req) => {
       }
 
       const systemInstruction = `You are Google Gemini acting as "ぴこ AI" (Piko AI), a helpful clinical, medical, and clinic-operations AI assistant engineered by Zevox for PreScripto.
-User Role: ${userRole || 'Staff'}
+User Role: ${effectiveUserRole}
 
 Rules:
 1. Answer ANY question directly, accurately, and naturally — just as Google Gemini would answer it (clinical/medical, pharmacology/dosing, general knowledge, coding, daily topics, or PreScripto operations).
@@ -226,7 +270,7 @@ Rules:
    - **Prescriptions (Typed or Handwritten)**: Read and transcribe **any doctor's handwritten prescription** (past, present, or future pages) carefully — even cursive or clinical abbreviations ('OD', 'BD', 'TDS', 'HS', 'SOS', 'Tab.', 'Syp.'). Extract medicines into a Markdown table ('| Medicine | Dosage | Frequency | Duration |') and answer any clinical doubt about them clearly.
    - Always note if any part of the image is blurry/unreadable rather than guessing values.
 6. Use the PreScripto context below ONLY when relevant to a clinic/patient/software question:
-${typeof clinicContext === 'string' && clinicContext ? `\n${clinicContext.slice(0, 2000)}\n` : ''}`
+${safeClinicContext ? `\n${safeClinicContext}\n` : ''}`
 
       const turns: { role: 'user' | 'model'; parts: any[] }[] = []
       if (Array.isArray(history)) {
@@ -235,18 +279,20 @@ ${typeof clinicContext === 'string' && clinicContext ? `\n${clinicContext.slice(
           const role = h.sender === 'user' ? 'user' : 'model'
           if (turns.length === 0 && role !== 'user') continue
           if (turns.length > 0 && turns[turns.length - 1].role === role) {
-            turns[turns.length - 1].parts[0].text += `\n${String(h.text)}`
+            turns[turns.length - 1].parts[0].text += `\n${redactPii(String(h.text))}`
           } else {
-            turns.push({ role, parts: [{ text: String(h.text) }] })
+            turns.push({ role, parts: [{ text: redactPii(String(h.text)) }] })
           }
         }
       }
 
-      const safeMessage = typeof message === 'string' && message.trim()
-        ? message.trim()
-        : 'Analyze this clinical image and summarize key findings.'
-      const userPrompt = patientMatches.length > 0
-        ? `${safeMessage}\n\nMatching Patients found in clinic: ${JSON.stringify(patientMatches)}`
+      const safeMessage = redactPii(
+        typeof message === 'string' && message.trim()
+          ? message.trim()
+          : 'Analyze this clinical image and summarize key findings.'
+      )
+      const userPrompt = safePatientMatches.length > 0
+        ? `${safeMessage}\n\nMatching Patients found in clinic: ${JSON.stringify(safePatientMatches)}`
         : safeMessage
       const currentParts: any[] = [{ text: userPrompt }]
       if (typeof imageBase64 === 'string' && imageBase64.length > 0) {

@@ -1,3 +1,5 @@
+import { supabase } from '@/integrations/supabase/client';
+
 export interface UniversalEmailParams {
   to_email: string;
   logo_url?: string;
@@ -17,53 +19,99 @@ export interface UniversalEmailParams {
   cta_url: string;
 }
 
-const APP_BASE_URL = 'https://gokulv21.github.io/prescripto';
-
+/**
+ * Email delivery now runs through the server-side `send-email` edge function.
+ * No provider keys are bundled into the browser anymore.
+ */
 export function isEmailJsConfigured(): boolean {
-  const serviceId = (import.meta.env.VITE_EMAILJS_SERVICE_ID || '').trim();
-  const templateId = (import.meta.env.VITE_EMAILJS_TEMPLATE_ID || '').trim();
-  const publicKey = (import.meta.env.VITE_EMAILJS_PUBLIC_KEY || '').trim();
-  return Boolean(serviceId && templateId && publicKey);
+  return true;
 }
 
-export async function sendUniversalEmail(
-  params: UniversalEmailParams
-): Promise<{ ok: boolean; error?: string }> {
-  const serviceId = (import.meta.env.VITE_EMAILJS_SERVICE_ID || '').trim();
-  const templateId = (import.meta.env.VITE_EMAILJS_TEMPLATE_ID || '').trim();
-  const publicKey = (import.meta.env.VITE_EMAILJS_PUBLIC_KEY || '').trim();
-
-  if (!serviceId || !templateId || !publicKey) {
-    return { ok: false, error: 'EmailJS environment variables are not configured.' };
-  }
-
-  try {
-    const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        service_id: serviceId,
-        template_id: templateId,
-        user_id: publicKey,
-        template_params: {
-          logo_url: `${APP_BASE_URL}/logo.png`,
-          ...params,
-        },
-      }),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      return { ok: false, error: errText || `EmailJS error (${res.status})` };
+type EmailRequest =
+  | {
+      type: 'welcome';
+      toEmail: string;
+      clinicName: string;
+      ownerName?: string;
+      planName: string;
+      validityLabel: string;
+      slug?: string;
     }
+  | {
+      type: 'renewal';
+      toEmail: string;
+      clinicName: string;
+      ownerName?: string;
+      planName: string;
+      daysLeft: number;
+      expiryDate: string;
+      slug?: string;
+    }
+  | {
+      type: 'digest';
+      toEmail: string;
+      clinicName: string;
+      ownerName?: string;
+      planName: string;
+      validityLabel: string;
+      monthLabel: string;
+      extraNote?: string;
+      slug?: string;
+    };
 
+async function invokeEmailFunction(
+  payload: EmailRequest
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const { data, error } = await supabase.functions.invoke('send-email', {
+      body: payload,
+    });
+    if (error) {
+      let detail = error.message || 'Email request failed';
+      try {
+        const ctxBody = await (error as any).context?.json?.();
+        if (ctxBody?.error) detail = ctxBody.error;
+      } catch {
+        // ignore parse errors
+      }
+      return { ok: false, error: detail };
+    }
+    if (data?.ok === false) {
+      return { ok: false, error: data?.error || 'Email delivery failed' };
+    }
     return { ok: true };
   } catch (err: any) {
     return { ok: false, error: err?.message || 'Network error while sending email' };
   }
 }
 
-export async function sendClinicWelcomeEmail(opts: {
+export async function sendUniversalEmail(
+  params: UniversalEmailParams
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const { data, error } = await supabase.functions.invoke('send-email', {
+      body: { type: 'universal', params },
+    });
+    if (error) {
+      let detail = error.message || 'Email request failed';
+      try {
+        const ctxBody = await (error as any).context?.json?.();
+        if (ctxBody?.error) detail = ctxBody.error;
+      } catch {
+        // ignore parse errors
+      }
+      return { ok: false, error: detail };
+    }
+    if (data?.ok === false) {
+      return { ok: false, error: data?.error || 'Email delivery failed' };
+    }
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Network error while sending email' };
+  }
+}
+
+export function sendClinicWelcomeEmail(opts: {
   toEmail: string;
   clinicName: string;
   ownerName?: string;
@@ -71,29 +119,18 @@ export async function sendClinicWelcomeEmail(opts: {
   validityLabel: string;
   slug?: string;
 }): Promise<{ ok: boolean; error?: string }> {
-  const owner = opts.ownerName?.trim() || 'Clinic Owner';
-  const dashboardUrl = opts.slug ? `${APP_BASE_URL}/${opts.slug}/dashboard` : `${APP_BASE_URL}/`;
-  return sendUniversalEmail({
-    to_email: opts.toEmail,
-    subject: `Welcome to PreScripto by Zevox — ${opts.clinicName}`,
-    badge_text: 'WORKSPACE CONNECTED',
-    headline: `Official Email Linked for ${opts.clinicName}`,
-    greeting: `Hi ${owner},`,
-    intro_text: `Your official clinic email (${opts.toEmail}) is now connected to ${opts.clinicName} on PreScripto by Zevox.`,
-    label_1: 'Clinic Workspace',
-    value_1: opts.clinicName,
-    label_2: 'Active Plan',
-    value_2: opts.planName.toUpperCase(),
-    label_3: 'Subscription Status',
-    value_3: opts.validityLabel,
-    extra_note:
-      'You will receive important subscription notices, renewal reminders, and PreScripto feature highlights here.',
-    cta_text: 'Open Clinic Dashboard →',
-    cta_url: dashboardUrl,
+  return invokeEmailFunction({
+    type: 'welcome',
+    toEmail: opts.toEmail,
+    clinicName: opts.clinicName,
+    ownerName: opts.ownerName,
+    planName: opts.planName,
+    validityLabel: opts.validityLabel,
+    slug: opts.slug,
   });
 }
 
-export async function sendRenewalReminderEmail(opts: {
+export function sendRenewalReminderEmail(opts: {
   toEmail: string;
   clinicName: string;
   ownerName?: string;
@@ -102,29 +139,19 @@ export async function sendRenewalReminderEmail(opts: {
   expiryDate: string;
   slug?: string;
 }): Promise<{ ok: boolean; error?: string }> {
-  const owner = opts.ownerName?.trim() || 'Clinic Owner';
-  const settingsUrl = opts.slug ? `${APP_BASE_URL}/${opts.slug}/settings` : `${APP_BASE_URL}/`;
-  return sendUniversalEmail({
-    to_email: opts.toEmail,
-    subject: `Action Needed: ${opts.clinicName} PreScripto Plan (${opts.daysLeft} Days Left)`,
-    badge_text: 'SUBSCRIPTION RENEWAL NOTICE',
-    headline: `${opts.daysLeft} days remaining on ${opts.planName.toUpperCase()}`,
-    greeting: `Hi ${owner},`,
-    intro_text: `Your ${opts.clinicName} subscription expires on ${opts.expiryDate}. Renew before expiry to keep your OPD queue, printing, and billing uninterrupted.`,
-    label_1: 'Clinic',
-    value_1: opts.clinicName,
-    label_2: 'Plan',
-    value_2: opts.planName.toUpperCase(),
-    label_3: 'Expiry Date',
-    value_3: opts.expiryDate,
-    extra_note:
-      'All patient records, prescriptions, and invoices remain 100% safely preserved even if a plan expires.',
-    cta_text: 'Renew Subscription Now →',
-    cta_url: settingsUrl,
+  return invokeEmailFunction({
+    type: 'renewal',
+    toEmail: opts.toEmail,
+    clinicName: opts.clinicName,
+    ownerName: opts.ownerName,
+    planName: opts.planName,
+    daysLeft: opts.daysLeft,
+    expiryDate: opts.expiryDate,
+    slug: opts.slug,
   });
 }
 
-export async function sendMonthlyDigestEmail(opts: {
+export function sendMonthlyDigestEmail(opts: {
   toEmail: string;
   clinicName: string;
   ownerName?: string;
@@ -134,26 +161,15 @@ export async function sendMonthlyDigestEmail(opts: {
   extraNote?: string;
   slug?: string;
 }): Promise<{ ok: boolean; error?: string }> {
-  const owner = opts.ownerName?.trim() || 'Doctor & Team';
-  const dashboardUrl = opts.slug ? `${APP_BASE_URL}/${opts.slug}/dashboard` : `${APP_BASE_URL}/`;
-  return sendUniversalEmail({
-    to_email: opts.toEmail,
-    subject: `${opts.clinicName} — ${opts.monthLabel} PreScripto Summary`,
-    badge_text: `MONTHLY DIGEST · ${opts.monthLabel.toUpperCase()}`,
-    headline: `Your ${opts.monthLabel} overview for ${opts.clinicName}`,
-    greeting: `Hi ${owner},`,
-    intro_text:
-      'Thank you for running your outpatient practice on PreScripto by Zevox. Here is your monthly workspace summary.',
-    label_1: 'Clinic',
-    value_1: opts.clinicName,
-    label_2: 'Active Plan',
-    value_2: opts.planName.toUpperCase(),
-    label_3: 'Validity',
-    value_3: opts.validityLabel,
-    extra_note:
-      opts.extraNote ||
-      'Highlights: Patient QR Check-In, Owner-Approved OPD Billing, and ぴこ AI Clinical Copilot.',
-    cta_text: 'Open Clinic Dashboard →',
-    cta_url: dashboardUrl,
+  return invokeEmailFunction({
+    type: 'digest',
+    toEmail: opts.toEmail,
+    clinicName: opts.clinicName,
+    ownerName: opts.ownerName,
+    planName: opts.planName,
+    validityLabel: opts.validityLabel,
+    monthLabel: opts.monthLabel,
+    extraNote: opts.extraNote,
+    slug: opts.slug,
   });
 }

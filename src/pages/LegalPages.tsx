@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { SUBSCRIPTION_PLANS } from '@/lib/subscriptionService';
@@ -13,20 +13,34 @@ function LegalShell({ title, subtitle, lastUpdated, children }: {
   lastUpdated?: string;
   children: React.ReactNode;
 }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const fromState = (location.state as { from?: string } | null)?.from;
+  const handleBack = () => {
+    if (fromState && fromState.startsWith('/')) {
+      navigate(fromState);
+      return;
+    }
+    const idx = (window.history.state as { idx?: number } | null)?.idx;
+    if (typeof idx === 'number' && idx > 0) {
+      navigate(-1);
+      return;
+    }
+    navigate('/login');
+  };
   return (
     <div className="relative min-h-[100dvh] overflow-x-hidden py-8 px-4 sm:px-8 font-jakarta-sans bg-gradient-to-br from-sky-50 via-indigo-50/75 to-emerald-50/75 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950/90">
       <ClinicVectorBackdrop />
       <div className="relative z-10 max-w-3xl mx-auto space-y-5">
         <div className="flex items-center justify-between gap-4">
-          <Link to="/login">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-9 rounded-full px-4 gap-1.5 font-semibold text-xs bg-white/80 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 shadow-2xs"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" /> Sign In
-            </Button>
-          </Link>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleBack}
+            className="h-9 rounded-full px-4 gap-1.5 font-semibold text-xs bg-white/80 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-900 dark:text-white border border-slate-900/10 dark:border-white/15 shadow-2xs"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Back
+          </Button>
           <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
             <span>PreScripto by</span>
             <ZevoxLogo size={16} />
@@ -116,9 +130,9 @@ export function PricingPage() {
         ))}
       </div>
       <div className="pt-4 flex flex-wrap gap-4 text-xs font-bold">
-        <Link to="/privacy" className="text-primary hover:underline">Privacy Policy</Link>
-        <Link to="/terms" className="text-primary hover:underline">Terms &amp; Conditions</Link>
-        <Link to="/refunds" className="text-primary hover:underline">Cancellation &amp; Refund Policy</Link>
+        <Link to="/privacy" state={{ from: '/pricing' }} className="text-primary hover:underline">Privacy Policy</Link>
+        <Link to="/terms" state={{ from: '/pricing' }} className="text-primary hover:underline">Terms &amp; Conditions</Link>
+        <Link to="/refunds" state={{ from: '/pricing' }} className="text-primary hover:underline">Cancellation &amp; Refund Policy</Link>
       </div>
     </LegalShell>
   );

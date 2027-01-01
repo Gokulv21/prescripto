@@ -98,9 +98,17 @@ serve(async (req) => {
     }
 
     const rawLogin = String(username || email || '').trim().toLowerCase().replace(/\s+/g, '')
-    if (!clinicName?.trim() || !ownerName?.trim() || rawLogin.length < 3 || !password || password.length < 6) {
+    const rawPassword = typeof password === 'string' ? password : ''
+    if (!clinicName?.trim() || !ownerName?.trim() || rawLogin.length < 3 || rawPassword.length < 8) {
       return new Response(
-        JSON.stringify({ error: 'Clinic name, owner name, username (min 3 chars), and password (min 6 chars) are required.' }),
+        JSON.stringify({ error: 'Clinic name, owner name, username (min 3 chars), and password (min 8 chars) are required.' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    if (rawPassword.length > 72 || !/[a-z]/.test(rawPassword) || !/[A-Z]/.test(rawPassword) || !/[0-9]/.test(rawPassword)) {
+      return new Response(
+        JSON.stringify({ error: 'Password must be 8-72 characters and include uppercase, lowercase and a number.' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
@@ -218,7 +226,7 @@ serve(async (req) => {
 
     const { data: userRes, error: userErr } = await adminClient.auth.admin.createUser({
       email: authEmail,
-      password,
+      password: rawPassword,
       email_confirm: true,
       user_metadata: {
         full_name: ownerName.trim(),

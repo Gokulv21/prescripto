@@ -17,6 +17,7 @@ import PricingOnboarding from "@/pages/PricingOnboarding";
 import SubscriptionCheckoutModal from "@/components/SubscriptionCheckoutModal";
 import { getSubscriptionSnapshot } from "@/lib/subscriptionService";
 import { PencilScribbleSupport } from "@/components/PencilScribbleSupport";
+import WeakPasswordOverlay from "@/components/WeakPasswordOverlay";
 
 async function clearStalePwaCacheAndReload() {
   try {
@@ -555,6 +556,7 @@ const App = () => (
           >
             <AuthProvider>
               <SecuritySentinel />
+              <WeakPasswordOverlay />
               <Suspense fallback={<PageLoader />}>
                 <Routes>
                   {/* 1. Public Routes */}

@@ -1209,8 +1209,8 @@ export default function Analytics() {
                   <Activity className="w-6 h-6" />
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-foreground">Clinical Intelligence Engine</p>
-                  <p className="text-xs text-muted-foreground">Run intelligence check to generate 5 deep clinical, queue, peak hour, and demographic insights.</p>
+                  <p className="text-sm font-bold text-foreground">Clinical Insights</p>
+                  <p className="text-xs text-muted-foreground">Generate 5 insights on clinical, queue, peak hour, and demographic trends.</p>
                 </div>
               </div>
             )}
@@ -1232,7 +1232,7 @@ export default function Analytics() {
               ) : (
                 <Activity className="w-4 h-4" />
               )}
-              {isAnalyzing ? "Analyzing Clinic Data..." : "Run Intelligence Check"}
+              {isAnalyzing ? "Analyzing data..." : "Generate Insights"}
             </Button>
           </div>
         </div>
@@ -1598,11 +1598,8 @@ export default function Analytics() {
             <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent border border-emerald-500/25 flex flex-col justify-between">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[11px] uppercase font-black tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
-                  <span className="relative flex h-2.5 w-2.5">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
-                  </span>
-                  Live Today
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
+                  Today
                 </span>
                 <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                   Ongoing

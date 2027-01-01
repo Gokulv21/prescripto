@@ -41,6 +41,8 @@ export default function Login() {
       const msg = String(error.message || '');
       if (msg.toLowerCase().includes('invalid login credentials')) {
         toast.error('Invalid credentials');
+      } else if (msg.toLowerCase().includes('banned')) {
+        toast.error('This account is deactivated. Contact your clinic owner to restore it with a new password.');
       } else {
         toast.error(msg || 'Invalid credentials');
       }
@@ -106,52 +108,13 @@ export default function Login() {
                       }
                       const loadingToast = toast.loading('Sending request to administrator...');
                       try {
-                        const { data: profile } = await supabase
-                          .from('profiles')
-                          .select('user_id, clinic_id, is_superadmin')
-                          .eq('email', email.trim())
-                          .maybeSingle();
-
-                        if (!profile) {
-                          toast.error('User not found');
-                          return;
-                        }
-
-                        if (profile.is_superadmin) {
-                          toast.error('System administrators must use platform secure recovery.');
-                          return;
-                        }
-
-                        const { data: userRoles } = await supabase
-                          .from('user_roles')
-                          .select('role')
-                          .eq('user_id', profile.user_id);
-
-                        const rolesList = (userRoles || []).map(r => r.role);
-                        let requesterRole = 'staff';
-                        if (rolesList.includes('owner')) {
-                          requesterRole = 'owner';
-                        } else if (rolesList.includes('doctor')) {
-                          requesterRole = 'doctor';
-                        }
-
-                        const { error: reqError } = await supabase
-                          .from('password_reset_requests')
-                          .insert({
-                            user_id: profile.user_id,
-                            clinic_id: profile.clinic_id,
-                            email: email.trim(),
-                            requester_role: requesterRole,
-                            status: 'pending'
-                          });
+                        const { error: reqError } = await (supabase as any).rpc('request_password_reset', {
+                          p_email: email.trim(),
+                        });
 
                         if (reqError) throw reqError;
 
-                        if (requesterRole === 'owner') {
-                          toast.success('Reset request sent to Super Administrator');
-                        } else {
-                          toast.success('Reset request sent to your clinic administrator');
-                        }
+                        toast.success('If this account exists, a reset request was sent to your administrator');
                       } catch (err: any) {
                         toast.error(err.message || 'Failed to send request');
                       } finally {
@@ -196,22 +159,24 @@ export default function Login() {
                     Register
                   </Link>
                 </p>
-                <div className="flex items-center justify-center gap-3 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
-                  <button
-                    type="button"
-                    onClick={() => openLegal('privacy')}
-                    className="hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
-                  >
-                    Privacy
-                  </button>
-                  <span>·</span>
-                  <button
-                    type="button"
-                    onClick={() => openLegal('terms')}
-                    className="hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
-                  >
-                    Terms
-                  </button>
+                <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 font-semibold">
+                  {(
+                    [
+                      { id: 'privacy', label: 'Privacy Policy' },
+                      { id: 'terms', label: 'Terms & Conditions' },
+                      { id: 'refunds', label: 'Refund Policy' },
+                      { id: 'support', label: 'Support' },
+                    ] as const
+                  ).map((doc) => (
+                    <button
+                      key={doc.id}
+                      type="button"
+                      onClick={() => openLegal(doc.id)}
+                      className="px-2.5 py-1 rounded-full bg-white/70 dark:bg-white/10 border border-slate-900/[0.08] dark:border-white/10 hover:text-slate-900 dark:hover:text-white transition-colors"
+                    >
+                      {doc.label}
+                    </button>
+                  ))}
                 </div>
               </div>
             </form>

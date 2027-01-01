@@ -15,11 +15,8 @@ const PublicPrescription = () => {
             if (!visitId) return;
             
             try {
-                const { data: visitData, error: visitError } = await supabase
-                    .from('visits')
-                    .select('*, patients(*), prescriptions(*)')
-                    .eq('id', visitId)
-                    .maybeSingle();
+                const { data: visitData, error: visitError } = await (supabase as any)
+                    .rpc('get_public_prescription', { p_token: visitId });
 
                 if (visitError) throw visitError;
                 if (!visitData) {

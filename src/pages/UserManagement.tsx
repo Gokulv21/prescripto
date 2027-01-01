@@ -26,6 +26,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import type { Clinic } from '@/types/clinic';
+import { getPasswordPolicyError, PASSWORD_HINT } from '@/lib/passwordPolicy';
 import userMgmtImg from '@/assets/UserMgmt.png';
 
 interface ClinicUser {
@@ -123,8 +124,9 @@ export default function UserManagement() {
       toast.error('Please fill all fields');
       return;
     }
-    if (password.length < 6) {
-      toast.error('Password must be at least 6 characters');
+    const passwordError = getPasswordPolicyError(password);
+    if (passwordError) {
+      toast.error(passwordError);
       return;
     }
 
@@ -313,8 +315,8 @@ export default function UserManagement() {
               Team & Access Control
             </h1>
             <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground bg-white/90 dark:bg-slate-900/90 px-3 py-1 rounded-full border border-slate-200/80 dark:border-slate-800 shadow-2xs">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Active Clinic: <b>{clinic?.name || 'Clinic'}</b></span>
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              <span>Clinic: <b>{clinic?.name || 'Clinic'}</b></span>
             </div>
           </div>
           <p className="text-muted-foreground text-xs sm:text-sm font-medium leading-relaxed">
@@ -394,7 +396,7 @@ export default function UserManagement() {
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={e => setPassword(e.target.value)}
-                      placeholder="Min 6 characters"
+                      placeholder={PASSWORD_HINT}
                       className="h-11 rounded-xl font-medium bg-slate-50/50 dark:bg-slate-800/40 pr-10"
                     />
                     <button
