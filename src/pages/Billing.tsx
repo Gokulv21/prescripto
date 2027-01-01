@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useOutletContext, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -180,28 +180,50 @@ export default function Billing() {
     left: number;
     width: number;
     anchor: 'main' | 'dock';
+    kind: 'collected' | 'pending';
   } | null>(null);
   const collectedBreakdownRef = useRef<HTMLDivElement>(null);
   const collectedBreakdownAnchorRef = useRef<HTMLButtonElement | null>(null);
   const billingListRef = useRef<HTMLDivElement>(null);
-  const [billingViewport, setBillingViewport] = useState<{ left: number; width: number } | null>(null);
+  const billingDockRef = useRef<HTMLElement>(null);
+  const [billingDockHeight, setBillingDockHeight] = useState(128);
+  const [billingViewport, setBillingViewport] = useState<{ left: number; right: number } | null>(null);
 
   useEffect(() => {
+    const dock = billingDockRef.current;
+    if (!dock) return;
+    const measureDock = () => setBillingDockHeight(dock.getBoundingClientRect().height);
+    const observer = new ResizeObserver(measureDock);
+    observer.observe(dock);
+    measureDock();
+    return () => observer.disconnect();
+  }, [activeSubTab, deskScope, isOwnerOrAdmin]);
+
+  useLayoutEffect(() => {
     const main = document.querySelector('main');
     if (!main) return;
-    const content = billingListRef.current || main;
     const measure = () => {
-      const rect = content.getBoundingClientRect();
-      const next = { left: Math.round(rect.left), width: Math.round(rect.width) };
-      setBillingViewport((current) => current && current.left === next.left && current.width === next.width ? current : next);
+      const analyticsAnchor = activeSubTab === 'analytics'
+        ? main.querySelector<HTMLElement>('[data-billing-dock-anchor]')
+        : null;
+      const content = analyticsAnchor || billingListRef.current || main;
+      const cards = content.querySelectorAll<HTMLElement>('[data-billing-layout-anchor]');
+      const firstCard = cards.item(0);
+      const lastCard = cards.item(cards.length - 1);
+      const left = firstCard?.getBoundingClientRect().left ?? content.getBoundingClientRect().left;
+      const rightEdge = lastCard?.getBoundingClientRect().right ?? content.getBoundingClientRect().right;
+      const next = { left, right: Math.max(0, window.innerWidth - rightEdge) };
+      setBillingViewport((current) => current && Math.abs(current.left - next.left) < 0.5 && Math.abs(current.right - next.right) < 0.5 ? current : next);
     };
     const observer = new ResizeObserver(measure);
     observer.observe(main);
-    if (content !== main) observer.observe(content);
+    const contentObserver = new MutationObserver(measure);
+    contentObserver.observe(main, { childList: true, subtree: true });
     measure();
     window.addEventListener('resize', measure);
     return () => {
       observer.disconnect();
+      contentObserver.disconnect();
       window.removeEventListener('resize', measure);
     };
   }, [activeSubTab]);
@@ -219,10 +241,10 @@ export default function Billing() {
     };
   };
 
-  const openCollectedBreakdown = (event: ReactMouseEvent<HTMLButtonElement>, anchor: 'main' | 'dock') => {
+  const openBillingBreakdown = (event: ReactMouseEvent<HTMLButtonElement>, anchor: 'main' | 'dock', kind: 'collected' | 'pending') => {
     const position = getCollectedBreakdownPosition(event.currentTarget, anchor);
     collectedBreakdownAnchorRef.current = event.currentTarget;
-    setCollectedBreakdownPosition((current) => current?.anchor === anchor ? null : position);
+    setCollectedBreakdownPosition((current) => current?.anchor === anchor && current.kind === kind ? null : { ...position, kind });
   };
 
   useEffect(() => {
@@ -234,7 +256,7 @@ export default function Billing() {
       setCollectedBreakdownPosition((current) => {
         if (!current || current.anchor !== next.anchor) return current;
         if (current.left === next.left && current.top === next.top && current.width === next.width) return current;
-        return next;
+        return { ...next, kind: current.kind };
       });
     };
     const observer = new ResizeObserver(updatePosition);
@@ -247,13 +269,14 @@ export default function Billing() {
       observer.disconnect();
       window.removeEventListener('resize', updatePosition);
     };
-  }, [collectedBreakdownPosition?.anchor]);
+  }, [collectedBreakdownPosition?.anchor, collectedBreakdownPosition?.kind]);
 
   useEffect(() => {
     if (!collectedBreakdownPosition) return;
     const closeOnOutsidePointer = (event: PointerEvent) => {
       if (collectedBreakdownRef.current?.contains(event.target as Node)) return;
       if ((event.target as HTMLElement | null)?.closest?.('[data-collected-breakdown-trigger]')) return;
+      if ((event.target as HTMLElement | null)?.closest?.('[data-pending-breakdown-trigger]')) return;
       setCollectedBreakdownPosition(null);
     };
     const closeOnScroll = (event: Event) => {
@@ -348,7 +371,10 @@ export default function Billing() {
         cashTotal += Number(inv.cash_amount || 0);
         digitalTotal += Number(inv.upi_amount || 0) + Number(inv.card_amount || 0);
       } else if (inv.payment_status === 'pending' || inv.payment_status === 'partial') {
-        pendingTotal += Number(inv.total_amount || 0);
+        const paidAmount = Number(inv.cash_amount || 0) + Number(inv.upi_amount || 0) + Number(inv.card_amount || 0);
+        pendingTotal += inv.payment_status === 'partial'
+          ? Math.max(0, Number(inv.total_amount || 0) - paidAmount)
+          : Number(inv.total_amount || 0);
       }
     });
 
@@ -380,6 +406,20 @@ export default function Billing() {
       });
     return [...services.values()].sort((a, b) => b.amount - a.amount);
   }, [todayShiftInvoices]);
+
+  const pendingDuesBreakdown = useMemo(() => todayShiftInvoices
+    .filter((invoice) => invoice.payment_status === 'pending' || invoice.payment_status === 'partial')
+    .map((invoice) => {
+      const paidAmount = Number(invoice.cash_amount || 0) + Number(invoice.upi_amount || 0) + Number(invoice.card_amount || 0);
+      return {
+        invoice,
+        amount: invoice.payment_status === 'partial'
+          ? Math.max(0, Number(invoice.total_amount || 0) - paidAmount)
+          : Number(invoice.total_amount || 0),
+      };
+    })
+    .filter((entry) => entry.amount > 0)
+    .sort((a, b) => b.amount - a.amount), [todayShiftInvoices]);
 
   const filteredInvoices = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -524,10 +564,10 @@ export default function Billing() {
                 <button
                   type="button"
                   aria-haspopup="dialog"
-                  aria-expanded={collectedBreakdownPosition?.anchor === 'main'}
+                  aria-expanded={collectedBreakdownPosition?.anchor === 'main' && collectedBreakdownPosition.kind === 'collected'}
                   data-collected-breakdown-trigger
                   aria-label={`View today's collected services, ₹${shiftStats.totalCollected.toFixed(0)}`}
-                  onClick={(event) => openCollectedBreakdown(event, 'main')}
+                  onClick={(event) => openBillingBreakdown(event, 'main', 'collected')}
                   className="w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 active:scale-[0.98]"
                 >
                   <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Today Collected <span className="ml-1 normal-case tracking-normal">· details</span></p>
@@ -559,24 +599,33 @@ export default function Billing() {
             </Card>
             <Card className="rounded-[22px]">
               <CardContent className="p-4 space-y-1">
-                <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                  <Clock className="w-3 h-3" /> Pending Dues
-                </p>
-                <p className="text-2xl font-black text-amber-600 dark:text-amber-400 tabular-nums">
-                  ₹{shiftStats.pendingTotal.toFixed(0)}
-                </p>
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={collectedBreakdownPosition?.anchor === 'main' && collectedBreakdownPosition.kind === 'pending'}
+                  data-pending-breakdown-trigger
+                  aria-label={`View pending billing dues, ₹${shiftStats.pendingTotal.toFixed(0)}`}
+                  onClick={(event) => openBillingBreakdown(event, 'main', 'pending')}
+                  className="w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 active:scale-[0.98]"
+                >
+                  <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                    <Clock className="w-3 h-3" /> Pending Dues <span className="ml-1 normal-case tracking-normal">· details</span>
+                  </p>
+                  <p className="text-2xl font-black text-amber-600 dark:text-amber-400 tabular-nums">₹{shiftStats.pendingTotal.toFixed(0)}</p>
+                </button>
               </CardContent>
             </Card>
           </div>
           </div>
 
-          <motion.aside
+          {createPortal(<motion.aside
+            ref={billingDockRef}
             initial={false}
             animate={{ y: dockVisible ? 0 : -240, opacity: dockVisible ? 1 : 0 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            style={billingViewport ? { left: billingViewport.left, width: billingViewport.width } : undefined}
+            style={billingViewport ? { left: billingViewport.left, right: billingViewport.right } : undefined}
             className={cn(
-              'fixed top-[72px] z-40 rounded-2xl border border-slate-900/[0.08] bg-white/90 p-2.5 shadow-[0_14px_36px_-10px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-2xl dark:border-white/[0.12] dark:bg-slate-900/90 dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.7)] space-y-2 will-change-[left,width]',
+              'fixed top-[72px] z-40 rounded-2xl border border-slate-900/[0.08] bg-white/90 p-2.5 shadow-[0_14px_36px_-10px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-2xl dark:border-white/[0.12] dark:bg-slate-900/90 dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.7)] space-y-2 will-change-[left,right]',
               !dockVisible && 'pointer-events-none invisible'
             )}
           >
@@ -593,9 +642,23 @@ export default function Billing() {
                   type="button"
                   data-collected-breakdown-trigger
                   aria-haspopup="dialog"
-                  aria-expanded={collectedBreakdownPosition?.anchor === 'dock'}
+                  aria-expanded={collectedBreakdownPosition?.anchor === 'dock' && collectedBreakdownPosition.kind === 'collected'}
                   aria-label={`View today's collected services, ₹${item.value.toFixed(0)}`}
-                  onClick={(event) => openCollectedBreakdown(event, 'dock')}
+                  onClick={(event) => openBillingBreakdown(event, 'dock', 'collected')}
+                  className="w-full rounded-xl border border-slate-900/[0.06] dark:border-white/[0.08] bg-white/70 dark:bg-slate-800/60 px-2.5 py-1.5 text-left transition-colors hover:bg-white dark:hover:bg-slate-800 xl:px-3"
+                >
+                  <p className="text-[9px] font-black uppercase tracking-wide text-muted-foreground">{item.label}</p>
+                  <p className={cn('text-xs font-black tabular-nums', item.color)}>₹{item.value.toFixed(0)}</p>
+                </button>
+              ) : item.label === 'Pending' ? (
+                <button
+                  key={item.label}
+                  type="button"
+                  data-pending-breakdown-trigger
+                  aria-haspopup="dialog"
+                  aria-expanded={collectedBreakdownPosition?.anchor === 'dock' && collectedBreakdownPosition.kind === 'pending'}
+                  aria-label={`View pending billing dues, ₹${item.value.toFixed(0)}`}
+                  onClick={(event) => openBillingBreakdown(event, 'dock', 'pending')}
                   className="w-full rounded-xl border border-slate-900/[0.06] dark:border-white/[0.08] bg-white/70 dark:bg-slate-800/60 px-2.5 py-1.5 text-left transition-colors hover:bg-white dark:hover:bg-slate-800 xl:px-3"
                 >
                   <p className="text-[9px] font-black uppercase tracking-wide text-muted-foreground">{item.label}</p>
@@ -703,7 +766,7 @@ export default function Billing() {
                 ))}
               </div>
             )}
-          </motion.aside>
+          </motion.aside>, document.body)}
 
           {/* Sub-Tab Switcher: Billing Desk -> Approvals -> Analytics */}
           <div
@@ -819,7 +882,7 @@ export default function Billing() {
             onChange={(t) => setActiveSubTab(t)}
           >
           {activeSubTab === 'analytics' && isOwnerOrAdmin ? (
-            <BillingAnalyticsTab clinicId={clinic?.id} clinicName={clinic?.name} dockVisible={dockVisible} />
+            <BillingAnalyticsTab clinicId={clinic?.id} clinicName={clinic?.name} dockVisible={dockVisible} dockTop={72 + billingDockHeight + 6} />
           ) : activeSubTab === 'approvals' ? (
             <div className="space-y-3">
               <motion.div
@@ -1085,7 +1148,7 @@ export default function Billing() {
                 const cancelReasonText = isCancelledBill ? extractCancelledBillReason(inv.notes) : null;
                 const isMenuOpen = openActionInvoiceId === inv.id;
                 return (
-                <Card key={inv.id} className={cn("rounded-[22px] overflow-hidden transition-shadow hover:shadow-md", isCancelledBill && "opacity-90 border-rose-300/60 dark:border-rose-900/50")}>
+                <Card key={inv.id} data-billing-layout-anchor className={cn("rounded-[22px] overflow-hidden transition-shadow hover:shadow-md", isCancelledBill && "opacity-90 border-rose-300/60 dark:border-rose-900/50")}>
                   <CardContent className="p-3.5 sm:p-4 flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 md:grid-cols-[minmax(92px,auto)_minmax(160px,1fr)_92px_145px]">
@@ -1250,7 +1313,7 @@ export default function Billing() {
           ref={collectedBreakdownRef}
           role="dialog"
           aria-modal="false"
-          aria-label="Today's collected services"
+          aria-label={collectedBreakdownPosition.kind === 'collected' ? "Today's collected services" : 'Pending billing dues'}
           initial={{ opacity: 0, y: -4, scale: 0.98 }}
           animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
           transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
@@ -1263,24 +1326,32 @@ export default function Billing() {
                 <Receipt className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <h2 className="truncate text-sm font-black text-foreground">Today&apos;s Collected Services</h2>
+                <h2 className="truncate text-sm font-black text-foreground">
+                  {collectedBreakdownPosition.kind === 'collected' ? "Today's Collected Services" : 'Pending Dues Follow-up'}
+                </h2>
                 <p className="text-[10px] text-muted-foreground">
-                  {todayShiftInvoices.filter((invoice) => invoice.payment_status === 'paid').length} paid bills · service-wise amounts
+                  {collectedBreakdownPosition.kind === 'collected'
+                    ? `${todayShiftInvoices.filter((invoice) => invoice.payment_status === 'paid').length} paid bills · service-wise amounts`
+                    : `${pendingDuesBreakdown.length} bills need follow-up · patient contact details`}
                 </p>
               </div>
             </div>
-            <Button type="button" variant="ghost" size="icon" aria-label="Close service breakdown" onClick={() => setCollectedBreakdownPosition(null)} className="h-8 w-8 shrink-0 rounded-full">
+            <Button type="button" variant="ghost" size="icon" aria-label="Close billing breakdown" onClick={() => setCollectedBreakdownPosition(null)} className="h-8 w-8 shrink-0 rounded-full">
               <X className="h-4 w-4" />
             </Button>
           </div>
 
-          <div className="mb-3 flex items-center justify-between rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.08] px-3.5 py-2.5">
-            <span className="text-xs font-bold text-muted-foreground">Total collected</span>
-            <span className="text-base font-black tabular-nums text-emerald-600 dark:text-emerald-400">₹{shiftStats.totalCollected.toFixed(0)}</span>
+          <div className={cn('mb-3 flex items-center justify-between rounded-2xl border px-3.5 py-2.5', collectedBreakdownPosition.kind === 'collected' ? 'border-emerald-500/20 bg-emerald-500/[0.08]' : 'border-amber-500/20 bg-amber-500/[0.08]')}>
+            <span className="text-xs font-bold text-muted-foreground">
+              {collectedBreakdownPosition.kind === 'collected' ? 'Total collected' : 'Total pending'}
+            </span>
+            <span className={cn('text-base font-black tabular-nums', collectedBreakdownPosition.kind === 'collected' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400')}>
+              ₹{(collectedBreakdownPosition.kind === 'collected' ? shiftStats.totalCollected : shiftStats.pendingTotal).toFixed(0)}
+            </span>
           </div>
 
           <div style={{ maxHeight: `min(320px, calc(100dvh - ${collectedBreakdownPosition.top}px - 152px))` }} className="overflow-y-auto pr-1">
-            {collectedServiceBreakdown.length === 0 ? (
+            {collectedBreakdownPosition.kind === 'collected' ? collectedServiceBreakdown.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
                 No service details found in today&apos;s paid bills.
               </div>
@@ -1296,6 +1367,32 @@ export default function Billing() {
                     <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">₹{service.amount.toFixed(0)}</span>
                   </li>
                 ))}
+              </ul>
+            ) : pendingDuesBreakdown.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
+                No pending billing dues today.
+              </div>
+            ) : (
+              <ul className="space-y-2">
+                {pendingDuesBreakdown.map(({ invoice, amount }) => {
+                  const patientName = invoice.patients
+                    ? `${invoice.patients.title ? `${invoice.patients.title} ` : ''}${invoice.patients.name}`
+                    : 'Walk-In Patient';
+                  const phone = invoice.patients?.phone?.trim();
+                  return (
+                    <li key={invoice.id} className="flex items-center gap-3 rounded-2xl border border-amber-500/15 bg-background/70 px-3 py-2.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-foreground">{patientName}</p>
+                        {phone ? (
+                          <a href={`tel:${phone.replace(/[^+\d]/g, '')}`} className="mt-0.5 block w-fit text-[11px] text-primary underline-offset-2 hover:underline">{phone}</a>
+                        ) : (
+                          <span className="mt-0.5 block text-[10px] text-muted-foreground">No phone number</span>
+                        )}
+                      </div>
+                      <span className="shrink-0 text-sm font-bold tabular-nums text-amber-600 dark:text-amber-400">₹{amount.toFixed(0)}</span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>

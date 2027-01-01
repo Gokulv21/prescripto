@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Area,
@@ -46,6 +47,7 @@ interface BillingAnalyticsTabProps {
   clinicId?: string;
   clinicName?: string;
   dockVisible?: boolean;
+  dockTop?: number;
 }
 
 type RangeOption = 1 | 7 | 30 | 90 | 0;
@@ -88,9 +90,11 @@ function csvEscape(value: string | number | null | undefined): string {
   return str;
 }
 
-export default function BillingAnalyticsTab({ clinicId, clinicName, dockVisible = false }: BillingAnalyticsTabProps) {
+export default function BillingAnalyticsTab({ clinicId, clinicName, dockVisible = false, dockTop = 206 }: BillingAnalyticsTabProps) {
   const [rangeDays, setRangeDays] = useState<RangeOption>(30);
   const [showRangeOptions, setShowRangeOptions] = useState(false);
+  const analyticsDockAnchorRef = useRef<HTMLDivElement>(null);
+  const [analyticsDockBounds, setAnalyticsDockBounds] = useState<{ left: number; right: number } | null>(null);
 
   const { data, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['clinicBillingAnalytics', clinicId, rangeDays],
@@ -405,6 +409,59 @@ export default function BillingAnalyticsTab({ clinicId, clinicName, dockVisible 
     URL.revokeObjectURL(url);
   };
 
+  useLayoutEffect(() => {
+    const target = analyticsDockAnchorRef.current;
+    if (!target) return;
+    const measure = () => {
+      const rect = target.getBoundingClientRect();
+      const next = { left: rect.left, right: Math.max(0, window.innerWidth - rect.right) };
+      setAnalyticsDockBounds((current) => current && Math.abs(current.left - next.left) < 0.5 && Math.abs(current.right - next.right) < 0.5 ? current : next);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(target);
+    window.addEventListener('resize', measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [analytics.invoiceCount]);
+
+  const controlsRow = (
+    <div
+      style={dockVisible && analyticsDockBounds ? {
+        position: 'fixed',
+        top: dockTop,
+        left: analyticsDockBounds.left,
+        right: analyticsDockBounds.right,
+      } : undefined}
+      className={cn(dockVisible && analyticsDockBounds ? 'z-[39]' : 'relative z-20', 'flex min-h-11 items-center justify-between gap-2 rounded-2xl border border-white/45 bg-background/90 px-2 py-1.5 shadow-sm backdrop-blur-lg dark:border-white/10 dark:bg-slate-900/90')}
+    >
+      <div className="flex min-w-0 items-center gap-1.5">
+        <Button type="button" variant="outline" size="icon" aria-label="Choose analytics date range" title="Choose date range" onClick={() => setShowRangeOptions(value => !value)} className="h-8 w-8 shrink-0 rounded-full">
+          <Filter className="h-3.5 w-3.5" />
+        </Button>
+        <span className="text-xs font-bold text-muted-foreground">{RANGE_OPTIONS.find(option => option.value === rangeDays)?.label}</span>
+        {showRangeOptions && <div className="flex flex-wrap items-center gap-1">
+          {RANGE_OPTIONS.map((opt) => (
+            <button key={opt.value} type="button" onClick={() => { setRangeDays(opt.value); setShowRangeOptions(false); }} className={cn('rounded-full px-2.5 py-1 text-[11px] font-bold transition-all', rangeDays === opt.value ? 'bg-primary text-primary-foreground shadow-xs' : 'bg-muted/60 text-muted-foreground hover:text-foreground')}>
+              {opt.label}
+            </button>
+          ))}
+        </div>}
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Button type="button" variant="outline" size="icon" aria-label="Refresh analytics" title="Refresh analytics" onClick={() => refetch()} className="h-8 w-8 rounded-full">
+          <RefreshCw className={cn('h-3.5 w-3.5', isFetching && 'animate-spin')} />
+        </Button>
+        <Button type="button" variant="outline" size="icon" aria-label="Export analytics CSV" title="Export CSV" onClick={handleExportCsv} disabled={currentInvoices.length === 0} className="h-8 w-8 rounded-full border-emerald-500/30 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300">
+          <Download className="w-3.5 h-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+
   if (isLoading) {
     return (
       <div className="py-20 flex flex-col items-center justify-center gap-3 text-muted-foreground">
@@ -417,47 +474,10 @@ export default function BillingAnalyticsTab({ clinicId, clinicName, dockVisible 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Controls Row */}
-      <div className={cn(dockVisible ? 'sticky top-[258px] xl:top-[200px]' : 'relative', 'z-20 flex min-h-11 items-center justify-between gap-2 rounded-2xl border border-white/45 bg-background/55 px-2 py-1.5 backdrop-blur-lg dark:border-white/10')}>
-        <div className="flex min-w-0 items-center gap-1.5">
-          <Button type="button" variant="outline" size="icon" aria-label="Choose analytics date range" title="Choose date range" onClick={() => setShowRangeOptions(value => !value)} className="h-8 w-8 shrink-0 rounded-full">
-            <Filter className="h-3.5 w-3.5" />
-          </Button>
-          <span className="text-xs font-bold text-muted-foreground">{RANGE_OPTIONS.find(option => option.value === rangeDays)?.label}</span>
-          {showRangeOptions && <div className="flex flex-wrap items-center gap-1">
-            {RANGE_OPTIONS.map((opt) => (
-              <button key={opt.value} type="button" onClick={() => { setRangeDays(opt.value); setShowRangeOptions(false); }} className={cn('rounded-full px-2.5 py-1 text-[11px] font-bold transition-all', rangeDays === opt.value ? 'bg-primary text-primary-foreground shadow-xs' : 'bg-muted/60 text-muted-foreground hover:text-foreground')}>
-                {opt.label}
-              </button>
-            ))}
-          </div>}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label="Refresh analytics"
-            title="Refresh analytics"
-            onClick={() => refetch()}
-            className="h-8 w-8 rounded-full"
-          >
-            <RefreshCw className={cn('h-3.5 w-3.5', isFetching && 'animate-spin')} />
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label="Export analytics CSV"
-            title="Export CSV"
-            onClick={handleExportCsv}
-            disabled={currentInvoices.length === 0}
-            className="h-8 w-8 rounded-full border-emerald-500/30 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
-          >
-            <Download className="w-3.5 h-3.5" />
-          </Button>
-        </div>
-      </div>
+      {dockVisible && analyticsDockBounds ? <>
+        <div className="min-h-11" aria-hidden="true" />
+        {createPortal(controlsRow, document.body)}
+      </> : controlsRow}
 
       {/* Executive KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
@@ -708,7 +728,7 @@ export default function BillingAnalyticsTab({ clinicId, clinicName, dockVisible 
           </div>
 
           {/* Charts Row 2: Payment Mode Split & Day-of-Week Pattern */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div ref={analyticsDockAnchorRef} data-billing-dock-anchor className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Card className="rounded-[26px]">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-black">Payment Channel Mix</CardTitle>

@@ -22,7 +22,7 @@ import { HoldToDeleteButton } from '@/components/ui/HoldToDeleteButton';
 import { toast } from 'sonner';
 import {
   Receipt, Plus, Trash2, Loader2, Save, Lock, AlertTriangle, Sparkles, IndianRupee,
-  CalendarDays, Database, Download, FileSpreadsheet,
+  CalendarDays, Download, FileSpreadsheet,
 } from 'lucide-react';
 import {
   fetchClinicBillingSettings,
@@ -50,7 +50,7 @@ const CATEGORY_LABELS: Record<BillingCategory, string> = {
   other: 'Other Charge',
 };
 
-type BillingDataAction = 'backup' | 'export' | 'delete';
+type BillingDataAction = 'export' | 'delete';
 type BillingRangePreset = 'six-months' | 'one-year' | 'custom';
 
 function getLocalDateBounds(range: DateRange) {
@@ -101,16 +101,6 @@ function downloadBillingExcel(invoices: ClinicInvoice[], from: Date, to: Date, c
   const link = document.createElement('a');
   link.href = url;
   link.download = `billing-${clinicId.slice(0, 8)}-${format(from, 'yyyyMMdd')}-to-${format(to, 'yyyyMMdd')}.xls`;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function downloadBillingBackupJson(backup: unknown, from: Date, to: Date, clinicId: string) {
-  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `prescripto-billing-backup-${clinicId.slice(0, 8)}-${format(from, 'yyyyMMdd')}-to-${format(to, 'yyyyMMdd')}.json`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -241,29 +231,8 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
         toast.success(`Deleted ${deletedCount} billing ${deletedCount === 1 ? 'record' : 'records'}.`);
       } else {
         const invoices = await fetchClinicInvoicesInRange(clinicId, bounds.fromInclusiveIso, bounds.toExclusiveIso);
-        if (dataAction === 'backup') {
-          const backup = {
-            format: 'prescripto-billing-backup-v1',
-            clinicId,
-            createdAt: new Date().toISOString(),
-            dateRange: { from: format(bounds.from, 'yyyy-MM-dd'), to: format(bounds.to, 'yyyy-MM-dd') },
-            invoices,
-          };
-          const backupKey = `prescripto.billing.backup.${clinicId}.${format(bounds.from, 'yyyyMMdd')}.${format(bounds.to, 'yyyyMMdd')}`;
-          let savedInBrowser = true;
-          try {
-            localStorage.setItem(backupKey, JSON.stringify(backup));
-          } catch {
-            savedInBrowser = false;
-          }
-          downloadBillingBackupJson(backup, bounds.from, bounds.to, clinicId);
-          toast.success(savedInBrowser
-            ? `Downloaded the backup file and saved a browser copy (${invoices.length} invoices).`
-            : `Downloaded the backup file (${invoices.length} invoices); browser storage was full.`);
-        } else {
-          downloadBillingExcel(invoices, bounds.from, bounds.to, clinicId);
-          toast.success(`Exported ${invoices.length} billing ${invoices.length === 1 ? 'record' : 'records'} to Excel.`);
-        }
+        downloadBillingExcel(invoices, bounds.from, bounds.to, clinicId);
+        toast.success(`Exported ${invoices.length} billing ${invoices.length === 1 ? 'record' : 'records'} to Excel.`);
       }
       setDataAction(null);
     } catch (error: any) {
@@ -575,36 +544,32 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
         )}
       </Card>
 
-      {/* 3. Owner Billing Data Backup, Export, and Retention */}
+      {/* 3. Owner Billing Export and Deletion */}
       <Card className="rounded-[26px] p-6 space-y-5">
         <div className="flex items-start gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
           <div className="rounded-2xl bg-violet-50 p-2.5 text-violet-600 dark:bg-violet-950/40">
-            <Database className="h-5 w-5" />
+            <FileSpreadsheet className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-black text-base text-slate-900 dark:text-white">Billing Data Backup &amp; Export</h3>
-            <p className="mt-1 text-xs font-medium text-slate-500">Save a local backup, export invoice details to Excel, or remove billing records for a selected date range.</p>
+            <h3 className="font-black text-base text-slate-900 dark:text-white">Billing Data Export &amp; Deletion</h3>
+            <p className="mt-1 text-xs font-medium text-slate-500">Export invoice details to Excel or delete billing records for a selected date range.</p>
           </div>
         </div>
 
         {isClinicOwner ? (
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Button type="button" variant="outline" disabled={!clinicId || schemaMissing} onClick={() => setDataAction('backup')} className="h-auto min-h-12 justify-start gap-2.5 rounded-2xl px-4 py-3 text-left">
-              <Database className="h-4 w-4 shrink-0 text-violet-600" />
-              <span><span className="block text-xs font-black">Backup to this device</span><span className="block text-[10px] font-medium text-muted-foreground">Save in browser storage</span></span>
-            </Button>
+          <div className="grid gap-3 sm:grid-cols-2">
             <Button type="button" variant="outline" disabled={!clinicId || schemaMissing} onClick={() => setDataAction('export')} className="h-auto min-h-12 justify-start gap-2.5 rounded-2xl px-4 py-3 text-left">
               <FileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-600" />
               <span><span className="block text-xs font-black">Export Excel</span><span className="block text-[10px] font-medium text-muted-foreground">Invoices and line items</span></span>
             </Button>
             <Button type="button" variant="outline" disabled={!clinicId || schemaMissing} onClick={() => setDataAction('delete')} className="h-auto min-h-12 justify-start gap-2.5 rounded-2xl border-red-200 px-4 py-3 text-left text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/30">
               <Trash2 className="h-4 w-4 shrink-0" />
-              <span><span className="block text-xs font-black">Delete billing records</span><span className="block text-[10px] font-medium opacity-75">Hold to confirm deletion</span></span>
+              <span className="block text-xs font-black">Delete billing data</span>
             </Button>
           </div>
         ) : (
           <div className="flex items-center gap-2 rounded-2xl bg-amber-50 px-3.5 py-3 text-xs font-bold text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
-            <Lock className="h-4 w-4 shrink-0" /> Only the clinic owner can back up, export, or delete billing records.
+            <Lock className="h-4 w-4 shrink-0" /> Only the clinic owner can export or delete billing records.
           </div>
         )}
       </Card>
@@ -613,10 +578,10 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
         <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-3xl p-5 sm:max-w-2xl sm:p-6">
           <DialogHeader>
             <DialogTitle className="text-lg font-black">
-              {dataAction === 'backup' ? 'Back up billing data' : dataAction === 'export' ? 'Export billing data to Excel' : 'Delete billing data'}
+              {dataAction === 'export' ? 'Export billing data to Excel' : 'Delete billing data'}
             </DialogTitle>
             <DialogDescription className="text-xs leading-relaxed">
-              Select the invoice date range. The backup and Excel export include invoice totals, payment details, patient and visit details, and every service line item.
+              Select the invoice date range. Excel exports include invoice totals, payment details, patient and visit details, and every service line item.
             </DialogDescription>
           </DialogHeader>
 
@@ -651,7 +616,7 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
 
             {dataAction === 'delete' && (
               <div className="rounded-2xl border border-red-200 bg-red-50/80 px-3.5 py-3 text-xs leading-relaxed text-red-700 dark:border-red-900/60 dark:bg-red-950/25 dark:text-red-300">
-                This permanently deletes matching invoices and their service line items. Patient and visit records are not deleted. Back up or export first if you may need these billing records later.
+                This permanently deletes matching invoices and their service line items. Patient and visit records are not deleted. Export the billing data first if you may need a copy later.
               </div>
             )}
           </div>
@@ -671,8 +636,8 @@ export default function BillingSettingsTab({ clinicId, userId, isClinicOwner }: 
               </div>
             ) : (
               <Button type="button" disabled={dataActionBusy || !dataRange.from || !dataRange.to} onClick={() => void runDataAction()} className="min-w-40 rounded-xl gap-2 font-bold">
-                {dataActionBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : dataAction === 'backup' ? <Database className="h-4 w-4" /> : <Download className="h-4 w-4" />}
-                {dataActionBusy ? 'Preparing...' : dataAction === 'backup' ? 'Save backup' : 'Export Excel'}
+                {dataActionBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                {dataActionBusy ? 'Preparing...' : 'Export Excel'}
               </Button>
             )}
           </DialogFooter>
