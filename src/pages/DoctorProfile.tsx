@@ -71,15 +71,19 @@ type ProfileData = {
 };
 
 const AVATAR_OPTIONS = [
-    { name: 'Dr. Male (Blue)', url: '/prescripto/avatars/doctor_male_1.png' },
-    { name: 'Dr. Female (Pink)', url: '/prescripto/avatars/doctor_female_1.png' },
-    { name: 'Dr. Male (Emerald)', url: '/prescripto/avatars/doctor_male_2.png' },
-    { name: 'Dr. Female (Purple)', url: '/prescripto/avatars/doctor_female_2.png' },
+    { name: 'Dr. Male (Blue)', url: '/prescripto/avatars/doctor_male_1.svg' },
+    { name: 'Dr. Female (Pink)', url: '/prescripto/avatars/doctor_female_1.svg' },
+    { name: 'Dr. Male (Emerald)', url: '/prescripto/avatars/doctor_male_2.svg' },
+    { name: 'Dr. Female (Purple)', url: '/prescripto/avatars/doctor_female_2.svg' },
 ];
+
+// Legacy cartoon PNG avatars map to the new vector set so saved profiles update automatically
+const normalizeAvatarPath = (url: string) =>
+    url.replace(/\/avatars\/(doctor_(?:male|female)_[12])\.png$/i, '/avatars/$1.svg');
 
 const getAvatarUrl = (url?: string | null) => {
     if (!url || typeof url !== 'string' || url.trim() === '') return AVATAR_OPTIONS[2].url;
-    const clean = url.trim();
+    const clean = normalizeAvatarPath(url.trim());
     if (clean.startsWith('data:') || clean.startsWith('http://') || clean.startsWith('https://')) return clean;
     if (clean.startsWith('/prescripto/')) return clean;
     if (clean.startsWith('/avatars/')) return `/prescripto${clean}`;
@@ -2027,12 +2031,12 @@ export default function DoctorProfile() {
                                                         onClick={() => setProfile(p => ({ ...p!, avatar_url: opt.url }))}
                                                         className={cn(
                                                             "relative aspect-square rounded-xl overflow-hidden border-2 transition-all hover:scale-105 bg-white dark:bg-slate-800 shadow-xs",
-                                                            profile?.avatar_url === opt.url ? "border-primary ring-2 ring-primary/30 scale-105" : "border-slate-200 dark:border-slate-700 opacity-75 hover:opacity-100"
+                                                            getAvatarUrl(profile?.avatar_url) === opt.url ? "border-primary ring-2 ring-primary/30 scale-105" : "border-slate-200 dark:border-slate-700 opacity-75 hover:opacity-100"
                                                         )}
                                                         title={opt.name}
                                                     >
                                                         <img src={opt.url} className="w-full h-full object-cover" alt={opt.name} />
-                                                        {profile?.avatar_url === opt.url && (
+                                                        {getAvatarUrl(profile?.avatar_url) === opt.url && (
                                                             <div className="absolute inset-0 bg-primary/20 flex items-center justify-center">
                                                                 <CheckCircle2 className="w-5 h-5 text-primary drop-shadow-sm" />
                                                             </div>

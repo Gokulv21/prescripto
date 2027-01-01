@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Doctor avatar - male, sky blue">
+  <defs>
+    <radialGradient id="bg" cx="26%" cy="16%" r="98%">
+      <stop offset="0" stop-color="#eaf3ff"/>
+      <stop offset="0.52" stop-color="#bfdcff"/>
+      <stop offset="1" stop-color="#8db8fb"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="22%" cy="14%" r="70%">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="coat" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e7edf6"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0.25" y2="1">
+      <stop offset="0" stop-color="#f3c6a2"/>
+      <stop offset="1" stop-color="#d6976e"/>
+    </linearGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#353c4a"/>
+      <stop offset="1" stop-color="#191d26"/>
+    </linearGradient>
+    <linearGradient id="shirt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9ecbff"/>
+      <stop offset="1" stop-color="#69a5f4"/>
+    </linearGradient>
+    <linearGradient id="tie" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3c4b64"/>
+      <stop offset="1" stop-color="#1e283a"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#glow)"/>
+
+  <!-- neck -->
+  <path d="M229 230 h54 v52 c0 18 -12 30 -27 30 s-27 -12 -27 -30 Z" fill="#cf8e66"/>
+
+  <!-- lab coat -->
+  <path d="M256 298 C 208 298 170 314 150 350 C 128 390 120 446 116 512 L 396 512 C 392 446 384 390 362 350 C 342 314 304 298 256 298 Z" fill="url(#coat)"/>
+
+  <!-- shirt and tie -->
+  <path d="M256 300 L 214 300 L 256 432 L 298 300 Z" fill="url(#shirt)"/>
+  <path d="M256 332 L 243 346 L 250 416 L 256 430 L 262 416 L 269 346 Z" fill="url(#tie)"/>
+  <path d="M256 346 L 220 300 L 240 296 Z" fill="#ffffff"/>
+  <path d="M256 346 L 292 300 L 272 296 Z" fill="#ffffff"/>
+  <path d="M256 432 L 256 512" stroke="#e3e9f1" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- stethoscope -->
+  <g fill="none" stroke="#334155" stroke-width="8" stroke-linecap="round">
+    <path d="M214 306 C 194 356 198 400 222 426"/>
+    <path d="M298 306 C 320 350 330 392 318 424"/>
+  </g>
+  <circle cx="318" cy="442" r="16" fill="#e8eef6" stroke="#334155" stroke-width="7"/>
+  <circle cx="318" cy="442" r="5" fill="#94a3b8"/>
+
+  <!-- ears -->
+  <ellipse cx="195" cy="198" rx="11" ry="16" fill="#dda17a"/>
+  <ellipse cx="317" cy="198" rx="11" ry="16" fill="#dda17a"/>
+
+  <!-- face -->
+  <path d="M256 116 C 293 116 319 143 319 187 C 319 226 300 254 272 266 C 262 270 250 270 240 266 C 212 254 193 226 193 187 C 193 143 219 116 256 116 Z" fill="url(#skin)"/>
+
+  <!-- hair -->
+  <path d="M193 186 C 188 140 212 108 256 106 C 300 108 324 140 319 186 C 312 160 299 148 278 146 C 262 144 250 152 236 147 C 218 140 201 154 193 186 Z" fill="url(#hair)"/>
+
+  <!-- blush -->
+  <circle cx="218" cy="216" r="12" fill="#e88a70" opacity="0.22"/>
+  <circle cx="294" cy="216" r="12" fill="#e88a70" opacity="0.22"/>
+
+  <!-- features -->
+  <path d="M224 178 Q234 171 244 178" stroke="#2b303b" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+  <path d="M268 178 Q278 171 288 178" stroke="#2b303b" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+  <ellipse cx="234" cy="194" rx="5" ry="6.5" fill="#222630"/>
+  <ellipse cx="278" cy="194" rx="5" ry="6.5" fill="#222630"/>
+  <path d="M256 200 q-3 10 2 14" stroke="#c4885f" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <path d="M238 230 Q256 243 274 230" stroke="#a9684d" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+</svg>

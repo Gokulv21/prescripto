@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useOutletContext, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -175,15 +175,7 @@ export default function Billing() {
   const [previewRevision, setPreviewRevision] = useState<any>(null);
   const [actionRevisionId, setActionRevisionId] = useState<string | null>(null);
   const [approvalScope, setApprovalScope] = useState<'pending' | 'processed'>('pending');
-  const [collectedBreakdownPosition, setCollectedBreakdownPosition] = useState<{
-    top: number;
-    left: number;
-    width: number;
-    anchor: 'main' | 'dock';
-    kind: 'collected' | 'pending';
-  } | null>(null);
-  const collectedBreakdownRef = useRef<HTMLDivElement>(null);
-  const collectedBreakdownAnchorRef = useRef<HTMLButtonElement | null>(null);
+  const [collectedBreakdown, setCollectedBreakdown] = useState<'collected' | 'pending' | null>(null);
   const billingListRef = useRef<HTMLDivElement>(null);
   const billingDockRef = useRef<HTMLElement>(null);
   const [billingDockHeight, setBillingDockHeight] = useState(128);
@@ -228,73 +220,9 @@ export default function Billing() {
     };
   }, [activeSubTab]);
 
-  const getCollectedBreakdownPosition = (button: HTMLButtonElement, anchor: 'main' | 'dock') => {
-    const rect = button.getBoundingClientRect();
-    const panelWidth = Math.min(Math.max(rect.width, 220), window.innerWidth - 24);
-    const nextLeft = rect.left;
-    const nextTop = rect.bottom + 8;
-    return {
-      left: Math.round(Math.max(12, Math.min(nextLeft, window.innerWidth - panelWidth - 12))),
-      top: Math.round(Math.max(12, Math.min(nextTop, window.innerHeight - 160))),
-      width: panelWidth,
-      anchor,
-    };
+  const openBillingBreakdown = (kind: 'collected' | 'pending') => {
+    setCollectedBreakdown((current) => current === kind ? null : kind);
   };
-
-  const openBillingBreakdown = (event: ReactMouseEvent<HTMLButtonElement>, anchor: 'main' | 'dock', kind: 'collected' | 'pending') => {
-    const position = getCollectedBreakdownPosition(event.currentTarget, anchor);
-    collectedBreakdownAnchorRef.current = event.currentTarget;
-    setCollectedBreakdownPosition((current) => current?.anchor === anchor && current.kind === kind ? null : { ...position, kind });
-  };
-
-  useEffect(() => {
-    if (!collectedBreakdownPosition) return;
-    const anchor = collectedBreakdownAnchorRef.current;
-    if (!anchor) return;
-    const updatePosition = () => {
-      const next = getCollectedBreakdownPosition(anchor, collectedBreakdownPosition.anchor);
-      setCollectedBreakdownPosition((current) => {
-        if (!current || current.anchor !== next.anchor) return current;
-        if (current.left === next.left && current.top === next.top && current.width === next.width) return current;
-        return { ...next, kind: current.kind };
-      });
-    };
-    const observer = new ResizeObserver(updatePosition);
-    observer.observe(anchor);
-    if (anchor.parentElement) observer.observe(anchor.parentElement);
-    const main = anchor.closest('main');
-    if (main) observer.observe(main);
-    window.addEventListener('resize', updatePosition);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', updatePosition);
-    };
-  }, [collectedBreakdownPosition?.anchor, collectedBreakdownPosition?.kind]);
-
-  useEffect(() => {
-    if (!collectedBreakdownPosition) return;
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      if (collectedBreakdownRef.current?.contains(event.target as Node)) return;
-      if ((event.target as HTMLElement | null)?.closest?.('[data-collected-breakdown-trigger]')) return;
-      if ((event.target as HTMLElement | null)?.closest?.('[data-pending-breakdown-trigger]')) return;
-      setCollectedBreakdownPosition(null);
-    };
-    const closeOnScroll = (event: Event) => {
-      if (collectedBreakdownRef.current?.contains(event.target as Node)) return;
-      setCollectedBreakdownPosition(null);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setCollectedBreakdownPosition(null);
-    };
-    document.addEventListener('pointerdown', closeOnOutsidePointer, true);
-    document.addEventListener('scroll', closeOnScroll, true);
-    window.addEventListener('keydown', closeOnEscape);
-    return () => {
-      document.removeEventListener('pointerdown', closeOnOutsidePointer, true);
-      document.removeEventListener('scroll', closeOnScroll, true);
-      window.removeEventListener('keydown', closeOnEscape);
-    };
-  }, [collectedBreakdownPosition]);
 
   const { data: revisionRequests = [], refetch: refetchRevisions } = useQuery({
     queryKey: ['clinicInvoiceRevisions', clinic?.id],
@@ -564,10 +492,10 @@ export default function Billing() {
                 <button
                   type="button"
                   aria-haspopup="dialog"
-                  aria-expanded={collectedBreakdownPosition?.anchor === 'main' && collectedBreakdownPosition.kind === 'collected'}
+                  aria-expanded={collectedBreakdown === 'collected'}
                   data-collected-breakdown-trigger
                   aria-label={`View today's collected services, ₹${shiftStats.totalCollected.toFixed(0)}`}
-                  onClick={(event) => openBillingBreakdown(event, 'main', 'collected')}
+                  onClick={() => openBillingBreakdown('collected')}
                   className="w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 active:scale-[0.98]"
                 >
                   <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Today Collected <span className="ml-1 normal-case tracking-normal">· details</span></p>
@@ -602,10 +530,10 @@ export default function Billing() {
                 <button
                   type="button"
                   aria-haspopup="dialog"
-                  aria-expanded={collectedBreakdownPosition?.anchor === 'main' && collectedBreakdownPosition.kind === 'pending'}
+                  aria-expanded={collectedBreakdown === 'pending'}
                   data-pending-breakdown-trigger
                   aria-label={`View pending billing dues, ₹${shiftStats.pendingTotal.toFixed(0)}`}
-                  onClick={(event) => openBillingBreakdown(event, 'main', 'pending')}
+                  onClick={() => openBillingBreakdown('pending')}
                   className="w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 active:scale-[0.98]"
                 >
                   <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1">
@@ -642,9 +570,9 @@ export default function Billing() {
                   type="button"
                   data-collected-breakdown-trigger
                   aria-haspopup="dialog"
-                  aria-expanded={collectedBreakdownPosition?.anchor === 'dock' && collectedBreakdownPosition.kind === 'collected'}
+                  aria-expanded={collectedBreakdown === 'collected'}
                   aria-label={`View today's collected services, ₹${item.value.toFixed(0)}`}
-                  onClick={(event) => openBillingBreakdown(event, 'dock', 'collected')}
+                  onClick={() => openBillingBreakdown('collected')}
                   className="w-full rounded-xl border border-slate-900/[0.06] dark:border-white/[0.08] bg-white/70 dark:bg-slate-800/60 px-2.5 py-1.5 text-left transition-colors hover:bg-white dark:hover:bg-slate-800 xl:px-3"
                 >
                   <p className="text-[9px] font-black uppercase tracking-wide text-muted-foreground">{item.label}</p>
@@ -656,9 +584,9 @@ export default function Billing() {
                   type="button"
                   data-pending-breakdown-trigger
                   aria-haspopup="dialog"
-                  aria-expanded={collectedBreakdownPosition?.anchor === 'dock' && collectedBreakdownPosition.kind === 'pending'}
+                  aria-expanded={collectedBreakdown === 'pending'}
                   aria-label={`View pending billing dues, ₹${item.value.toFixed(0)}`}
-                  onClick={(event) => openBillingBreakdown(event, 'dock', 'pending')}
+                  onClick={() => openBillingBreakdown('pending')}
                   className="w-full rounded-xl border border-slate-900/[0.06] dark:border-white/[0.08] bg-white/70 dark:bg-slate-800/60 px-2.5 py-1.5 text-left transition-colors hover:bg-white dark:hover:bg-slate-800 xl:px-3"
                 >
                   <p className="text-[9px] font-black uppercase tracking-wide text-muted-foreground">{item.label}</p>
@@ -1307,51 +1235,39 @@ export default function Billing() {
         </>
       )}
 
-      {/* Owner Revision Preview Dialog (viewable as many times as needed before approving) */}
-      {collectedBreakdownPosition && createPortal(
-        <motion.div
-          ref={collectedBreakdownRef}
-          role="dialog"
-          aria-modal="false"
-          aria-label={collectedBreakdownPosition.kind === 'collected' ? "Today's collected services" : 'Pending billing dues'}
-          initial={{ opacity: 0, y: -4, scale: 0.98 }}
-          animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-          style={{ top: collectedBreakdownPosition.top, left: collectedBreakdownPosition.left, width: collectedBreakdownPosition.width, maxHeight: `min(520px, calc(100dvh - ${collectedBreakdownPosition.top}px - 12px))`, transformOrigin: 'top left' }}
-          className="fixed z-[130] rounded-[22px] border border-white/70 bg-background/95 p-3.5 shadow-[0_22px_65px_-20px_rgba(15,23,42,0.38)] backdrop-blur-2xl dark:border-white/15 will-change-[left,width,top]"
-        >
-          <div className="mb-3 flex items-start justify-between gap-3">
+      {/* Shift detail overlay for collected services and pending dues */}
+      <Dialog open={!!collectedBreakdown} onOpenChange={(open) => !open && setCollectedBreakdown(null)}>
+        <DialogContent className="flex max-h-[82dvh] w-[calc(100vw-2rem)] max-w-md flex-col gap-0 overflow-hidden rounded-[28px] border border-white/70 bg-background/95 p-0 shadow-[0_28px_80px_-20px_rgba(15,23,42,0.42)] backdrop-blur-2xl dark:border-white/15 sm:max-h-[560px]">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4 sm:p-5">
+          <DialogHeader className="mb-3 flex-row items-start space-y-0 pr-8">
             <div className="flex min-w-0 items-center gap-2.5">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600">
                 <Receipt className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <h2 className="truncate text-sm font-black text-foreground">
-                  {collectedBreakdownPosition.kind === 'collected' ? "Today's Collected Services" : 'Pending Dues Follow-up'}
-                </h2>
-                <p className="text-[10px] text-muted-foreground">
-                  {collectedBreakdownPosition.kind === 'collected'
+                <DialogTitle className="truncate text-sm font-black text-foreground">
+                  {collectedBreakdown === 'collected' ? "Today's Collected Services" : 'Pending Dues Follow-up'}
+                </DialogTitle>
+                <DialogDescription className="text-[10px] text-muted-foreground">
+                  {collectedBreakdown === 'collected'
                     ? `${todayShiftInvoices.filter((invoice) => invoice.payment_status === 'paid').length} paid bills · service-wise amounts`
                     : `${pendingDuesBreakdown.length} bills need follow-up · patient contact details`}
-                </p>
+                </DialogDescription>
               </div>
             </div>
-            <Button type="button" variant="ghost" size="icon" aria-label="Close billing breakdown" onClick={() => setCollectedBreakdownPosition(null)} className="h-8 w-8 shrink-0 rounded-full">
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
+          </DialogHeader>
 
-          <div className={cn('mb-3 flex items-center justify-between rounded-2xl border px-3.5 py-2.5', collectedBreakdownPosition.kind === 'collected' ? 'border-emerald-500/20 bg-emerald-500/[0.08]' : 'border-amber-500/20 bg-amber-500/[0.08]')}>
+          <div className={cn('mb-3 flex items-center justify-between rounded-2xl border px-3.5 py-2.5', collectedBreakdown === 'collected' ? 'border-emerald-500/20 bg-emerald-500/[0.08]' : 'border-amber-500/20 bg-amber-500/[0.08]')}>
             <span className="text-xs font-bold text-muted-foreground">
-              {collectedBreakdownPosition.kind === 'collected' ? 'Total collected' : 'Total pending'}
+              {collectedBreakdown === 'collected' ? 'Total collected' : 'Total pending'}
             </span>
-            <span className={cn('text-base font-black tabular-nums', collectedBreakdownPosition.kind === 'collected' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400')}>
-              ₹{(collectedBreakdownPosition.kind === 'collected' ? shiftStats.totalCollected : shiftStats.pendingTotal).toFixed(0)}
+            <span className={cn('text-base font-black tabular-nums', collectedBreakdown === 'collected' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400')}>
+              ₹{(collectedBreakdown === 'collected' ? shiftStats.totalCollected : shiftStats.pendingTotal).toFixed(0)}
             </span>
           </div>
 
-          <div style={{ maxHeight: `min(320px, calc(100dvh - ${collectedBreakdownPosition.top}px - 152px))` }} className="overflow-y-auto pr-1">
-            {collectedBreakdownPosition.kind === 'collected' ? collectedServiceBreakdown.length === 0 ? (
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+            {collectedBreakdown === 'collected' ? collectedServiceBreakdown.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
                 No service details found in today&apos;s paid bills.
               </div>
@@ -1396,9 +1312,9 @@ export default function Billing() {
               </ul>
             )}
           </div>
-        </motion.div>,
-        document.body
-      )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!previewRevision} onOpenChange={(o) => !o && setPreviewRevision(null)}>
         <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl">

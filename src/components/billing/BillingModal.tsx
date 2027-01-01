@@ -707,9 +707,9 @@ export default function BillingModal({
             });
           }
         }}
-        className="w-[95vw] max-w-3xl max-h-[85dvh] overflow-y-auto p-0 rounded-3xl"
+        className="flex max-h-[92dvh] w-[96vw] max-w-4xl flex-col gap-0 overflow-hidden rounded-3xl p-0"
       >
-        <DialogHeader className="px-6 pt-6 pb-4 border-b border-border bg-muted/20">
+        <DialogHeader className="shrink-0 border-b border-border bg-muted/20 px-4 py-3 sm:px-5">
           <div className="flex items-center justify-between pr-8 gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-600 shrink-0">
@@ -735,7 +735,7 @@ export default function BillingModal({
 
         {activeReceipt && !isEditingExisting ? (
           /* ── RECEIPT PREVIEW & PRINT VIEW ── */
-          <div className="p-6 space-y-5">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
             <div className={cn(
               "flex flex-wrap items-center justify-between gap-3 border px-4 py-3 rounded-2xl",
               activeReceipt.payment_status === 'cancelled'
@@ -827,10 +827,10 @@ export default function BillingModal({
                       </div>
                     </div>
                     <div className="text-left sm:text-right shrink-0">
-                      <span className="inline-block px-2.5 py-1 rounded-md bg-slate-900 text-white text-[10px] sm:text-[11px] font-black uppercase tracking-widest">
+                      <p className="text-[10px] sm:text-[11px] font-black uppercase tracking-[0.16em] text-slate-600">
                         OPD Bill / Receipt
-                      </span>
-                      <p className="text-xs font-bold text-slate-500 mt-1">#{activeReceipt.invoice_number}</p>
+                      </p>
+                      <p className="text-xs font-bold text-slate-500 mt-0.5">#{activeReceipt.invoice_number}</p>
                     </div>
                   </div>
                 )}
@@ -944,7 +944,8 @@ export default function BillingModal({
           </div>
         ) : (
           /* ── BILL DRAFTING & CHECKOUT FORM ── */
-          <div className="p-6 space-y-5">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
             {isWalkInEditor && (
               <div className="space-y-1.5">
                 <Label htmlFor="walkin-customer-name" className="text-[11px] font-black uppercase tracking-wider text-muted-foreground">
@@ -1230,7 +1231,7 @@ export default function BillingModal({
             </div>
 
             {/* Discount, Payment Mode & Totals */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+            <div className="grid grid-cols-1 gap-3 pt-1">
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2.5">
                   <div className="space-y-1">
@@ -1326,86 +1327,45 @@ export default function BillingModal({
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-muted/40 border border-border flex flex-col justify-between space-y-3">
-                <div className="space-y-1.5 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Subtotal</span>
-                    <span className="font-bold tabular-nums">₹{subtotal.toFixed(2)}</span>
-                  </div>
-                  {discountAmount > 0 && (
-                    <div className="flex justify-between text-emerald-600">
-                      <span>Discount ({clampedDiscountPct}%)</span>
-                      <span className="font-bold tabular-nums">-₹{discountAmount.toFixed(2)}</span>
-                    </div>
-                  )}
-                  {settings.tax_percent > 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Tax / GST ({settings.tax_percent}%)</span>
-                      <span className="font-bold tabular-nums">₹{taxAmount.toFixed(2)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between text-lg font-black border-t border-border pt-2">
-                    <span>Net Payable</span>
-                    <span className="text-emerald-600 dark:text-emerald-400 tabular-nums">₹{totalAmount.toFixed(2)}</span>
-                  </div>
-                </div>
-
-                {isEditingExisting ? (
-                  <div className="grid grid-cols-2 gap-2 pt-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={saving}
-                      onClick={() => setIsEditingExisting(false)}
-                      className="rounded-full font-bold text-xs h-10"
-                    >
-                      Cancel Edit
-                    </Button>
-                    <Button
-                      ref={submitBtnRef}
-                      type="button"
-                      disabled={saving || items.length === 0}
-                      onClick={handleSubmitRevision}
-                      className="rounded-full font-bold text-xs h-10 gap-1.5"
-                    >
-                      {saving ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : isClinicOwner ? (
-                        <CheckCircle2 className="w-4 h-4" />
-                      ) : (
-                        <Send className="w-4 h-4" />
-                      )}
-                      {isClinicOwner ? 'Revise & Save Bill' : 'Send Approval'}
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-2 pt-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={saving || items.length === 0}
-                      onClick={() => handleSaveAndPrint(false)}
-                      className="rounded-full font-bold text-xs h-10 gap-1.5"
-                    >
-                      <span>Save Only</span>
-                      <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-muted-foreground text-[10px] font-mono border border-border">F11</kbd>
-                    </Button>
-                    <Button
-                      ref={submitBtnRef}
-                      type="button"
-                      variant="success"
-                      disabled={saving || items.length === 0}
-                      onClick={() => handleSaveAndPrint(true)}
-                      className="rounded-full font-bold text-xs h-10 gap-1.5"
-                    >
-                      {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
-                      <span>Save &amp; Print</span>
-                      <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono">F12</kbd>
-                    </Button>
-                  </div>
-                )}
-              </div>
             </div>
+          </div>
+          <div className="shrink-0 border-t border-border bg-background/95 px-4 py-3 backdrop-blur-xl sm:px-5">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center justify-between gap-3 sm:block">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] font-semibold text-muted-foreground">
+                  <span>Subtotal ₹{subtotal.toFixed(2)}</span>
+                  {discountAmount > 0 && <span className="text-emerald-600">Discount −₹{discountAmount.toFixed(2)}</span>}
+                  {settings.tax_percent > 0 && <span>Tax ₹{taxAmount.toFixed(2)}</span>}
+                </div>
+                <div className="shrink-0 text-right text-base font-black sm:mt-0.5 sm:text-left">
+                  <span className="mr-2 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Net payable</span>
+                  <span className="tabular-nums text-emerald-600 dark:text-emerald-400">₹{totalAmount.toFixed(2)}</span>
+                </div>
+              </div>
+
+              {isEditingExisting ? (
+                <div className="grid grid-cols-2 gap-2 sm:min-w-[310px]">
+                  <Button type="button" variant="outline" disabled={saving} onClick={() => setIsEditingExisting(false)} className="h-10 rounded-full text-xs font-bold">Cancel Edit</Button>
+                  <Button ref={submitBtnRef} type="button" disabled={saving || items.length === 0} onClick={handleSubmitRevision} className="h-10 gap-1.5 rounded-full text-xs font-bold">
+                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : isClinicOwner ? <CheckCircle2 className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+                    {isClinicOwner ? 'Revise & Save' : 'Send Approval'}
+                  </Button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 sm:min-w-[310px]">
+                  <Button type="button" variant="outline" disabled={saving || items.length === 0} onClick={() => handleSaveAndPrint(false)} className="h-10 gap-1.5 rounded-full text-xs font-bold">
+                    <span>Save Only</span>
+                    <kbd className="hidden sm:inline-flex items-center rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">F11</kbd>
+                  </Button>
+                  <Button ref={submitBtnRef} type="button" variant="success" disabled={saving || items.length === 0} onClick={() => handleSaveAndPrint(true)} className="h-10 gap-1.5 rounded-full text-xs font-bold">
+                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+                    <span>Save &amp; Print</span>
+                    <kbd className="hidden sm:inline-flex items-center rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-300">F12</kbd>
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
           </div>
         )}
       </DialogContent>

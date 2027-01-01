@@ -479,8 +479,8 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                 <img 
                   src={(() => {
                     const url = profile?.avatar_url;
-                    if (!url || typeof url !== 'string' || url.trim() === '') return '/prescripto/avatars/doctor_male_2.png';
-                    const clean = url.trim();
+                    if (!url || typeof url !== 'string' || url.trim() === '') return '/prescripto/avatars/doctor_male_2.svg';
+                    const clean = url.trim().replace(/\/avatars\/(doctor_(?:male|female)_[12])\.png$/i, '/avatars/$1.svg');
                     if (clean.startsWith('http://') || clean.startsWith('https://') || clean.startsWith('data:')) return clean;
                     if (clean.startsWith('/prescripto/')) return clean;
                     if (clean.startsWith('/avatars/')) return `/prescripto${clean}`;
@@ -490,7 +490,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
                   className="w-full h-full object-cover"
                   onError={(e) => {
                     e.currentTarget.onerror = null;
-                    e.currentTarget.src = '/prescripto/avatars/doctor_male_2.png';
+                    e.currentTarget.src = '/prescripto/avatars/doctor_male_2.svg';
                   }}
                 />
                 <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-slate-900/[0.06] dark:border-slate-900 shadow-xs z-20" />
