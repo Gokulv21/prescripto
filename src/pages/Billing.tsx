@@ -185,15 +185,14 @@ export default function Billing() {
 
   const openCollectedBreakdown = (event: ReactMouseEvent<HTMLButtonElement>, anchor: 'main' | 'dock') => {
     const rect = event.currentTarget.getBoundingClientRect();
-    const panelWidth = Math.min(anchor === 'main' ? rect.width : 320, window.innerWidth - 24);
-    const opensFromDock = anchor === 'dock';
-    const nextLeft = opensFromDock ? rect.left - panelWidth + 2 : rect.left;
-    const nextTop = opensFromDock ? rect.top : rect.bottom + 10;
+    const panelWidth = anchor === 'main'
+      ? Math.min(Math.max(rect.width, 300), window.innerWidth - 24)
+      : Math.min(320, window.innerWidth - 24);
+    const nextLeft = rect.left;
+    const nextTop = rect.bottom + 8;
     const position = {
       left: Math.max(12, Math.min(nextLeft, window.innerWidth - panelWidth - 12)),
-      top: opensFromDock
-        ? Math.max(12, Math.min(nextTop, window.innerHeight - Math.min(360, window.innerHeight - 24) - 12))
-        : Math.max(12, Math.min(nextTop, window.innerHeight - 160)),
+      top: Math.max(12, Math.min(nextTop, window.innerHeight - 160)),
       width: panelWidth,
       anchor,
     };
@@ -470,7 +469,7 @@ export default function Billing() {
             </Button>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <Card className="rounded-[22px] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+            <Card className="rounded-[22px] transition-all duration-200 hover:shadow-md">
               <CardContent className="p-4 space-y-1">
                 <button
                   type="button"
@@ -479,7 +478,7 @@ export default function Billing() {
                   data-collected-breakdown-trigger
                   aria-label={`View today's collected services, ₹${shiftStats.totalCollected.toFixed(0)}`}
                   onClick={(event) => openCollectedBreakdown(event, 'main')}
-                  className="w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                  className="w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 active:scale-[0.98]"
                 >
                   <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Today Collected <span className="ml-1 normal-case tracking-normal">· details</span></p>
                   <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
@@ -1201,10 +1200,10 @@ export default function Billing() {
           role="dialog"
           aria-modal="false"
           aria-label="Today's collected services"
-          initial={{ opacity: 0, x: collectedBreakdownPosition.anchor === 'dock' ? 12 : 0, y: collectedBreakdownPosition.anchor === 'main' ? -4 : 0, scale: 0.98 }}
+          initial={{ opacity: 0, y: -4, scale: 0.98 }}
           animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
           transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-          style={{ top: collectedBreakdownPosition.top, left: collectedBreakdownPosition.left, width: collectedBreakdownPosition.width, maxHeight: `min(520px, calc(100vh - ${collectedBreakdownPosition.top}px - 12px))`, transformOrigin: collectedBreakdownPosition.anchor === 'dock' ? 'right center' : 'top left' }}
+          style={{ top: collectedBreakdownPosition.top, left: collectedBreakdownPosition.left, width: collectedBreakdownPosition.width, maxHeight: `min(520px, calc(100dvh - ${collectedBreakdownPosition.top}px - 12px))`, transformOrigin: 'top left' }}
           className="fixed z-[130] rounded-[22px] border border-white/70 bg-background/95 p-3.5 shadow-[0_22px_65px_-20px_rgba(15,23,42,0.38)] backdrop-blur-2xl dark:border-white/15"
         >
           <div className="mb-3 flex items-start justify-between gap-3">
@@ -1229,20 +1228,25 @@ export default function Billing() {
             <span className="text-base font-black tabular-nums text-emerald-600 dark:text-emerald-400">₹{shiftStats.totalCollected.toFixed(0)}</span>
           </div>
 
-          <div style={{ maxHeight: `min(320px, calc(100vh - ${collectedBreakdownPosition.top}px - 152px))` }} className="space-y-2 overflow-y-auto pr-1">
+          <div style={{ maxHeight: `min(320px, calc(100dvh - ${collectedBreakdownPosition.top}px - 152px))` }} className="overflow-y-auto pr-1">
             {collectedServiceBreakdown.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
                 No service details found in today&apos;s paid bills.
               </div>
-            ) : collectedServiceBreakdown.map((service) => (
-              <div key={`${service.category}:${service.name}`} className="flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-card/70 px-3.5 py-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-extrabold text-foreground">{service.name}</p>
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{service.category} · Qty {service.quantity}</p>
-                </div>
-                <span className="shrink-0 text-sm font-black tabular-nums text-foreground">₹{service.amount.toFixed(0)}</span>
-              </div>
-            ))}
+            ) : (
+              <ul className="space-y-2">
+                {collectedServiceBreakdown.map((service) => (
+                  <li key={`${service.category}:${service.name}`} className="flex items-center justify-between gap-2 py-1">
+                    <span className="shrink-0 w-1 h-1 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-foreground">{service.name}</p>
+                      <p className="text-[10px] text-muted-foreground">{service.category} · Qty {service.quantity}</p>
+                    </div>
+                    <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">₹{service.amount.toFixed(0)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </motion.div>,
         document.body
