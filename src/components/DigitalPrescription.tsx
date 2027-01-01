@@ -249,6 +249,10 @@ export default function DigitalPrescription({
     };
 
     const handleToolbarPointerMove = (e: React.PointerEvent) => {
+        const toolbarGesture = toolbarTapGesturesRef.current.get(e.pointerId);
+        if (toolbarGesture && (Math.abs(e.clientX - toolbarGesture.x) > 8 || Math.abs(e.clientY - toolbarGesture.y) > 8)) {
+            toolbarGesture.moved = true;
+        }
         if (!isDraggingToolbarRef.current) return;
         const now = performance.now();
         const dt = Math.max(4, now - lastToolbarDragRef.current.ts);
@@ -270,6 +274,7 @@ export default function DigitalPrescription({
     };
 
     const handleToolbarPointerUp = (e: React.PointerEvent) => {
+        toolbarTapGesturesRef.current.delete(e.pointerId);
         if (!isDraggingToolbarRef.current) return;
         isDraggingToolbarRef.current = false;
         setToolbarTilt(0);
@@ -402,15 +407,24 @@ export default function DigitalPrescription({
     // Deduplicate Apple Pencil pointerup vs trailing synthetic click & prevent stylus micro-bounce double-toggles
     const lastToolbarActionTsRef = React.useRef<Record<string, number>>({});
     const lastPenUpTsRef = React.useRef<Record<string, number>>({});
+    const toolbarTapGesturesRef = React.useRef<Map<number, { x: number; y: number; moved: boolean }>>(new Map());
     const createToolbarTapProps = (key: string, action: () => void) => ({
         onPointerDown: (e: React.PointerEvent) => {
+            toolbarTapGesturesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: false });
             e.stopPropagation();
         },
         onPointerUp: (e: React.PointerEvent) => {
+            const now = performance.now();
+            const gesture = toolbarTapGesturesRef.current.get(e.pointerId);
+            toolbarTapGesturesRef.current.delete(e.pointerId);
+            if (gesture?.moved) {
+                // A drag/scroll ending over a snippet row must never activate that row.
+                lastPenUpTsRef.current[key] = now;
+                return;
+            }
             if (e.pointerType !== 'pen') return;
             e.preventDefault();
             e.stopPropagation();
-            const now = performance.now();
             if (now - (lastToolbarActionTsRef.current[key] || 0) < 350) return;
             lastPenUpTsRef.current[key] = now;
             lastToolbarActionTsRef.current[key] = now;
@@ -2237,10 +2251,10 @@ export default function DigitalPrescription({
                     <Button variant="ghost" size="icon" onClick={safeClose} className="shrink-0 h-7 w-7 text-foreground hover:bg-muted rounded-full" title="Close (draft auto-saved)"><X className="w-3.5 h-3.5" /></Button>
 
                     <div className="flex items-center gap-0.5 bg-muted/60 dark:bg-slate-800/60 p-0.5 rounded-full shrink-0">
-                        <Button variant="ghost" size="sm" onClick={handleUndo} disabled={historyStep === 0} className="h-7 w-7 p-0 text-foreground disabled:opacity-30 rounded-full">
+                        <Button variant="ghost" size="sm" {...createToolbarTapProps('history-undo', handleUndo)} disabled={historyStep === 0} className="h-7 w-7 p-0 text-foreground disabled:opacity-30 rounded-full">
                             <Undo className="w-3.5 h-3.5" />
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={handleRedo} disabled={historyStep === history.length - 1} className="h-7 w-7 p-0 text-foreground disabled:opacity-30 rounded-full">
+                        <Button variant="ghost" size="sm" {...createToolbarTapProps('history-redo', handleRedo)} disabled={historyStep === history.length - 1} className="h-7 w-7 p-0 text-foreground disabled:opacity-30 rounded-full">
                             <Redo className="w-3.5 h-3.5" />
                         </Button>
                         <Button
