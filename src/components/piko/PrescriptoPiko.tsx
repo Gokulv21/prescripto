@@ -158,6 +158,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const handleSendRef = useRef<((textToSend?: string) => Promise<void>) | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const photoMenuRef = useRef<HTMLDivElement>(null);
@@ -253,8 +254,17 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
   };
 
   // Open Piko when Dashboard launcher card dispatches prescripto-open-piko
+  // Optional detail: { prompt, patientId } -> auto-sends the prompt (e.g. Lab result analysis)
   useEffect(() => {
-    const onOpenPiko = () => setIsOpen(true);
+    const onOpenPiko = (event: Event) => {
+      setIsOpen(true);
+      const detail = (event as CustomEvent<{ prompt?: string; patientId?: string }>).detail;
+      if (detail?.patientId) setActivePatientId(detail.patientId);
+      if (detail?.prompt) {
+        const prompt = detail.prompt;
+        window.setTimeout(() => { void handleSendRef.current?.(prompt); }, 350);
+      }
+    };
     window.addEventListener('prescripto-open-piko', onOpenPiko);
     return () => window.removeEventListener('prescripto-open-piko', onOpenPiko);
   }, []);
@@ -462,6 +472,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
       setIsTyping(false);
     }
   };
+  handleSendRef.current = handleSendMessage;
 
   const handleSelectPatient = async (patientId: string) => {
     setActivePatientId(patientId);

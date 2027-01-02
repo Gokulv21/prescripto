@@ -154,6 +154,9 @@ function isPatientLookupIntent(input: string): boolean {
   // If asking about analytics or software/clinical features -> NEVER a patient search!
   if (isAnalyticsIntent(q)) return false;
 
+  // Lab result analysis prompts (sent from Lab Orders) must go straight to the AI
+  if (/^analyze (this )?lab (result|report)/i.test(q)) return false;
+
   const isClinicalOrGeneralQuestion = (
     /\b(how to|what is|what are|why|when|treatment|medicine|tablet|syrup|dosage|dose|diet|fever|diabetes|diabetic|bp|hypertension|asthma|pain|allergy|infection|pregnant|symptom|side effect|guide|steps|explain|difference|meaning|epdi|yen|enna panrathu|enna medicine)\b/i.test(q)
   );
@@ -598,7 +601,12 @@ export async function sendPikoMessage(
     patientRxContext = `\n\nACTIVE PATIENT RECORD:\nName: ${p.name} (ID: ${p.registration_id || p.reg_no || 'N/A'}, Age: ${p.age}, Sex: ${p.sex})\nTotal Visits: ${matchedPatientProfile.totalVisits}\nPrescriptions:\n` +
       matchedPatientProfile.recentPrescriptions
         .map((rx, i) => `${i + 1}. [${rx.date}] Diagnosis: ${rx.diagnosis || 'N/A'} | Notes: ${rx.clinical_notes || 'N/A'} | Typed Meds: ${rx.medicinesSummary.join(', ') || 'None (Handwritten)'} | Handwritten Pages: ${rx.handwrittenPages?.length || 0}`)
-        .join('\n');
+        .join('\n') +
+      ((matchedPatientProfile.recentLabOrders && matchedPatientProfile.recentLabOrders.length > 0)
+        ? `\nLab / Diagnostics Orders:\n` + matchedPatientProfile.recentLabOrders
+            .map((lo, i) => `${i + 1}. [${lo.date}] ${lo.testName}${lo.testCategory ? ` (${lo.testCategory})` : ''} | Status: ${lo.status}${lo.priority === 'urgent' ? ' | URGENT' : ''} | Notes: ${lo.clinicalNotes || 'N/A'} | Result: ${lo.resultSummary || 'Pending'}`)
+            .join('\n')
+        : '');
 
     const pageCandidates: Array<{ url: string; label: string }> = [];
     for (const rx of matchedPatientProfile.recentPrescriptions) {

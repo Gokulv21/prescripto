@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import LabOrderDialog from '@/components/lab/LabOrderDialog';
 import {
   FlaskConical, Plus, Search, RefreshCw, Loader2, FileText, X, CheckCircle2,
-  AlertTriangle, Clock, ClipboardCheck, Activity, Upload,
+  AlertTriangle, Clock, ClipboardCheck, Activity, Upload, Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -155,6 +155,22 @@ export default function LabOrders() {
     } finally {
       setSavingResult(false);
     }
+  };
+
+  const openPikoAnalysis = (order: LabOrder) => {
+    const lines = [
+      `Analyze this lab result for ${order.patient_name}:`,
+      `Test: ${order.test_name}${order.test_category ? ` (${order.test_category})` : ''}`,
+      `Priority: ${order.priority}`,
+      order.clinical_notes ? `Clinical notes: ${order.clinical_notes}` : '',
+      `Result: ${order.result_summary || 'No text summary entered (report file attached)'}`,
+      'Give a short clinical interpretation, likely causes, and suggested next steps.',
+    ].filter(Boolean);
+    window.dispatchEvent(
+      new CustomEvent('prescripto-open-piko', {
+        detail: { prompt: lines.join('\n'), patientId: order.patient_id || undefined },
+      })
+    );
   };
 
   const openReport = async (order: LabOrder) => {
@@ -343,9 +359,19 @@ export default function LabOrders() {
                       </>
                     )}
                     {o.status === 'completed' && (
-                      <Button size="sm" variant="outline" className="h-8 rounded-lg text-xs font-bold" onClick={() => openResultDialog(o)}>
-                        <FileText className="w-3.5 h-3.5" /> Edit Result
-                      </Button>
+                      <>
+                        <Button size="sm" variant="outline" className="h-8 rounded-lg text-xs font-bold" onClick={() => openResultDialog(o)}>
+                          <FileText className="w-3.5 h-3.5" /> Edit Result
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 rounded-lg text-xs font-bold text-violet-700 dark:text-violet-300 border-violet-400/40"
+                          onClick={() => openPikoAnalysis(o)}
+                        >
+                          <Sparkles className="w-3.5 h-3.5" /> ぴこ Analysis
+                        </Button>
+                      </>
                     )}
                     {o.result_file_path && (
                       <Button size="sm" variant="ghost" className="h-8 rounded-lg text-xs font-bold text-primary" disabled={openingId === o.id} onClick={() => void openReport(o)}>

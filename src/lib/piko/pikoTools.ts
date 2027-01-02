@@ -46,6 +46,16 @@ export interface PatientDetailedProfile {
     handwrittenPages?: string[];
     is_printed: boolean;
   }>;
+  recentLabOrders: Array<{
+    id: string;
+    date: string;
+    testName: string;
+    testCategory?: string | null;
+    priority?: string | null;
+    status: string;
+    resultSummary?: string | null;
+    clinicalNotes?: string | null;
+  }>;
 }
 
 /**
@@ -200,11 +210,41 @@ export async function getPatientFullProfileTool(patientId: string, clinicId?: st
     };
   });
 
+  // Fetch recent lab / diagnostics orders for this patient (clinic-scoped)
+  let recentLabOrders: PatientDetailedProfile['recentLabOrders'] = [];
+  try {
+    let labQuery = (supabase as any)
+      .from('lab_orders')
+      .select('id, test_name, test_category, priority, status, result_summary, clinical_notes, created_at')
+      .eq('patient_id', patientId)
+      .order('created_at', { ascending: false })
+      .limit(10);
+    if (clinicId) labQuery = labQuery.eq('clinic_id', clinicId);
+    const { data: labData } = await labQuery;
+    recentLabOrders = (labData || []).map((row: any) => ({
+      id: row.id,
+      date: new Date(row.created_at).toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric'
+      }),
+      testName: row.test_name,
+      testCategory: row.test_category,
+      priority: row.priority,
+      status: row.status,
+      resultSummary: row.result_summary,
+      clinicalNotes: row.clinical_notes
+    }));
+  } catch (err) {
+    console.error('[Piko Tools] Lab orders fetch error:', err);
+  }
+
   return {
     patient: patientData as CandidatePatient,
     totalVisits: visitsData?.length || 0,
     lastVisit,
-    recentPrescriptions
+    recentPrescriptions,
+    recentLabOrders
   };
 }
 

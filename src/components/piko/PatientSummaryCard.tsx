@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, Pill, Calendar, ArrowRight } from 'lucide-react';
+import { Activity, Pill, Calendar, ArrowRight, FlaskConical } from 'lucide-react';
 import { PatientDetailedProfile } from '@/lib/piko/pikoTools';
 import { useNavigate } from 'react-router-dom';
 
@@ -108,6 +108,28 @@ export const PatientSummaryCard: React.FC<PatientSummaryCardProps> = ({ detail, 
               >
                 {med}
               </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Recent Lab Orders */}
+      {detail.recentLabOrders && detail.recentLabOrders.length > 0 && (
+        <div className="space-y-1 pt-1">
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+            <FlaskConical className="w-2.5 h-2.5" /> Recent Lab Tests
+          </span>
+          <div className="space-y-1">
+            {detail.recentLabOrders.slice(0, 3).map((lab) => (
+              <div
+                key={lab.id}
+                className="text-[10px] px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200"
+              >
+                <span className="font-bold">{lab.testName}</span> · {lab.status.replace('_', ' ')} · {lab.date}
+                {lab.resultSummary && (
+                  <p className="text-[10px] text-slate-600 dark:text-slate-300 mt-0.5 line-clamp-2">{lab.resultSummary}</p>
+                )}
+              </div>
             ))}
           </div>
         </div>
