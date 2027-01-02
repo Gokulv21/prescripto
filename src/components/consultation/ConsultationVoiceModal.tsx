@@ -31,6 +31,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { AgentState, Orb } from '@/components/ui/orb';
+
+const ORB_COLORS: [string, string] = ['#CADCFC', '#A0B9D1'];
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { HoldToDeleteButton } from '@/components/ui/HoldToDeleteButton';
 import { cn, formatAge } from '@/lib/utils';
@@ -387,7 +389,7 @@ export default function ConsultationVoiceModal({
     if (!sessionKey) return;
     try {
       sessionStorage.removeItem(sessionKey);
-    } catch {}
+    } catch { /* ignore */ }
   }, [sessionKey]);
 
   // Initialize state when modal opens (restoring saved voice session across tab switches)
@@ -403,7 +405,7 @@ export default function ConsultationVoiceModal({
       try {
         const raw = sessionStorage.getItem(sessionKey);
         if (raw) restored = JSON.parse(raw);
-      } catch {}
+      } catch { /* ignore */ }
     }
 
     const restoredDx = Array.isArray(restored?.diagnoses) ? restored.diagnoses : [];
@@ -483,12 +485,12 @@ export default function ConsultationVoiceModal({
           if (mediaRecorderRef.current.state !== 'inactive') {
             mediaRecorderRef.current.stop();
           }
-        } catch {}
+        } catch { /* ignore */ }
         mediaRecorderRef.current = null;
       }
       if (mediaStreamRef.current) {
         mediaStreamRef.current.getTracks().forEach((t) => {
-          try { t.stop(); } catch {}
+          try { t.stop(); } catch { /* ignore */ }
         });
         mediaStreamRef.current = null;
       }
@@ -497,7 +499,7 @@ export default function ConsultationVoiceModal({
         try {
           recognitionRef.current.onend = null;
           recognitionRef.current.stop();
-        } catch {}
+        } catch { /* ignore */ }
         recognitionRef.current = null;
       }
       setIsListening(false);
@@ -526,7 +528,7 @@ export default function ConsultationVoiceModal({
               freeSpeakTranscript: freeSpeakTranscriptRef.current,
             })
           );
-        } catch {}
+        } catch { /* ignore */ }
       }
       onSyncFields?.({
         diagnoses,
@@ -543,7 +545,7 @@ export default function ConsultationVoiceModal({
       try {
         recognitionRef.current.onend = null;
         recognitionRef.current.stop();
-      } catch {}
+      } catch { /* ignore */ }
       recognitionRef.current = null;
     }
     setIsListening(false);
@@ -1402,7 +1404,7 @@ export default function ConsultationVoiceModal({
     }
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((t) => {
-        try { t.stop(); } catch {}
+        try { t.stop(); } catch { /* ignore */ }
       });
       mediaStreamRef.current = null;
     }
@@ -1442,7 +1444,7 @@ export default function ConsultationVoiceModal({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!mountedRef.current || !open) {
-        stream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
+        stream.getTracks().forEach((t) => { try { t.stop(); } catch { /* ignore */ } });
         return;
       }
       mediaStreamRef.current = stream;
@@ -1606,7 +1608,7 @@ export default function ConsultationVoiceModal({
       try {
         mediaRecorderRef.current.onstop = null;
         mediaRecorderRef.current.stop();
-      } catch {}
+      } catch { /* ignore */ }
     }
     releaseCloudStream();
     mediaRecorderRef.current = null;

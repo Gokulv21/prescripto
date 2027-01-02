@@ -52,7 +52,7 @@ export function useConsultation(clinic: any) {
           if (hit) return hit;
         }
       }
-    } catch {}
+    } catch { /* ignore */ }
     return null;
   };
   const initialActiveVisit = getInitialActiveVisit();
@@ -94,7 +94,7 @@ export function useConsultation(clinic: any) {
       if (clinic?.id) {
         try {
           localStorage.setItem(`prescripto_recent_dx_${clinic.id}`, JSON.stringify(merged));
-        } catch {}
+        } catch { /* ignore */ }
       }
       return merged;
     });
@@ -261,7 +261,7 @@ export function useConsultation(clinic: any) {
       try {
         const saved = JSON.parse(localStorage.getItem(`prescripto_recent_dx_${clinic.id}`) || '[]');
         if (Array.isArray(saved)) localRecent = saved;
-      } catch {}
+      } catch { /* ignore */ }
 
       const mergedRecent = Array.from(new Set([...localRecent, ...recencyOrder]));
       setRecentDiagnoses(mergedRecent);
@@ -301,7 +301,7 @@ export function useConsultation(clinic: any) {
     try {
       localStorage.removeItem(`draft_${visitId}`);
       localStorage.removeItem(`draft_meta_${visitId}`);
-    } catch {}
+    } catch { /* ignore */ }
     if (latestDraftPayloadRef.current?.visitId === visitId) {
       latestDraftPayloadRef.current = null;
     }
@@ -478,7 +478,7 @@ export function useConsultation(clinic: any) {
       try {
         localStorage.removeItem(`draft_${visitId}`);
         localStorage.removeItem(`draft_meta_${visitId}`);
-      } catch {}
+      } catch { /* ignore */ }
       return null;
     }
     return parsed;
@@ -499,7 +499,7 @@ export function useConsultation(clinic: any) {
     lastLoadedVisitId.current = visit.id;
     try {
       localStorage.setItem('active_consultation_id', visit.id);
-    } catch {}
+    } catch { /* ignore */ }
 
     if (visit.patients?.id) {
       supabase.from('patients').update({ last_opened_at: new Date().toISOString() }).eq('id', visit.patients.id).then();
@@ -685,7 +685,7 @@ export function useConsultation(clinic: any) {
     }
     try {
       localStorage.removeItem('active_consultation_id');
-    } catch {}
+    } catch { /* ignore */ }
     lastLoadedVisitId.current = null;
     hydratedVisitIdRef.current = null;
     hadDraftRef.current = false;
@@ -723,7 +723,7 @@ export function useConsultation(clinic: any) {
       } else {
         localStorage.removeItem('active_consultation_id');
       }
-    } catch {}
+    } catch { /* ignore */ }
   }, [queue, isLoadingQueue, selectedVisit]);
 
   const isRestoringActiveVisit = Boolean(
@@ -818,7 +818,7 @@ export function useConsultation(clinic: any) {
                 });
             }
           });
-        } catch {}
+        } catch { /* ignore */ }
       }
 
       if (visit.created_by) {
@@ -881,7 +881,7 @@ export function useConsultation(clinic: any) {
     const isWriting = lastInputWay === 'writing';
 
     const pendingDiagnosis = diagnosis.trim().toUpperCase();
-    let allDiagnoses = [...diagnoses];
+    const allDiagnoses = [...diagnoses];
     if (pendingDiagnosis && !allDiagnoses.includes(pendingDiagnosis)) {
       allDiagnoses.push(pendingDiagnosis);
     }

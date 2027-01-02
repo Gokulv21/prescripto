@@ -178,13 +178,13 @@ export async function savePikoChatMessage(params: {
       meta: Object.keys(meta).length > 0 ? meta : null,
     };
 
-    let { error } = await (supabase.from as any)('piko_chat_history').insert(payload);
+    const { error } = await (supabase.from as any)('piko_chat_history').insert(payload);
     if (error && String(error.message || '').toLowerCase().includes('session_id')) {
       delete payload.session_id;
       delete payload.session_title;
       await (supabase.from as any)('piko_chat_history').insert(payload);
     }
-  } catch {}
+  } catch { /* ignore */ }
 }
 
 export async function renamePikoChatThread(
@@ -198,7 +198,7 @@ export async function renamePikoChatThread(
       .update({ session_title: newTitle.trim() })
       .eq('session_id', sessionId)
       .eq('user_id', userId);
-  } catch {}
+  } catch { /* ignore */ }
 }
 
 export async function updatePikoChatThreadState(
@@ -212,7 +212,7 @@ export async function updatePikoChatThreadState(
       .update(patch)
       .eq('session_id', sessionId)
       .eq('user_id', userId);
-  } catch {}
+  } catch { /* ignore */ }
 }
 
 export async function deletePikoChatThread(
@@ -230,7 +230,7 @@ export async function deletePikoChatThread(
       .delete()
       .eq('session_id', sessionId)
       .eq('user_id', userId);
-  } catch {}
+  } catch { /* ignore */ }
 }
 
 export async function clearPikoChatHistory(userId?: string, clinicId?: string): Promise<void> {
@@ -250,5 +250,5 @@ export async function clearPikoChatHistory(userId?: string, clinicId?: string): 
     let delQ = (supabase.from as any)('piko_chat_history').delete().eq('user_id', userId);
     if (clinicId) delQ = delQ.eq('clinic_id', clinicId);
     await delQ;
-  } catch {}
+  } catch { /* ignore */ }
 }

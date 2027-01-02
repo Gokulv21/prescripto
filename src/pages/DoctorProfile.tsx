@@ -54,7 +54,7 @@ import {
 import { cn } from '@/lib/utils';
 import type { Clinic } from '@/types/clinic';
 import { verifyIndianDoctorRegId } from '@/lib/doctorVerification';
-import profileImg from '@/assets/Profile.png';
+import profileImg from '@/assets/Profile.webp';
 
 type ProfileData = {
     full_name: string;
@@ -286,7 +286,7 @@ export default function DoctorProfile() {
                 setDigitalSignatureEnabled(sigEnabled);
                 try {
                     localStorage.setItem(`prescripto_sig_enabled_${user.id}`, String(sigEnabled));
-                } catch {}
+                } catch { /* ignore */ }
             } else {
                 const fallbackSigEnabled = isDigitalSignatureEnabled({ user_id: user.id, bio: null });
                 setProfile({
@@ -313,7 +313,7 @@ export default function DoctorProfile() {
                     if (parsed?.clinic_watermark) clinicWatermarkUrl = parsed.clinic_watermark;
                     if (parsed?.prescription_header_mode) clinicHeaderMode = parsed.prescription_header_mode;
                     if (parsed?.clinic_caption !== undefined) clinicCaptionVal = parsed.clinic_caption;
-                } catch (e) {}
+                } catch(e) { /* ignore */ }
             }
 
             if (clinic?.id) {
@@ -395,7 +395,7 @@ export default function DoctorProfile() {
                                         setClinicCaption(parsed.clinic_caption);
                                     }
                                 }
-                            } catch (e) {}
+                            } catch(e) { /* ignore */ }
                         }
 
                         // For non-owners, show clinic branding in read-only
@@ -750,7 +750,7 @@ export default function DoctorProfile() {
 
             try {
                 localStorage.setItem(`prescripto_sig_enabled_${user.id}`, String(digitalSignatureEnabled));
-            } catch {}
+            } catch { /* ignore */ }
             // If the user switched from an uploaded photo to a preset/default, free the old storage file now.
             if (savedAvatarUrl && savedAvatarUrl !== nextAvatarUrl) {
                 const clinicFolder = clinic?.id || profile.clinic_id;
@@ -798,7 +798,7 @@ export default function DoctorProfile() {
 
         try {
             localStorage.setItem(`prescripto_sig_enabled_${user.id}`, String(checked));
-        } catch {}
+        } catch { /* ignore */ }
         clearPrescriptionProfileCache(user.id);
 
         try {
@@ -901,7 +901,7 @@ export default function DoctorProfile() {
             try {
                 let currentMeta: any = {};
                 if (profile?.bio) {
-                    try { currentMeta = JSON.parse(profile.bio); } catch (e) {}
+                    try { currentMeta = JSON.parse(profile.bio); } catch(e) { /* ignore */ }
                 }
                 const updatedMeta = { ...currentMeta, clinic_photo: finalUrl };
                 await supabase.from('profiles').update({ bio: JSON.stringify(updatedMeta) }).eq('user_id', user.id);
@@ -948,11 +948,11 @@ export default function DoctorProfile() {
             try {
                 let currentMeta: any = {};
                 if (profile?.bio) {
-                    try { currentMeta = JSON.parse(profile.bio); } catch (e) {}
+                    try { currentMeta = JSON.parse(profile.bio); } catch(e) { /* ignore */ }
                 }
                 delete currentMeta.clinic_photo;
                 await supabase.from('profiles').update({ bio: JSON.stringify(currentMeta) }).eq('user_id', user?.id);
-            } catch (e) {}
+            } catch(e) { /* ignore */ }
 
             // 3. Update local state
             setProfile(prev => prev ? { ...prev, clinic_photo: undefined } : null);
@@ -1021,7 +1021,7 @@ export default function DoctorProfile() {
             try {
                 let currentMeta: any = {};
                 if (profile?.bio) {
-                    try { currentMeta = JSON.parse(profile.bio); } catch (e) {}
+                    try { currentMeta = JSON.parse(profile.bio); } catch(e) { /* ignore */ }
                 }
                 const updatedMeta = {
                     ...currentMeta,
@@ -1070,11 +1070,11 @@ export default function DoctorProfile() {
             try {
                 let currentMeta: any = {};
                 if (profile?.bio) {
-                    try { currentMeta = JSON.parse(profile.bio); } catch (e) {}
+                    try { currentMeta = JSON.parse(profile.bio); } catch(e) { /* ignore */ }
                 }
                 delete currentMeta.clinic_watermark;
                 await supabase.from('profiles').update({ bio: JSON.stringify(currentMeta) }).eq('user_id', user?.id);
-            } catch (e) {}
+            } catch(e) { /* ignore */ }
 
             setWatermarkUrl(null);
             setOwnerProfile((prev: any) => prev ? { ...prev, clinic_watermark: null } : null);
@@ -1103,7 +1103,7 @@ export default function DoctorProfile() {
         try {
             let currentMeta: any = {};
             if (profile?.bio) {
-                try { currentMeta = JSON.parse(profile.bio); } catch (e) {}
+                try { currentMeta = JSON.parse(profile.bio); } catch(e) { /* ignore */ }
             }
             const updatedMeta = {
                 ...currentMeta,
@@ -1137,7 +1137,7 @@ export default function DoctorProfile() {
         try {
             let currentMeta: any = {};
             if (profile?.bio) {
-                try { currentMeta = JSON.parse(profile.bio); } catch (e) {}
+                try { currentMeta = JSON.parse(profile.bio); } catch(e) { /* ignore */ }
             }
             const updatedMeta = {
                 ...currentMeta,

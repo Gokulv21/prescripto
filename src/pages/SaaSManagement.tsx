@@ -1,7 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SwipeableTabContent } from "@/components/ui/swipeable-tabs";
-import pikoLogo from "@/assets/piko-logo.png";
+import pikoLogo from "@/assets/piko-logo.webp";
 import { CreditCard, Activity, ShieldAlert, Wrench, Shield, Clock, User, Fingerprint, Search, MessageSquare } from "lucide-react";
 import PageBanner from "@/components/PageBanner";
 import { useQuery } from "@tanstack/react-query";

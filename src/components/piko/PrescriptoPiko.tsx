@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import pikoLogo from '@/assets/piko-logo.png';
+import pikoLogo from '@/assets/piko-logo.webp';
 import { 
   X, 
   Send, 
@@ -91,7 +91,7 @@ const PAGE_INSTANCE_ID = (typeof window !== 'undefined' && (window as any).__pre
       sessionStorage.removeItem(STORAGE_LAST_ACTIVE_KEY);
       sessionStorage.setItem(STORAGE_RELOAD_HANDLED_KEY, PAGE_INSTANCE_ID);
     }
-  } catch {}
+  } catch { /* ignore */ }
 })();
 
 export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic, isUnlocked = true }) => {
@@ -131,7 +131,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
           }));
         }
       }
-    } catch {}
+    } catch { /* ignore */ }
     return [initialGreeting];
   });
 
@@ -286,7 +286,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
           sessionStorage.removeItem(STORAGE_SESSION_KEY);
           sessionStorage.removeItem(STORAGE_LAST_ACTIVE_KEY);
         }
-      } catch {}
+      } catch { /* ignore */ }
     };
     document.addEventListener('visibilitychange', checkIdleReset);
     return () => document.removeEventListener('visibilitychange', checkIdleReset);
@@ -299,13 +299,13 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
       if (messages.length > 1) {
         sessionStorage.setItem(STORAGE_LAST_ACTIVE_KEY, String(Date.now()));
       }
-    } catch {}
+    } catch { /* ignore */ }
   }, [messages]);
 
   useEffect(() => {
     try {
       sessionStorage.setItem(STORAGE_OPEN_KEY, String(isOpen));
-    } catch {}
+    } catch { /* ignore */ }
   }, [isOpen]);
 
   const scrollToBottom = () => {
@@ -522,7 +522,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
     void clearPikoChatHistory(user?.id, activeClinicId);
     try {
       sessionStorage.removeItem(STORAGE_SESSION_KEY);
-    } catch {}
+    } catch { /* ignore */ }
   };
 
   return (
@@ -1069,7 +1069,7 @@ export const PrescriptoPiko: React.FC<PrescriptoPikoProps> = ({ clinicId, clinic
                       ta.setSelectionRange(0, textToCopy.length);
                       document.execCommand('copy');
                       document.body.removeChild(ta);
-                    } catch {}
+                    } catch { /* ignore */ }
                   }
                   setCopiedMsgId(msg.id);
                   toast.success('Copied to clipboard');

@@ -21,7 +21,7 @@ import { sanitizeText, validatePhone, validateNumericRange } from '@/lib/securit
 import { format } from 'date-fns';
 import { fetchShiftChangeRequests, isDoctorOnApprovedLeave, updateAppointmentStatus } from '@/lib/appointmentService';
 import type { Clinic } from '@/types/clinic';
-import patientEntryImg from '@/assets/PatientEntry.png';
+import patientEntryImg from '@/assets/PatientEntry.webp';
 
 interface PatientForm {
   title: string;
@@ -204,7 +204,7 @@ export default function NurseEntry() {
   const doctorOptions = useMemo(() => {
     const seen = new Set<string>();
     return (doctors || [])
-      .filter((d: any) => d.email?.toLowerCase() !== 'doctor@clinic.com' && d.role !== 'superadmin')
+      .filter((d: any) => d.role !== 'superadmin' && d.is_superadmin !== true)
       .filter((d: any) => {
         const uid = String(d?.user_id || d?.id || '');
         const did = String(d?.id || '');
@@ -500,7 +500,7 @@ export default function NurseEntry() {
         try {
           await updateAppointmentStatus(onboardingApptId, 'checked_in', insertedVisit?.id || null, patientId);
           queryClient.invalidateQueries({ queryKey: ['clinicAppointments'] });
-        } catch {}
+        } catch { /* ignore */ }
         setOnboardingApptId(null);
       }
 

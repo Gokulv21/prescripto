@@ -32,7 +32,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { SwipeableTabContent } from '@/components/ui/swipeable-tabs';
 import { useAuth } from '@/lib/auth';
 import PageBanner from '@/components/PageBanner';
-import appointmentsImg from '@/assets/Appointments.png';
+import appointmentsImg from '@/assets/Appointments.webp';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -120,7 +120,7 @@ export default function Appointments() {
   useEffect(() => {
     try {
       localStorage.setItem(tabStorageKey, activeTab);
-    } catch {}
+    } catch { /* ignore */ }
   }, [activeTab, tabStorageKey]);
 
   const [customDateFilter, setCustomDateFilter] = useState<string>(() => {
@@ -2380,7 +2380,7 @@ export default function Appointments() {
                           p_message: `${cancelTargetAppt.patient_name} (${cancelTargetAppt.doctor_name}, ${cancelTargetAppt.appointment_date} at ${cancelTargetAppt.slot_time}) was cancelled by staff.${trimmedReason ? ` Reason: ${trimmedReason}` : ''}`,
                           p_type: 'appointment_cancelled',
                         });
-                      } catch {}
+                      } catch { /* ignore */ }
                       toast.info('Appointment cancelled');
                       setCancelTargetAppt(null);
                       setCancelReason('');

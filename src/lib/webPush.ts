@@ -93,7 +93,7 @@ export async function unsubscribeBrowserFromWebPush(userId?: string): Promise<vo
           .eq('endpoint', endpoint);
       }
     }
-  } catch {}
+  } catch { /* ignore */ }
 }
 
 export async function sendWebPushToUsers(opts: {

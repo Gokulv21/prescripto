@@ -42,7 +42,7 @@ export class ErrorBoundary extends Component<Props, State> {
           window.location.reload();
           return;
         }
-      } catch {}
+      } catch { /* ignore */ }
     }
     this.setState({ errorInfo });
   }

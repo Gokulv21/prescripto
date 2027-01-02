@@ -683,7 +683,7 @@ ${clinicContextText}`;
   if (apiKey) {
     const aiResult = await callGeminiAI(apiKey, query, systemPrompt, history);
     if (aiResult.text) {
-      let actionLink: { label: string; path: string } | undefined = inferPreScriptoActionLink(query, canViewClinicAnalytics, prefersTamil, prefixPath);
+      const actionLink: { label: string; path: string } | undefined = inferPreScriptoActionLink(query, canViewClinicAnalytics, prefersTamil, prefixPath);
       return {
         id: `msg-${Date.now()}`,
         sender: 'assistant',

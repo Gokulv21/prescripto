@@ -124,7 +124,7 @@ export default function BillingModal({
       const next = { ...prev, [catalogId]: (prev[catalogId] || 0) + 1 };
       try {
         localStorage.setItem(`prescripto_catalog_freq_${clinic.id}`, JSON.stringify(next));
-      } catch {}
+      } catch { /* ignore */ }
       return next;
     });
   };
@@ -238,7 +238,7 @@ export default function BillingModal({
           return () => { cancelled = true; };
         }
       }
-    } catch {}
+    } catch { /* ignore */ }
 
     setHasRestoredDraft(false);
     setDiscountPercent(0);
@@ -334,7 +334,7 @@ export default function BillingModal({
           updatedAt: Date.now(),
         })
       );
-    } catch {}
+    } catch { /* ignore */ }
   }, [
     open,
     existingInvoice,
@@ -629,7 +629,7 @@ export default function BillingModal({
       setCreatedInvoice(hydratedInvoice);
       try {
         localStorage.removeItem(draftStorageKey);
-      } catch {}
+      } catch { /* ignore */ }
       setHasRestoredDraft(false);
       onInvoiceCreated?.(hydratedInvoice);
       toast.success(`Invoice ${inv.invoice_number} saved!`);
@@ -1017,7 +1017,7 @@ export default function BillingModal({
                       onClick={async () => {
                         try {
                           localStorage.removeItem(draftStorageKey);
-                        } catch {}
+                        } catch { /* ignore */ }
                         setHasRestoredDraft(false);
                         setDiscountPercent(0);
                         setPaymentMode('cash');

@@ -56,7 +56,7 @@ export function PencilScribbleSupport() {
       if (activeEl && activeEl !== control && activeEl.matches(EDITABLE_SELECTOR)) {
         try {
           activeEl.blur();
-        } catch {}
+        } catch { /* ignore */ }
       }
 
       pendingTap = {
@@ -96,7 +96,7 @@ export function PencilScribbleSupport() {
           if ((tap.control as HTMLButtonElement).disabled) return;
           try {
             tap.control.click();
-          } catch {}
+          } catch { /* ignore */ }
         }, 35);
       }
     };
@@ -116,7 +116,7 @@ export function PencilScribbleSupport() {
           if ((tap.control as HTMLButtonElement).disabled) return;
           try {
             tap.control.click();
-          } catch {}
+          } catch { /* ignore */ }
         }, 35);
       }
     };

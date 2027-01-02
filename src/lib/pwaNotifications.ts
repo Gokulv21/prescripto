@@ -67,7 +67,7 @@ export async function triggerNativePwaNotification(opts: {
     if ('vibrate' in navigator) {
       navigator.vibrate([200, 100, 200]);
     }
-  } catch {}
+  } catch { /* ignore */ }
 
   if (!('Notification' in window) || Notification.permission !== 'granted') {
     return false;
@@ -95,12 +95,12 @@ export async function triggerNativePwaNotification(opts: {
         return true;
       }
     }
-  } catch {}
+  } catch { /* ignore */ }
 
   try {
     const notif = new Notification(opts.title, options);
     notif.onclick = () => {
-      try { window.focus(); } catch {}
+      try { window.focus(); } catch { /* ignore */ }
       if (opts.url) {
         window.location.assign(opts.url);
       }

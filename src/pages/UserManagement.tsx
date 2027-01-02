@@ -29,7 +29,7 @@ import { cn } from '@/lib/utils';
 import type { Clinic } from '@/types/clinic';
 import { getPasswordPolicyError } from '@/lib/passwordPolicy';
 import PasswordRequirements from '@/components/PasswordRequirements';
-import userMgmtImg from '@/assets/UserMgmt.png';
+import userMgmtImg from '@/assets/UserMgmt.webp';
 
 interface ClinicUser {
   id: string;
@@ -74,7 +74,7 @@ export default function UserManagement() {
       if (profError) throw profError;
 
       const userIds = (profilesData || []).map(p => p.user_id || p.id).filter(Boolean);
-      let roleMap: Record<string, string> = {};
+      const roleMap: Record<string, string> = {};
       if (userIds.length > 0) {
         const { data: rolesData } = await supabase
           .from('user_roles')
@@ -85,10 +85,8 @@ export default function UserManagement() {
         }
       }
 
-      const isSuperAdminAccount = (email?: string, role?: string) => {
-        if (!email) return false;
-        const clean = email.toLowerCase().trim();
-        return clean === 'doctor@clinic.com' || role === 'superadmin';
+      const isSuperAdminAccount = (role?: string) => {
+        return String(role || '').trim().toLowerCase() === 'superadmin';
       };
 
       const combined: ClinicUser[] = (profilesData || [])
@@ -104,7 +102,7 @@ export default function UserManagement() {
             role: resolvedRole,
           };
         })
-        .filter(u => !isSuperAdminAccount(u.email, u.role));
+        .filter(u => !isSuperAdminAccount(u.role));
 
       setUsers(combined);
     } catch (err: any) {

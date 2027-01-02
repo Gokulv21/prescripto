@@ -29,7 +29,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Calendar as CalendarPicker } from '@/components/ui/calendar';
 import PageBanner from '@/components/PageBanner';
-import analyticsImg from '@/assets/Analytics.png';
+import analyticsImg from '@/assets/Analytics.webp';
 import { ChartContainer, CustomTooltip, MetricCard } from '@/components/AnalyticsComponents';
 import DiagnosisVennCard, { DiagnosisPatientRecord } from '@/components/DiagnosisVennCard';
 import ClinicAuditReportCard from '@/components/ClinicAuditReportCard';
@@ -354,7 +354,7 @@ export default function Analytics() {
   };
 
   const fetchDemographics = async () => {
-    let allPatients: any[] = [];
+    const allPatients: any[] = [];
     let hasMore = true;
     let offset = 0;
     
@@ -421,7 +421,7 @@ export default function Analytics() {
   };
 
   const fetchRetentionData = async () => {
-    let allVisits: { patient_id: string; created_at: string }[] = [];
+    const allVisits: { patient_id: string; created_at: string }[] = [];
     let offset = 0;
     const PAGE_SIZE = 1000;
     let hasMore = true;
@@ -507,7 +507,7 @@ export default function Analytics() {
       query = query.gte('created_at', thirtyDaysAgo);
     }
 
-    let allVisits: { created_at: string }[] = [];
+    const allVisits: { created_at: string }[] = [];
     let offset = 0;
     const PAGE_SIZE = 1000;
     let hasMore = true;
@@ -671,7 +671,7 @@ export default function Analytics() {
 
     const effectiveScale = flowScale || autoScale;
 
-    let allVisits: { created_at: string }[] = [];
+    const allVisits: { created_at: string }[] = [];
     let hasMore = true;
     let offset = 0;
     const PAGE_SIZE = 1000;
@@ -706,7 +706,7 @@ export default function Analytics() {
     });
     const todayLiveCount = todayVisits.length;
 
-    let resultData: any[] = [];
+    const resultData: any[] = [];
     let completedDaysTotal = 0;
     let completedDaysCount = 0;
     let peakCount = 0;
@@ -867,7 +867,7 @@ export default function Analytics() {
     if (!clinic?.id) return;
     // Fetch up to 12 months once so switching 3M / 6M / 12M is instant on client
     const twelveMonthsAgo = startOfMonth(subMonths(new Date(), 11));
-    let rxData: { diagnosis: string | null; created_at: string }[] = [];
+    const rxData: { diagnosis: string | null; created_at: string }[] = [];
     let offset = 0;
     const PAGE_SIZE = 1000;
     let hasMore = true;

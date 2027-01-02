@@ -149,7 +149,7 @@ export default function Billing() {
     setSortOrder(next);
     try {
       localStorage.setItem(sortStorageKey, next);
-    } catch {}
+    } catch { /* ignore */ }
   };
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<ClinicInvoice | null>(null);

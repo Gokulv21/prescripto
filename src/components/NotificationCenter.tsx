@@ -191,7 +191,7 @@ export default function NotificationCenter() {
       try {
         currentDismissed = JSON.parse(localStorage.getItem(getDismissedKey(user.id)) || '[]');
         currentRead = JSON.parse(localStorage.getItem(getReadKey(user.id)) || '[]');
-      } catch { }
+      } catch { /* ignore */ }
 
       const filtered = data
         .filter(n => {
@@ -219,9 +219,9 @@ export default function NotificationCenter() {
     const syncKey = `${user.id}:${profile?.clinic_id || ''}`;
     try {
       if (sessionStorage.getItem('prescripto_push_synced') === syncKey) return;
-    } catch {}
+    } catch { /* ignore */ }
     const markSynced = () => {
-      try { sessionStorage.setItem('prescripto_push_synced', syncKey); } catch {}
+      try { sessionStorage.setItem('prescripto_push_synced', syncKey); } catch { /* ignore */ }
     };
     const perm = getNotificationPermissionState();
     if (isRunningAsInstalledPwa() && perm === 'default') {
@@ -431,7 +431,7 @@ export default function NotificationCenter() {
             const body = await (error as any).context.json();
             if (body?.error) msg = body.error;
           }
-        } catch { }
+        } catch { /* ignore */ }
         throw new Error(msg || 'Failed to reset password');
       }
 
@@ -452,11 +452,11 @@ export default function NotificationCenter() {
     setReadIds(updated);
     try {
       localStorage.setItem(getReadKey(user?.id), JSON.stringify(updated));
-    } catch { }
+    } catch { /* ignore */ }
     setSystemNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n));
     try {
       await supabase.from('notifications').update({ is_read: true }).eq('id', id);
-    } catch { }
+    } catch { /* ignore */ }
   };
 
   const formatCompactTime = (iso: string) => {
@@ -517,11 +517,11 @@ export default function NotificationCenter() {
     setReadIds(updated);
     try {
       localStorage.setItem(getReadKey(user?.id), JSON.stringify(updated));
-    } catch { }
+    } catch { /* ignore */ }
     setSystemNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
     try {
       await supabase.from('notifications').update({ is_read: true }).in('id', allIds);
-    } catch { }
+    } catch { /* ignore */ }
     toast.success('All marked as read');
   };
 
@@ -531,11 +531,11 @@ export default function NotificationCenter() {
     setDismissedIds(updated);
     try {
       localStorage.setItem(getDismissedKey(user?.id), JSON.stringify(updated));
-    } catch { }
+    } catch { /* ignore */ }
     setSystemNotifications(prev => prev.filter(n => n.id !== id));
     try {
       await supabase.from('notifications').delete().eq('id', id);
-    } catch { }
+    } catch { /* ignore */ }
   };
 
   // Permanently delete ALL notifications for this user
@@ -546,11 +546,11 @@ export default function NotificationCenter() {
     setDismissedIds(updated);
     try {
       localStorage.setItem(getDismissedKey(user?.id), JSON.stringify(updated));
-    } catch { }
+    } catch { /* ignore */ }
     setSystemNotifications([]);
     try {
       await supabase.from('notifications').delete().in('id', allIds);
-    } catch { }
+    } catch { /* ignore */ }
     toast.success('Notifications cleared');
   };
 

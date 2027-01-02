@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 import { 
   ClipboardList, PenTool, Eye, Loader2, RefreshCw, Save, 
   Search, X, Trash2, HeartPulse, Plus, ChevronDown, UserX, CloudLightning, Check, Cloud,
-  AlertTriangle, Sparkles, History, Mic
+  AlertTriangle, Sparkles, History, Mic, FlaskConical
 } from 'lucide-react';
 import ConsultationVoiceModal from './ConsultationVoiceModal';
 import { learnMedicineNames } from '@/lib/voiceRecognition';
@@ -62,6 +62,7 @@ interface ConsultationFormProps {
   applyProtocol: (protocol: any) => void;
   onOpenDigitalRx: () => void;
   onOpenPreview: () => void;
+  onOpenLabOrder?: () => void;
   syncStatus: string;
   history?: any[];
   onOpenHistoryVisit?: (visit: any) => void;
@@ -123,6 +124,7 @@ export default function ConsultationForm({
   applyProtocol,
   onOpenDigitalRx,
   onOpenPreview,
+  onOpenLabOrder,
   syncStatus,
   history = [],
   onOpenHistoryVisit,
@@ -161,19 +163,19 @@ export default function ConsultationForm({
     }
     try {
       setShowVoiceModal(sessionStorage.getItem(voiceOpenKey) === '1');
-    } catch {}
+    } catch { /* ignore */ }
   }, [voiceOpenKey]);
 
   const openVoiceModal = () => {
     if (voiceOpenKey) {
-      try { sessionStorage.setItem(voiceOpenKey, '1'); } catch {}
+      try { sessionStorage.setItem(voiceOpenKey, '1'); } catch { /* ignore */ }
     }
     setShowVoiceModal(true);
   };
 
   const closeVoiceModal = () => {
     if (voiceOpenKey) {
-      try { sessionStorage.removeItem(voiceOpenKey); } catch {}
+      try { sessionStorage.removeItem(voiceOpenKey); } catch { /* ignore */ }
     }
     setShowVoiceModal(false);
   };
@@ -788,6 +790,18 @@ export default function ConsultationForm({
               />
             </div>
           </div>
+        )}
+
+        {onOpenLabOrder && (
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full mt-4 min-h-[2.75rem] h-auto py-2.5 rounded-xl font-bold text-xs sm:text-sm border-primary/30 text-primary hover:bg-primary/5"
+            onClick={onOpenLabOrder}
+          >
+            <FlaskConical className="w-4 h-4 mr-2 shrink-0" />
+            <span>Order Lab Test</span>
+          </Button>
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 pt-4">

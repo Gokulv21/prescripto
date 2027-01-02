@@ -42,7 +42,7 @@ import { isGrowthOrProFeatureUnlocked } from '@/lib/subscriptionService';
 import type { Clinic } from '@/types/clinic';
 import type { ClinicInvoice } from '@/types/billing';
 import { PrinterPrescriptionAnimatedIllustration } from '@/components/illustrations/PageIllustrations';
-import printQueueImg from '@/assets/PrintQueue.png';
+import printQueueImg from '@/assets/PrintQueue.webp';
 
 export default function PrintQueue() {
   const { clinic } = useOutletContext<{ clinic: Clinic }>();
@@ -151,7 +151,7 @@ export default function PrintQueue() {
         ? Array.from(new Set([...prev, visitId]))
         : prev.filter((id) => id !== visitId);
       if (skippedBillsStorageKey) {
-        try { localStorage.setItem(skippedBillsStorageKey, JSON.stringify(next)); } catch {}
+        try { localStorage.setItem(skippedBillsStorageKey, JSON.stringify(next)); } catch { /* ignore */ }
       }
       return next;
     });
@@ -169,14 +169,14 @@ export default function PrintQueue() {
     try {
       const saved = localStorage.getItem(sortStorageKey);
       if (saved === 'oldest' || saved === 'newest') setSortOrder(saved);
-    } catch {}
+    } catch { /* ignore */ }
   }, [sortStorageKey]);
 
   const handleSortOrderChange = (next: 'newest' | 'oldest') => {
     setSortOrder(next);
     try {
       localStorage.setItem(sortStorageKey, next);
-    } catch {}
+    } catch { /* ignore */ }
   };
 
   // 1. Fetch ALL Today's Prescriptions (single query powers both Ready & Completed/Revise tabs)
@@ -1103,7 +1103,7 @@ export default function PrintQueue() {
                     onClick={() => {
                       setSkippedBillVisitIds([]);
                       if (skippedBillsStorageKey) {
-                        try { localStorage.removeItem(skippedBillsStorageKey); } catch {}
+                        try { localStorage.removeItem(skippedBillsStorageKey); } catch { /* ignore */ }
                       }
                       toast.success('Restored skipped billing visits');
                     }}

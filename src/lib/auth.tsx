@@ -116,7 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             .then()
             .catch(() => {});
         }
-      } catch {}
+      } catch { /* ignore */ }
 
       try {
         sessionStorage.setItem('app_roles', JSON.stringify(newRoles));
@@ -183,7 +183,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           console.warn('[Auth] Stale or invalid session detected:', sessionError.message);
           try {
             await supabase.auth.signOut({ scope: 'local' });
-          } catch {}
+          } catch { /* ignore */ }
           if (mounted) setLoading(false);
           return;
         }
@@ -199,7 +199,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (err?.message?.includes('Refresh Token') || err?.status === 400) {
           try {
             await supabase.auth.signOut({ scope: 'local' });
-          } catch {}
+          } catch { /* ignore */ }
         }
         if (mounted) setLoading(false);
       } finally {
@@ -227,7 +227,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           lastFetchedId.current = null;
           try {
             sessionStorage.clear();
-          } catch {}
+          } catch { /* ignore */ }
           setLoading(false);
         }
       });
@@ -317,12 +317,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const keysToRemove: string[] = [];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
-          if (k && (k.startsWith('draft_') || k === 'active_consultation_id' || k.startsWith('prescripto_piko_') || k.startsWith('prescripto_piko_'))) {
+          if (
+            k && (
+              k.startsWith('draft_') ||
+              k === 'active_consultation_id' ||
+              k.startsWith('prescripto_piko_') ||
+              k.startsWith('prescripto_clinic_address_') ||
+              k.startsWith('prescripto_clinic_phone_')
+            )
+          ) {
             keysToRemove.push(k);
           }
         }
         keysToRemove.forEach((k) => localStorage.removeItem(k));
-      } catch {}
+      } catch { /* ignore */ }
       setLoading(false);
     }
   };

@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import PrescriptionTemplate from '@/components/PrescriptionTemplate';
 import { printPrescription } from '@/lib/printPrescription';
 import BillingModal from '@/components/billing/BillingModal';
+import PatientLabOrders from '@/components/lab/PatientLabOrders';
 import {
   fetchClinicBillingSettings,
   fetchBillingCatalog,
@@ -38,7 +39,7 @@ import {
 } from "@/components/ui/pagination";
 
 import type { Clinic } from '@/types/clinic';
-import consultationImg from '@/assets/Consultation.png';
+import consultationImg from '@/assets/Consultation.webp';
 
 interface VitalsForm {
   weight: string;
@@ -177,7 +178,7 @@ export default function PatientList() {
   const doctorOptions = useMemo(() => {
     const seen = new Set<string>();
     return (doctors || [])
-      .filter((d: any) => d.email?.toLowerCase() !== 'doctor@clinic.com' && d.role !== 'superadmin')
+      .filter((d: any) => d.role !== 'superadmin' && d.is_superadmin !== true)
       .map((doctor: any) => {
         const assignId = doctor?.id || doctor?.user_id || '';
         return { ...doctor, assignId: String(assignId) };
@@ -677,6 +678,8 @@ export default function PatientList() {
                 <div><span className="text-muted-foreground">Phone:</span> {selectedPatient?.phone}</div>
                 <div className="col-span-2"><span className="text-muted-foreground">Address:</span> {selectedPatient?.address || '—'}</div>
               </div>
+
+              <PatientLabOrders patientId={selectedPatient?.id} clinicId={clinic?.id} />
 
               <div className="flex items-center justify-between mt-4">
                 <h3 className="font-heading font-bold">Visit History ({visits.length})</h3>

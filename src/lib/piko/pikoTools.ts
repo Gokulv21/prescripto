@@ -179,7 +179,7 @@ export async function getPatientFullProfileTool(patientId: string, clinicId?: st
           if (Array.isArray(parsed)) {
             handwrittenPages = parsed.filter((u: any) => typeof u === 'string' && /^(https?:\/\/|data:image\/)/i.test(u.trim()));
           }
-        } catch {}
+        } catch { /* ignore */ }
       } else if (/^(https?:\/\/|data:image\/)/i.test(trimmed)) {
         handwrittenPages = [trimmed];
       }

@@ -58,7 +58,8 @@ export async function logSecurityEvent(
         clinic_id: finalClinicId,
         metadata: {
           ...metadata,
-          url: typeof window !== 'undefined' ? window.location.href : '',
+          // Save only the path. Query strings can contain patient data.
+          url: typeof window !== 'undefined' ? window.location.pathname : '',
           timestamp: new Date().toISOString()
         },
         user_agent: typeof navigator !== 'undefined' ? navigator.userAgent : 'Unknown'

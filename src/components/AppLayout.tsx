@@ -3,12 +3,12 @@ import { useAuth, AppRole } from '@/lib/auth';
 import { useNavigate, useLocation, useParams, useNavigationType } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import {
-  Stethoscope, ClipboardPlus, Printer, BarChart3, Users, LogOut, Home, Menu, HelpCircle, Sun, Moon, Monitor, ChevronDown, Info, Tv, User, LayoutGrid, Building2, Mail, Settings, X, Receipt, Calendar
+  Stethoscope, ClipboardPlus, Printer, BarChart3, Users, LogOut, Home, Menu, HelpCircle, Sun, Moon, Monitor, ChevronDown, Info, Tv, User, LayoutGrid, Building2, Mail, Settings, X, Receipt, Calendar, FlaskConical
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { useTheme } from '@/components/ThemeProvider';
-import logo from '@/assets/logo.png';
+import logo from '@/assets/logo.webp';
 import { ZevoxLogo } from './ZevoxLogo';
 import { motion, AnimatePresence } from 'framer-motion';
 import NotificationCenter from './NotificationCenter';
@@ -31,6 +31,7 @@ const navItems: NavItem[] = [
   { label: 'Appointments', path: '/appointments', icon: <Calendar className="w-5 h-5" />, roles: ['staff', 'doctor', 'superadmin', 'owner'] },
   { label: 'Patient Entry', path: '/nurse', icon: <ClipboardPlus className="w-5 h-5" />, roles: ['staff', 'doctor', 'superadmin', 'owner'] },
   { label: 'Consultation', path: '/consultation', icon: <Stethoscope className="w-5 h-5" />, roles: ['doctor', 'superadmin', 'owner'] },
+  { label: 'Lab Orders', path: '/lab', icon: <FlaskConical className="w-5 h-5" />, roles: ['staff', 'doctor', 'superadmin', 'owner'] },
   { label: 'Checkout Desk', path: '/print', icon: <Printer className="w-5 h-5" />, roles: ['staff', 'doctor', 'superadmin', 'owner'] },
   { label: 'Billing Ledger', path: '/billing', icon: <Receipt className="w-5 h-5" />, roles: ['staff', 'doctor', 'superadmin', 'owner'] },
   { label: 'Patients', path: '/patients', icon: <Users className="w-5 h-5" />, roles: ['doctor', 'staff', 'superadmin', 'owner'] },
@@ -44,9 +45,9 @@ const navItems: NavItem[] = [
 ];
 
 export default function AppLayout({ children, clinic }: { children: ReactNode; clinic?: any }) {
-  const { user, profile, roles, signOut } = useAuth();
+  const { profile, roles, signOut } = useAuth();
   const isSuperAdminDoctor = Boolean(
-    user?.email?.toLowerCase() === 'doctor@clinic.com' || profile?.email?.toLowerCase() === 'doctor@clinic.com'
+    roles.includes('superadmin') || profile?.is_superadmin === true
   );
   const { theme, setTheme } = useTheme();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -246,7 +247,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
           return clampDockPos(parsed);
         }
       }
-    } catch (e) {}
+    } catch(e) { /* ignore */ }
     return { x: 0, y: 0 };
   });
 
@@ -256,7 +257,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
     setDockPos({ x: 0, y: 0 });
     try {
       localStorage.removeItem(DOCK_POS_KEY);
-    } catch (e) {}
+    } catch(e) { /* ignore */ }
   };
 
   return (
@@ -623,7 +624,7 @@ export default function AppLayout({ children, clinic }: { children: ReactNode; c
           setDockPos(newPos);
           try {
             localStorage.setItem(DOCK_POS_KEY, JSON.stringify(newPos));
-          } catch (e) {}
+          } catch(e) { /* ignore */ }
         }}
         className={cn(
           "md:!hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-0 right-0 mx-auto z-[60] grid grid-cols-5 items-center w-[94vw] max-w-[400px] min-h-[62px] h-auto py-1.5 px-1.5 rounded-[2.25rem] bg-white/80 dark:bg-slate-900/75 backdrop-blur-2xl backdrop-saturate-200 border border-slate-900/[0.06] dark:border-white/[0.08] shadow-[0_12px_32px_-8px_rgba(15,23,42,0.20),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_12px_36px_-8px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)] select-none touch-none cursor-grab transition-opacity duration-150",

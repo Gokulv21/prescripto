@@ -1,7 +1,7 @@
 import { useAuth } from '@/lib/auth';
 import { useNavigate, useParams, useOutletContext, Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
-import logo from '@/assets/logo.png';
+import logo from '@/assets/logo.webp';
 import {
   ClipboardPlus, Stethoscope, Printer, Users, Activity,
   ArrowUpRight, UserPlus, CheckCircle2, Tv, Sparkles, Clock, CalendarX,
@@ -30,7 +30,7 @@ import {
   getSavedQuickActionIds,
   type QuickActionId,
 } from '@/lib/quickActions';
-import dashboardImg from '@/assets/Dashboard.png';
+import dashboardImg from '@/assets/Dashboard.webp';
 
 interface VitalsForm {
   weight: string;

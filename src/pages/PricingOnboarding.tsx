@@ -33,7 +33,7 @@ import { SUBSCRIPTION_PLANS, getPlanLimits, LIVE_PAYMENTS_ENABLED, type BillingC
 import LegalModal, { type LegalDocType } from '@/components/LegalModal';
 import ClinicVectorBackdrop from '@/components/ClinicVectorBackdrop';
 import { ZevoxLogo } from '@/components/ZevoxLogo';
-import logo from '@/assets/logo.png';
+import logo from '@/assets/logo.webp';
 import { getPasswordPolicyError } from '@/lib/passwordPolicy';
 import PasswordRequirements from '@/components/PasswordRequirements';
 import PaperButton from '@/components/paper/PaperButton';
@@ -168,7 +168,7 @@ export default function PricingOnboarding() {
         try {
           const errorBody = await (error as any)?.context?.json?.();
           if (errorBody?.error) detail = errorBody.error;
-        } catch {}
+        } catch { /* ignore */ }
         throw new Error(detail);
       }
       const orderRes = data;
@@ -273,7 +273,7 @@ export default function PricingOnboarding() {
         try {
           const errJson = await (error as any)?.context?.json?.();
           if (errJson?.error) detail = errJson.error;
-        } catch {}
+        } catch { /* ignore */ }
         throw new Error(detail);
       }
 

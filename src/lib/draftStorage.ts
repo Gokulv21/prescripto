@@ -36,7 +36,7 @@ function openDB(): Promise<IDBDatabase | null> {
         db.onversionchange = () => {
           try {
             db.close();
-          } catch {}
+          } catch { /* ignore */ }
           dbPromise = null;
         };
         resolve(db);

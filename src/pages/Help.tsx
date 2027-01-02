@@ -8,7 +8,7 @@ import {
   FileSignature, Volume2, Crown
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import helpImg from '@/assets/Help.png';
+import helpImg from '@/assets/Help.webp';
 
 export default function Help() {
   const location = useLocation();

@@ -5,7 +5,7 @@ import { useAuth } from '@/lib/auth';
 import { supabase } from "@/integrations/supabase/client";
 import { format, formatDistanceToNow } from "date-fns";
 import { formatAge, formatPrescriptionAge, isDigitalSignatureEnabled } from '@/lib/utils';
-import prescriptionLogo from '@/assets/prescriptionLogo.png';
+import prescriptionLogo from '@/assets/prescriptionLogo.webp';
 import { getClinicLogoTargets } from '@/lib/clinicLogo';
 import QRCode from 'qrcode';
 
@@ -136,7 +136,7 @@ async function fetchClinicMetadata(clinicId: string): Promise<ClinicCacheItem | 
                 if (ownerProf) {
                     ownerProfData = ownerProf;
                     if (ownerProf.bio) {
-                        try { bioMeta = JSON.parse(ownerProf.bio); } catch { }
+                        try { bioMeta = JSON.parse(ownerProf.bio); } catch { /* ignore */ }
                     }
                 }
             }

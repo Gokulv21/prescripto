@@ -51,7 +51,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
   DialogDescription, DialogFooter
 } from '@/components/ui/dialog';
-import settingsImg from '@/assets/Settings.png';
+import settingsImg from '@/assets/Settings.webp';
 import { useTheme, ACCENT_OPTIONS, AccentColor, hexToRgb, rgbToHex } from '@/components/ThemeProvider';
 import {
   QUICK_ACTION_CATALOG,
@@ -246,7 +246,7 @@ export default function ClinicSettings() {
                 setTvVoiceMode(parsed.tv_voice_mode);
                 localStorage.setItem(`prescripto_tv_voice_mode_${clinic.id}`, parsed.tv_voice_mode);
               }
-            } catch {}
+            } catch { /* ignore */ }
           }
         });
     }
@@ -269,7 +269,7 @@ export default function ClinicSettings() {
           .maybeSingle();
         let existingBio: Record<string, any> = {};
         if (ownerProf?.bio) {
-          try { existingBio = JSON.parse(ownerProf.bio); } catch {}
+          try { existingBio = JSON.parse(ownerProf.bio); } catch { /* ignore */ }
         }
         await supabase
           .from('profiles')

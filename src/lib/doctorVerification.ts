@@ -61,7 +61,7 @@ export async function verifyIndianDoctorRegId(rawId: string): Promise<Verificati
   }
 
   // 4. General Alphanumeric format check (StateCode + Digits or standard ID)
-  const isGeneralValidAlphanumeric = /^[A-Z0-9\/-]{4,14}$/.test(cleanId) && /\d/.test(cleanId);
+  const isGeneralValidAlphanumeric = /^[A-Z0-9/-]{4,14}$/.test(cleanId) && /\d/.test(cleanId);
   if (isGeneralValidAlphanumeric) {
     return {
       valid: true,

@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { registerClient } from "@/lib/supabase-auth-admin";
-import pikoLogo from "@/assets/piko-logo.png";
+import pikoLogo from "@/assets/piko-logo.webp";
 import {
   Building2, Plus, LogOut, ArrowRight, Loader2,
   ShieldCheck, User, Mail, Lock, Globe, Sparkles, Trash2,
@@ -131,8 +131,7 @@ export default function ClinicSelection() {
   const isSuperAdmin = Boolean(
     roles.includes('superadmin') ||
     profile?.is_superadmin === true ||
-    profile?.role === 'superadmin' ||
-    user?.email === 'doctor@clinic.com'
+    profile?.role === 'superadmin'
   );
 
   // Fetch Piko queries across clinics for the last 24h (Superadmin Only)

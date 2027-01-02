@@ -36,7 +36,7 @@ export async function requestMicrophonePermission(): Promise<{ granted: boolean;
     stream.getTracks().forEach((track) => {
       try {
         track.stop();
-      } catch {}
+      } catch { /* ignore */ }
     });
     return { granted: true };
   } catch (err: any) {
@@ -83,7 +83,7 @@ export function stopVoicePrompt(): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   try {
     window.speechSynthesis.cancel();
-  } catch {}
+  } catch { /* ignore */ }
 }
 
 export function speakVoicePrompt(text: string, onEnd?: () => void, lang: VoiceLang = 'en-IN'): void {
@@ -293,7 +293,7 @@ function replaceSpokenDigits(text: string): string {
 }
 
 export function normalizeFrequencySpeech(raw: string): string {
-  let s = replaceSpokenDigits(raw.trim().toLowerCase());
+  const s = replaceSpokenDigits(raw.trim().toLowerCase());
   // Match triplet like "1-0-1", "1 0 1", "1, 0, 1"
   const triplet = s.match(/\b(\d(?:\.\d)?)\s*[-\s,./]+\s*(\d(?:\.\d)?)\s*[-\s,./]+\s*(\d(?:\.\d)?)\b/);
   if (triplet) {
@@ -503,7 +503,7 @@ export function getCachedGlobalVoiceVocabulary(): GlobalVoiceVocabulary {
         orders = Array.isArray(parsed?.orders) ? parsed.orders : [];
         memoryLearnedVocab = { diagnoses, orders, ts: parsed?.ts || 0 };
       }
-    } catch {}
+    } catch { /* ignore */ }
   }
   return {
     medicines: getCachedLearnedMedicines(),
@@ -532,7 +532,7 @@ export function getCachedLearnedMedicines(): string[] {
         return memoryLearnedMeds;
       }
     }
-  } catch {}
+  } catch { /* ignore */ }
   return [];
 }
 
@@ -559,7 +559,7 @@ export async function fetchLearnedMedicines(clinicId?: string): Promise<string[]
       memoryLearnedFetchedAt = Date.now();
       try {
         localStorage.setItem(LEARNED_MEDS_STORAGE_KEY, JSON.stringify({ names, ts: memoryLearnedFetchedAt }));
-      } catch {}
+      } catch { /* ignore */ }
       return names;
     }
 
@@ -586,11 +586,11 @@ export async function fetchLearnedMedicines(clinicId?: string): Promise<string[]
         memoryLearnedFetchedAt = Date.now();
         try {
           localStorage.setItem(LEARNED_MEDS_STORAGE_KEY, JSON.stringify({ names, ts: memoryLearnedFetchedAt }));
-        } catch {}
+        } catch { /* ignore */ }
         return names;
       }
     }
-  } catch {}
+  } catch { /* ignore */ }
   return cached;
 }
 
@@ -608,7 +608,7 @@ export async function learnMedicineNames(names: string[]): Promise<void> {
   memoryLearnedFetchedAt = Date.now();
   try {
     localStorage.setItem(LEARNED_MEDS_STORAGE_KEY, JSON.stringify({ names: merged, ts: memoryLearnedFetchedAt }));
-  } catch {}
+  } catch { /* ignore */ }
 
   try {
     await (supabase as any).rpc('upsert_learned_medicines', { p_names: valid });
@@ -682,8 +682,8 @@ export async function fetchGlobalVoiceVocabulary(clinicId?: string): Promise<Glo
     memoryLearnedVocab = { diagnoses, orders, ts: Date.now() };
     try {
       localStorage.setItem(LEARNED_VOCAB_STORAGE_KEY, JSON.stringify(memoryLearnedVocab));
-    } catch {}
-  } catch {}
+    } catch { /* ignore */ }
+  } catch { /* ignore */ }
 
   return { medicines, diagnoses, orders };
 }
@@ -716,7 +716,7 @@ export async function learnVoiceVocabulary(vocab: {
   memoryLearnedVocab = { diagnoses: mergedDx, orders: mergedOrders, ts: Date.now() };
   try {
     localStorage.setItem(LEARNED_VOCAB_STORAGE_KEY, JSON.stringify(memoryLearnedVocab));
-  } catch {}
+  } catch { /* ignore */ }
 
   try {
     await (supabase as any).rpc('upsert_learned_voice_terms', {
@@ -757,7 +757,7 @@ export function applyTargetedDeleteCommand(
   const match = clean.match(deleteVerb);
   if (!match) return { handled: false };
 
-  let target = match[1]
+  const target = match[1]
     .replace(/^(?:the|this|all\s+the|all|that)\s+/i, '')
     .replace(/\s+(?:please|now|field|entry|tag|item)$/i, '')
     .trim();
@@ -1330,7 +1330,7 @@ export function pickSupportedAudioMimeType(): string {
       if (typeof MR.isTypeSupported === 'function' && MR.isTypeSupported(type)) {
         return type;
       }
-    } catch {}
+    } catch { /* ignore */ }
   }
   return isAppleMobileDevice() ? 'audio/mp4' : 'audio/webm';
 }

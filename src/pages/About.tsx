@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import ReleaseVideoModal from '@/components/ReleaseVideoModal';
 import { ZevoxLogo } from '@/components/ZevoxLogo';
-import pikoLogo from '@/assets/piko-logo.png';
+import pikoLogo from '@/assets/piko-logo.webp';
 import { Button } from '@/components/ui/button';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import {
@@ -19,7 +19,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import aboutImg from '@/assets/About.png';
+import aboutImg from '@/assets/About.webp';
 
 const CURRENT_VERSION = '1.6';
 

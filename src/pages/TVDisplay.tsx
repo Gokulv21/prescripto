@@ -46,7 +46,7 @@ function playStartupPing() {
       osc.start(now);
       osc.stop(now + 0.6);
     }).catch(() => {});
-  } catch (e) {}
+  } catch(e) { /* ignore */ }
 }
 
 // Play a pleasant two-tone hospital chime using Web Audio API
@@ -134,7 +134,7 @@ export default function TVDisplay() {
             ctx.resume().then(() => playOnceIfAudioEnabled()).catch(() => {});
           }
         }
-      } catch (e) {}
+      } catch(e) { /* ignore */ }
     }, 600);
 
     // Fallback: play on first user interaction if autoplay was blocked
@@ -214,7 +214,7 @@ export default function TVDisplay() {
                 setTvVoiceMode(parsed.tv_voice_mode);
                 localStorage.setItem(`prescripto_tv_voice_mode_${clinic.id}`, parsed.tv_voice_mode);
               }
-            } catch {}
+            } catch { /* ignore */ }
           }
         });
     }

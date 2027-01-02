@@ -281,7 +281,7 @@ export default function DigitalPrescription({
         const target = e.target as HTMLElement;
         const dragHandle = target.closest('.drag-handle');
         if (dragHandle) {
-            try { dragHandle.releasePointerCapture(e.pointerId); } catch {}
+            try { dragHandle.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
         }
     };
 
@@ -373,7 +373,7 @@ export default function DigitalPrescription({
                 localStorage.removeItem(key);
             }
         } catch {
-            try { localStorage.removeItem(key); } catch {}
+            try { localStorage.removeItem(key); } catch { /* ignore */ }
         }
         return idbOk || lsOk;
     };
@@ -452,7 +452,7 @@ export default function DigitalPrescription({
         // Automatically purge any obsolete global snippets key to guarantee zero cross-tenant contamination
         try {
             localStorage.removeItem('handwritten_protocols');
-        } catch {}
+        } catch { /* ignore */ }
 
         if (!effectiveClinicId) {
             setSavedProtocols([]);
@@ -622,7 +622,7 @@ export default function DigitalPrescription({
         if (hasPendingFlushRef.current && onPathsChangeRef.current) {
             try {
                 onPathsChangeRef.current(latestPagesRef.current);
-            } catch {}
+            } catch { /* ignore */ }
             hasPendingFlushRef.current = false;
         }
         onClose();
@@ -633,7 +633,7 @@ export default function DigitalPrescription({
             if (hasPendingFlushRef.current && onPathsChangeRef.current) {
                 try {
                     onPathsChangeRef.current(latestPagesRef.current);
-                } catch {}
+                } catch { /* ignore */ }
             }
         };
     }, []);

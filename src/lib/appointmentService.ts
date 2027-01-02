@@ -631,7 +631,7 @@ export async function submitShiftChangeRequest(params: {
           tag: `prescripto-shift-${createdRow?.id || params.clinicId}`,
         });
       }
-    } catch {}
+    } catch { /* ignore */ }
   }
 
   return createdRow || null;
@@ -721,7 +721,7 @@ export async function reviewShiftChangeRequest(params: {
         body,
         tag: `prescripto-shift-decision-${request.id}`,
       });
-    } catch {}
+    } catch { /* ignore */ }
   }
 }
 

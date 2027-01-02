@@ -29,7 +29,7 @@ async function clearStalePwaCacheAndReload() {
       const keys = await caches.keys();
       await Promise.all(keys.map((k) => caches.delete(k)));
     }
-  } catch {}
+  } catch { /* ignore */ }
   window.location.reload();
 }
 
@@ -66,7 +66,7 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
               void clearStalePwaCacheAndReload();
               return new Promise<{ default: T }>(() => {});
             }
-          } catch {}
+          } catch { /* ignore */ }
         }
         throw err;
       }
@@ -93,6 +93,7 @@ const SaaSManagement = lazyWithRetry(() => import("@/pages/SaaSManagement"));
 const PublicPrescription = lazyWithRetry(() => import("@/pages/PublicPrescription"));
 const TVDisplay = lazyWithRetry(() => import("@/pages/TVDisplay"));
 const ClinicSettings = lazyWithRetry(() => import("@/pages/ClinicSettings"));
+const LabOrders = lazyWithRetry(() => import("@/pages/LabOrders"));
 const NotFound = lazyWithRetry(() => import("./pages/NotFound"));
 const About = lazyWithRetry(() => import("@/pages/About"));
 const Help = lazyWithRetry(() => import("@/pages/Help"));
@@ -580,6 +581,7 @@ const App = () => (
                     <Route path="appointments" element={<ProtectedRoute allowedRoles={['staff', 'doctor', 'superadmin', 'owner']}><Appointments /></ProtectedRoute>} />
                     <Route path="nurse" element={<ProtectedRoute allowedRoles={['staff', 'doctor', 'superadmin', 'owner']}><NurseEntry /></ProtectedRoute>} />
                     <Route path="consultation" element={<ProtectedRoute allowedRoles={['doctor', 'superadmin', 'owner']}><DoctorConsultation /></ProtectedRoute>} />
+                    <Route path="lab" element={<ProtectedRoute allowedRoles={['staff', 'doctor', 'superadmin', 'owner']}><LabOrders /></ProtectedRoute>} />
                     <Route path="print" element={<ProtectedRoute allowedRoles={['staff', 'doctor', 'superadmin', 'owner']}><PrintQueue /></ProtectedRoute>} />
                     <Route path="billing" element={<ProtectedRoute allowedRoles={['staff', 'doctor', 'superadmin', 'owner']}><Billing /></ProtectedRoute>} />
                     <Route path="patients" element={<ProtectedRoute allowedRoles={['staff', 'doctor', 'superadmin', 'owner']}><PatientList /></ProtectedRoute>} />

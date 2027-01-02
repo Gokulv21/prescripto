@@ -68,8 +68,8 @@ export function encodeCancelledBillNotes(
   actorName?: string | null
 ): string {
   const base = (existingNotes || '').split(CANCEL_BILL_PREFIX)[0].trim();
-  const cleanReason = (reason || '').replace(/[\[\]]/g, '').trim();
-  const who = (actorName || 'Clinic').replace(/[\[\]]/g, '').trim();
+  const cleanReason = (reason || '').replace(/[[\]]/g, '').trim();
+  const who = (actorName || 'Clinic').replace(/[[\]]/g, '').trim();
   const tag = cleanReason
     ? `${CANCEL_BILL_PREFIX} ${who} · ${cleanReason}]`
     : `${CANCEL_BILL_PREFIX} Cancelled by ${who}]`;
@@ -77,7 +77,7 @@ export function encodeCancelledBillNotes(
 }
 
 export function encodeWalkInInvoiceNotes(notes?: string | null, customerName?: string | null): string | undefined {
-  const cleanName = (customerName || '').replace(/[\[\]]/g, '').trim();
+  const cleanName = (customerName || '').replace(/[[\]]/g, '').trim();
   const cleanNote = splitWalkInInvoiceNotes(notes).cleanNotes;
   if (!cleanName) return cleanNote || undefined;
   return cleanNote ? `${WALKIN_NAME_PREFIX} ${cleanName}] — ${cleanNote}` : `${WALKIN_NAME_PREFIX} ${cleanName}]`;
@@ -537,7 +537,7 @@ export async function cancelOrDeleteClinicInvoice(params: {
       entity_id: invoiceId,
       metadata: { reason: reason?.trim() || null, actor_name: actorName || null },
     });
-  } catch {}
+  } catch { /* ignore */ }
 }
 
 /** Staff / Doctor: request Clinic Owner approval to cancel/delete a generated bill */
@@ -590,7 +590,7 @@ export async function requestInvoiceDeletion(params: {
         body: msgBody,
         tag: `prescripto-bill-del-${invoice.id}`,
       });
-    } catch {}
+    } catch { /* ignore */ }
   }
 }
 

@@ -329,8 +329,8 @@ export function Orb({
     let curIn = 0;
     let curOut = 0;
     let curOpacity = 0;
-    let curColor1: [number, number, number] = [cachedRgb1[0], cachedRgb1[1], cachedRgb1[2]];
-    let curColor2: [number, number, number] = [cachedRgb2[0], cachedRgb2[1], cachedRgb2[2]];
+    const curColor1: [number, number, number] = [cachedRgb1[0], cachedRgb1[1], cachedRgb1[2]];
+    const curColor2: [number, number, number] = [cachedRgb2[0], cachedRgb2[1], cachedRgb2[2]];
     let isPaused = document.hidden;
 
     // If WebGL context succeeds, render fluid shader; otherwise draw Canvas2D gradient sphere

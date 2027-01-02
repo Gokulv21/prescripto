@@ -26,11 +26,12 @@ import PrescriptionTemplate from '@/components/PrescriptionTemplate';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { printPrescription } from '@/lib/printPrescription';
 import PageBanner from '@/components/PageBanner';
-import consultationImg from '@/assets/Consultation.png';
+import consultationImg from '@/assets/Consultation.webp';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { useConsultation } from '@/hooks/useConsultation';
 import QueuePanel from '@/components/consultation/QueuePanel';
 import HistoryViewer from '@/components/consultation/HistoryViewer';
+import LabOrderDialog from '@/components/lab/LabOrderDialog';
 import ConsultationForm from '@/components/consultation/ConsultationForm';
 import { useModalBackHandler } from '@/lib/backNavigation';
 import { SwipeablePrescriptionView } from '@/components/SwipeablePrescriptionView';
@@ -136,6 +137,7 @@ export default function DoctorConsultation() {
   const [currentHistoryRx, setCurrentHistoryRx] = useState<any>(null);
   const [printOnStationery, setPrintOnStationery] = useState(false);
   const [showNoShowConfirm, setShowNoShowConfirm] = useState(false);
+  const [showLabOrder, setShowLabOrder] = useState(false);
 
   // Mobile Back Button: close custom overlays/patient before leaving Consultation
   // (Dialog-backed modals already register useModalBackHandler inside ui/dialog.tsx)
@@ -852,6 +854,7 @@ Wishing you a quick recovery!
               applyProtocol={applyProtocol}
               onOpenDigitalRx={() => setShowDigitalRx(true)}
               onOpenPreview={() => setShowPreview(true)}
+              onOpenLabOrder={() => setShowLabOrder(true)}
               syncStatus={syncStatus}
               history={history}
               onOpenHistoryVisit={(h) => { void openHistoryVisit(h); }}
@@ -893,6 +896,22 @@ Wishing you a quick recovery!
       </AnimatePresence>
 
       {/* ── OVERLAYS & MODALS ── */}
+
+      {/* Lab Order Dialog (pre-filled with current patient) */}
+      <LabOrderDialog
+        open={showLabOrder}
+        onOpenChange={setShowLabOrder}
+        clinicId={clinic?.id}
+        userId={user?.id}
+        userName={myProfile?.full_name || profile?.full_name || undefined}
+        presetPatient={{
+          id: patient?.id || null,
+          name: patient?.name || selectedVisit?.patient_name || '',
+          title: patient?.title || null,
+          phone: patient?.phone || selectedVisit?.patient_phone || null,
+        }}
+        presetVisitId={selectedVisit?.id || null}
+      />
 
       {/* 1. Digital Prescription Pen Canvas */}
       {showDigitalRx && (

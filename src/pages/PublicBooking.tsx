@@ -372,7 +372,7 @@ export default function PublicBooking() {
       const next = { ids: nextIds, phone: cleanPhone || prev.phone };
       try {
         localStorage.setItem(localBookingsKey, JSON.stringify(next));
-      } catch {}
+      } catch { /* ignore */ }
       return next;
     });
   };

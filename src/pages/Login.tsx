@@ -11,7 +11,7 @@ import { toast } from 'sonner';
 import LegalModal, { type LegalDocType } from '@/components/LegalModal';
 import ClinicVectorBackdrop from '@/components/ClinicVectorBackdrop';
 import { ZevoxLogo } from '@/components/ZevoxLogo';
-import logo from '@/assets/logo.png';
+import logo from '@/assets/logo.webp';
 
 export default function Login() {
   const [email, setEmail] = useState('');

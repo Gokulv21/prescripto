@@ -289,7 +289,7 @@ serve(async (req) => {
           .from('clinics')
           .update({ website_url: normalizedWebsite })
           .eq('id', provisioned.clinicId)
-      } catch {}
+      } catch { /* ignore */ }
     }
 
     return new Response(
