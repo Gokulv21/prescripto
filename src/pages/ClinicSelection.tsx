@@ -15,6 +15,7 @@ import PaperButton from "@/components/paper/PaperButton";
 import { getSubscriptionSnapshot, SUBSCRIPTION_PLANS, type PaidPlanId } from "@/lib/subscriptionService";
 import { sendClinicWelcomeEmail } from "@/lib/emailjsService";
 import { getPasswordPolicyError } from "@/lib/passwordPolicy";
+import PasswordRequirements from "@/components/PasswordRequirements";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn, normalizeWebsiteUrl } from "@/lib/utils";
@@ -733,17 +734,19 @@ export default function ClinicSelection() {
                       </div>
                     </div>
                     <div className="space-y-2">
-                      <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Owner Password</Label>
+                      <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Owner Password *</Label>
                       <div className="relative">
                         <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                         <Input
                           type="password"
-                          placeholder="Min 8 chars: Aa1..."
+                          placeholder="Enter owner password"
+                          maxLength={72}
                           className="pl-12 h-12 rounded-xl border-slate-200"
                           value={formData.password}
                           onChange={e => setFormData({ ...formData, password: e.target.value })}
                         />
                       </div>
+                      <PasswordRequirements value={formData.password} />
                     </div>
                     <div className="space-y-2">
                       <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">

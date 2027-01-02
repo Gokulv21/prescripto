@@ -27,7 +27,8 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import type { Clinic } from '@/types/clinic';
-import { getPasswordPolicyError, PASSWORD_HINT } from '@/lib/passwordPolicy';
+import { getPasswordPolicyError } from '@/lib/passwordPolicy';
+import PasswordRequirements from '@/components/PasswordRequirements';
 import userMgmtImg from '@/assets/UserMgmt.png';
 
 interface ClinicUser {
@@ -397,7 +398,7 @@ export default function UserManagement() {
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={e => setPassword(e.target.value)}
-                      placeholder={PASSWORD_HINT}
+                      placeholder="Enter initial password"
                       className="h-11 rounded-xl font-medium bg-slate-50/50 dark:bg-slate-800/40 pr-10"
                     />
                     <button
@@ -410,6 +411,7 @@ export default function UserManagement() {
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
+                  <PasswordRequirements value={password} className="mt-2" />
                 </div>
 
                 {/* Role Selection */}

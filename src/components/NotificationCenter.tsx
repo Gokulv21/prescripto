@@ -16,6 +16,7 @@ import {
 } from '@/lib/pwaNotifications';
 import { subscribeBrowserToWebPush } from '@/lib/webPush';
 import { getPasswordPolicyError } from '@/lib/passwordPolicy';
+import PasswordRequirements from '@/components/PasswordRequirements';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -149,13 +150,11 @@ export default function NotificationCenter() {
     }
 
     const filtered = (data || []).filter(req => {
-      // Super Admin sees all reset requests across the platform
-      if (isSuper) return true;
-      // Clinic owners/doctors see staff and doctor requests for their clinic
+      // Super Admin only sees clinic owner reset requests
+      if (isSuper) return req.requester_role === 'owner';
+      // Clinic owners/doctors see staff and doctor requests for their clinic only
       if (isOwner || isDoctor) {
-        if (req.clinic_id === clinicId && (req.requester_role === 'staff' || req.requester_role === 'doctor')) {
-          return true;
-        }
+        return req.clinic_id === clinicId && (req.requester_role === 'staff' || req.requester_role === 'doctor');
       }
       return false;
     });
@@ -265,19 +264,26 @@ export default function NotificationCenter() {
     const filter = isSuper ? undefined : `user_id=eq.${user?.id}`;
     let channel = supabase.channel(`notif_hub_${user?.id || 'guest'}`);
 
-    if (isOwner || isSuper) {
+    if (isOwner || isDoctor || isSuper) {
       channel = channel.on('postgres_changes', {
         event: '*',
         schema: 'public',
         table: 'password_reset_requests'
       }, (payload: any) => {
+        const req = payload.new || {};
+        const isVisibleToMe = isSuper
+          ? req.requester_role === 'owner'
+          : (isOwner || isDoctor) && req.clinic_id === clinicId && (req.requester_role === 'staff' || req.requester_role === 'doctor');
+
+        if (!isVisibleToMe) return;
+
         if (payload.eventType === 'INSERT') {
           if (isSoundEnabledForUser(user?.id)) playChime();
           const base = import.meta.env.BASE_URL || '/';
           triggerNativePwaNotification({
             title: 'Password Reset Request',
-            body: `${payload.new?.email || 'A staff member'} requested a password reset.`,
-            tag: `reset-${payload.new?.id || Date.now()}`,
+            body: `${req.email || 'A staff member'} requested a password reset.`,
+            tag: `reset-${req.id || Date.now()}`,
             userId: user?.id,
             url: `${base}${slug ? `${slug}/users` : 'users'}`,
           });
@@ -820,12 +826,15 @@ export default function NotificationCenter() {
                   placeholder="Enter new password"
                 />
                 <button
+                  type="button"
                   onClick={() => setShowPass(!showPass)}
+                  aria-label={showPass ? 'Hide password' : 'Show password'}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-primary transition-colors"
                 >
                   {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+              <PasswordRequirements value={newPassword} showReuseWarning />
             </div>
             <div className="space-y-2">
               <Label className="text-xs uppercase tracking-widest font-black text-slate-500">Confirm Password</Label>
@@ -843,7 +852,7 @@ export default function NotificationCenter() {
             <Button variant="ghost" onClick={() => setResetModal({ open: false, request: null })} className="font-bold">Cancel</Button>
             <Button
               onClick={submitReset}
-              disabled={saving || !newPassword || newPassword !== confirmPassword}
+              disabled={saving || !newPassword || newPassword !== confirmPassword || Boolean(getPasswordPolicyError(newPassword))}
               className="font-black uppercase tracking-widest text-[11px] shadow-lg shadow-primary/20"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Check className="w-4 h-4 mr-2" />}

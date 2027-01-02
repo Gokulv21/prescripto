@@ -35,6 +35,7 @@ import ClinicVectorBackdrop from '@/components/ClinicVectorBackdrop';
 import { ZevoxLogo } from '@/components/ZevoxLogo';
 import logo from '@/assets/logo.png';
 import { getPasswordPolicyError } from '@/lib/passwordPolicy';
+import PasswordRequirements from '@/components/PasswordRequirements';
 import PaperButton from '@/components/paper/PaperButton';
 import PaperStamp from '@/components/paper/PaperStamp';
 import PeelCard from '@/components/paper/PeelCard';
@@ -557,12 +558,13 @@ export default function PricingOnboarding() {
                       </div>
 
                       <div className="space-y-1.5">
-                        <Label className="text-xs font-bold">Password (min 8 chars, upper + lower + number) *</Label>
+                        <Label className="text-xs font-bold">Password *</Label>
                         <div className="relative">
                           <Input
                             required
                             type={showPass ? 'text' : 'password'}
                             minLength={8}
+                            maxLength={72}
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             placeholder="••••••••"
@@ -571,12 +573,14 @@ export default function PricingOnboarding() {
                           <button
                             type="button"
                             onClick={() => setShowPass((v) => !v)}
+                            aria-label={showPass ? 'Hide password' : 'Show password'}
                             className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
                             tabIndex={-1}
                           >
                             {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                           </button>
                         </div>
+                        <PasswordRequirements value={password} className="mt-2" />
                       </div>
 
                       <div className="space-y-1.5">

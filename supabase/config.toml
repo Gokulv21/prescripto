@@ -1,1 +1,6 @@
 project_id = "yyaawwmgzqymyewdmbtj"
+
+# The function validates the caller session itself. Disabling the gateway JWT
+# check lets the browser CORS preflight (OPTIONS) reach the function.
+[functions.admin-reset-password]
+verify_jwt = false

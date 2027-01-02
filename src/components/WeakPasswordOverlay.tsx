@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
-import { getPasswordPolicyError, PASSWORD_HINT } from '@/lib/passwordPolicy';
+import { getPasswordPolicyError } from '@/lib/passwordPolicy';
+import PasswordRequirements from '@/components/PasswordRequirements';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -165,9 +166,7 @@ export default function WeakPasswordOverlay() {
               />
             </div>
 
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {PASSWORD_HINT}
-            </p>
+            <PasswordRequirements value={newPassword} showReuseWarning />
 
             {errorMsg && (
               <p className="text-xs font-semibold text-red-600 dark:text-red-400">

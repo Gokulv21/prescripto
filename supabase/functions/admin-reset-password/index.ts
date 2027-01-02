@@ -19,8 +19,20 @@ function getCorsHeaders(req: Request) {
   const allowed = isOriginAllowed(origin)
   return {
     'Access-Control-Allow-Origin': allowed ? (origin as string) : 'null',
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Headers': [
+      'authorization',
+      'x-client-info',
+      'apikey',
+      'content-type',
+      'accept',
+      'x-supabase-api-version',
+      'x-supabase-client-platform',
+      'x-supabase-client-platform-version',
+      'x-supabase-client-runtime',
+      'x-supabase-client-runtime-version',
+    ].join(', '),
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Max-Age': '86400',
     'Vary': 'Origin',
   }
 }
@@ -29,31 +41,33 @@ serve(async (req) => {
   const origin = req.headers.get('origin')
   const corsHeaders = getCorsHeaders(req)
 
-  // Handle preflight OPTIONS request
+  // Handle preflight OPTIONS request with a 2xx response so the browser passes CORS.
   if (req.method === 'OPTIONS') {
     if (origin && !isOriginAllowed(origin)) {
-      return new Response('Forbidden origin', { status: 403 })
+      return new Response('Forbidden origin', { status: 403, headers: { 'Vary': 'Origin' } })
     }
-    return new Response('ok', { headers: corsHeaders })
+    return new Response(null, { status: 204, headers: corsHeaders })
   }
 
   // Reject unauthorized origins for actual POST requests
   if (origin && !isOriginAllowed(origin)) {
     return new Response(
       JSON.stringify({ error: 'Access denied: Unauthorized domain origin.' }),
-      { headers: { 'Content-Type': 'application/json' }, status: 403 }
+      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
     )
   }
 
   try {
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? ''
     const supabaseClient = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      supabaseUrl,
+      anonKey,
       { global: { headers: { Authorization: req.headers.get('Authorization')! } } }
     )
 
     const adminClient = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
+      supabaseUrl,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     )
 
@@ -167,7 +181,7 @@ serve(async (req) => {
     if (requestId) {
       const { data: reqRow, error: reqErr } = await adminClient
         .from('password_reset_requests')
-        .select('id, user_id, status')
+        .select('id, user_id, status, requester_role')
         .eq('id', requestId)
         .maybeSingle()
 
@@ -175,6 +189,15 @@ serve(async (req) => {
         return new Response(
           JSON.stringify({ error: 'Invalid or mismatched password reset request.' }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+        )
+      }
+
+      // Super admins can only handle clinic owner requests. Clinic owners/doctors
+      // can only handle staff/doctor requests for their own clinic.
+      if (isSuper && !isSameClinic && reqRow.requester_role !== 'owner') {
+        return new Response(
+          JSON.stringify({ error: 'Forbidden: Super admins can only reset clinic owner passwords.' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
         )
       }
     }
@@ -203,6 +226,25 @@ serve(async (req) => {
         }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 429 }
       )
+    }
+
+    // 4b. Reject the old password. The new password must not match the current password.
+    const { data: targetUserData } = await adminClient.auth.admin.getUserById(userId)
+    const targetEmail = targetUserData?.user?.email
+    if (targetEmail) {
+      const probeClient = createClient(supabaseUrl, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false }
+      })
+      const { error: samePasswordCheck } = await probeClient.auth.signInWithPassword({
+        email: targetEmail,
+        password: rawPassword,
+      })
+      if (!samePasswordCheck) {
+        return new Response(
+          JSON.stringify({ error: 'New password must be different from the old password.' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+        )
+      }
     }
 
     // 5. Update password via Supabase Admin SDK
